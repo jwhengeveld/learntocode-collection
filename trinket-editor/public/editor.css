@@ -1,0 +1,39 @@
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#1d2433;background:#f4f6fa;display:flex;flex-direction:column;-webkit-text-size-adjust:100%}
+.balk{display:flex;align-items:center;gap:8px;padding:6px 8px;background:#fff;border-bottom:1px solid #dde2ec;min-height:52px}
+.tabs{display:flex;gap:4px;overflow-x:auto;flex:1;scrollbar-width:thin}
+.tabs button{border:1px solid #dde2ec;background:#f4f6fa;color:#1d2433;border-radius:6px;padding:8px 12px;font:inherit;font-size:14px;min-height:40px;white-space:nowrap;cursor:pointer}
+.tabs button[aria-selected=true]{background:#fff;border-color:#1f3a68;color:#1f3a68;font-weight:600}
+.knoppen{display:flex;gap:6px}
+.knoppen button{font:inherit;font-size:15px;border-radius:6px;padding:8px 14px;min-height:40px;border:1px solid #c7cfdd;background:#fff;color:#1d2433;cursor:pointer;touch-action:manipulation}
+.knoppen button{display:inline-flex;align-items:center;gap:6px}
+.knoppen button[hidden]{display:none}
+.knoppen svg{width:14px;height:14px}
+.knoppen button:disabled{opacity:.6;cursor:default}
+.knoppen .hoofd{background:#1f3a68;border-color:#1f3a68;color:#fff;font-weight:600}
+.werk{flex:1;display:flex;min-height:0}
+.code,.uit{flex:1 1 50%;min-width:0;min-height:0;position:relative}
+.code{border-right:1px solid #dde2ec;background:#fff}
+#code{position:absolute;inset:0}
+#code .cm-editor{height:100%}
+.uit{display:flex;flex-direction:column;background:#fff}
+.py,.web{flex:1;display:flex;flex-direction:column;min-height:0}
+body.modus-python .web,body.modus-html .py{display:none}
+#tekenveld{flex:0 0 auto;display:block;padding:8px 0;height:60%;min-height:220px;border-bottom:1px solid #dde2ec;background:#fff;overflow:hidden}
+#tekenveld[hidden]{display:none}
+#tekenveld canvas{margin-left:auto;margin-right:auto}
+#console{flex:1;overflow:auto;padding:10px 12px;font:15px/1.45 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;background:#fbfcfe}
+#tekst{margin:0;white-space:pre-wrap;word-break:break-word;font:inherit}
+#invoer{display:flex;gap:6px;align-items:center;margin-top:4px;flex-wrap:wrap}
+#invoer[hidden]{display:none}
+#invoerveld{font:inherit;padding:6px 8px;border:1px solid #1f3a68;border-radius:4px;min-width:10em;flex:1}
+#invoer button{font:inherit;padding:6px 12px;border-radius:4px;border:1px solid #1f3a68;background:#1f3a68;color:#fff;min-height:36px}
+#melding:empty,#webfouten:empty{display:none}
+#melding,#webfouten{padding:8px 12px;background:#fdecec;color:#8a1c1c;border-top:1px solid #f3c2c2;font-size:15px;max-height:30%;overflow:auto;white-space:pre-wrap}
+#voorbeeldplek{flex:1;position:relative;background:#fff}
+#voorbeeldplek iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:#fff}
+#stil{position:absolute;left:-10000px;top:0;width:400px;height:400px;border:0;visibility:hidden}
+.nakijk{position:absolute;left:-10000px;top:0;width:800px;height:600px;border:0;visibility:hidden}
+@media (max-width:800px){.werk{flex-direction:column}.code{border-right:0;border-bottom:1px solid #dde2ec}}
+#melding code{font:14px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;background:#fff;border:1px solid #f3c2c2;border-radius:3px;padding:0 3px}

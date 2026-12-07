@@ -1,0 +1,24 @@
+
+// FUNCTIONS =====================================================================
+command:+= call | error_nested_define | return
+_non_empty_program: _EOL* (define | command | error_invalid) _SPACE* (_EOL+ (define | command) _SPACE*)* _EOL* //lines may end on spaces and might be separated by many newlines
+
+error_nested_define: define
+define: _DEFINE function_name (_SPACE _WITH arguments)? _EOL (_SPACE command) (_EOL _SPACE command)* _EOL? _END_BLOCK
+call: _CALL function_name (_SPACE _WITH arguments)?
+
+?arguments: argument (_COMMA argument)* -> arguments
+?argument: expression | atom | list_access
+
+function_name: NAME -> text
+
+?return: _RETURN (_print_ask_argument)? -> returns
+?simple_expression:+= call
+?turtle_color:+= call
+
+// Level 12 still accepts unquoted text in add/remove, so the item is parsed as text and the transpiler decides whether
+// it is a variable or a literal. Quotes become mandatory at level 13, which redefines these rules.
+// quoted_text allows quoted values with spaces (e.g. add 'part 4' to parts, hedyorg/hedy#6741), and
+// text_add_remove_list allows unquoted values with spaces (e.g. add hello hello to parts).
+add: _ADD_LIST (NUMBER | _MINUS NUMBER | quoted_text | list_access | call | text_add_remove_list) _TO_LIST _SPACE var_access
+remove: _REMOVE (NUMBER | _MINUS NUMBER | quoted_text | list_access | call | text_add_remove_list) _FROM _SPACE var_access

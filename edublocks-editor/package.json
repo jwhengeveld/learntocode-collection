@@ -1,0 +1,21 @@
+{
+  "name": "edublocks-editor",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "license": "AGPL-3.0-only",
+  "scripts": {
+    "bouw": "node scripts/bouw.mjs",
+    "serve": "node scripts/serve.mjs",
+    "test": "node scripts/test.mjs"
+  },
+  "dependencies": {
+    "pretty": "2.0.0",
+    "pxt-blockly": "4.0.15",
+    "skulpt": "1.2.0"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "puppeteer-core": "^24.0.0"
+  }
+}

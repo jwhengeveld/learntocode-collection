@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Proef: app met ScratchJr</title>
+<style>html,body{margin:0;height:100%}iframe{border:0;width:100vw;height:100vh;display:block}</style></head>
+<body>
+<iframe id="jr" allow="autoplay"></iframe>
+<script>
+  // Zo praat de app met de editor: berichten met een id, antwoorden komen terug met hetzelfde id.
+  // ?editor=http://localhost:8610/scratchjr: de editor op een andere plek (bv. onder Blokkenlab), anders /scratchjr hier.
+  var EDITOR = (new URLSearchParams(location.search).get('editor') || location.origin + '/scratchjr').replace(/\/$/, '');
+  var OORSPRONG = new URL(EDITOR).origin;
+  var jr = document.getElementById('jr');
+  jr.src = EDITOR + '/?taal=nl';
+  var volgnr = 0, wacht = {};
+  window.gebeurtenissen = [];
+  window.addEventListener('message', function (e) {
+    if (e.source !== jr.contentWindow || !e.data || e.data.scratchjr !== 1) return;
+    var m = e.data;
+    if ((m.soort === 'antwoord' || m.soort === 'fout') && wacht[m.id]) { wacht[m.id](m); delete wacht[m.id]; }
+    else window.gebeurtenissen.push(m.soort);
+  });
+  window.vraag = function (soort, extra) {
+    var id = ++volgnr;
+    return new Promise(function (r) {
+      wacht[id] = r;
+      jr.contentWindow.postMessage(Object.assign({ scratchjr: 1, soort: soort, id: id }, extra || {}), OORSPRONG);
+    });
+  };
+</script>
+</body></html>

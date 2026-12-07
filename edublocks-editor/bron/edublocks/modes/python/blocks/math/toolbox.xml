@@ -1,0 +1,383 @@
+<category name="Math" colour="#1B173D" css-icon="customIcon fad fa-square-root-variable">
+  <label text="Math"></label>
+  <block type="arithmetic">
+    <value name="value_1">
+      <shadow type="inline_number">
+        <field name="value">1</field>
+      </shadow>
+    </value>
+    <value name="value_2">
+      <shadow type="inline_number">
+        <field name="value">2</field>
+      </shadow>
+    </value>
+  </block>
+
+  <block type="round">
+    <value name="parameters">
+      <shadow type="parameters">
+          <mutation color="#1B173D" items="1" limit="1" minimum="1" inputType="number" />
+          <value name="input_1">
+              <shadow type="inline_number">
+                  <field name="value">1.5</field>
+              </shadow>
+          </value>
+      </shadow>
+    </value>
+  </block>
+
+  <block type="math_acos">
+    <value name="text">
+      <shadow type="parameters">
+          <mutation color="#1B173D" items="1" limit="1" minimum="1" inputType="number" />
+          <value name="input_1">
+              <shadow type="inline_number">
+                  <field name="value">0.55</field>
+              </shadow>
+          </value>
+      </shadow>
+    </value>
+  </block>
+
+  <block type="math_acosh">
+    <value name="text">
+      <shadow type="parameters">
+          <mutation color="#1B173D" items="1" limit="1" minimum="1" inputType="number" />
+          <value name="input_1">
+              <shadow type="inline_number">
+                  <field name="value">7</field>
+              </shadow>
+          </value>
+      </shadow>
+    </value>
+  </block>
+
+  <block type="math_asin">
+    <value name="text">
+      <shadow type="parameters">
+          <mutation color="#1B173D" items="1" limit="1" minimum="1" inputType="number" />
+          <value name="input_1">
+              <shadow type="inline_number">
+                  <field name="value">0.55</field>
+              </shadow>
+          </value>
+      </shadow>
+    </value>
+  </block>
+
+  <block type="math_asinh">
+    <value name="text">
+      <shadow type="parameters">
+          <mutation color="#1B173D" items="1" limit="1" minimum="1" inputType="number" />
+          <value name="input_1">
+              <shadow type="inline_number">
+                  <field name="value">7</field>
+              </shadow>
+          </value>
+      </shadow>
+    </value>
+  </block>
+
+  <block type="math_atan">
+    <value name="text">
+      <shadow type="parameters">
+          <mutation color="#1B173D" items="1" limit="1" minimum="1" inputType="number" />
+          <value name="input_1">
+              <shadow type="inline_number">
+                  <field name="value">0.39</field>
+              </shadow>
+          </value>
+      </shadow>
+    </value>
+  </block>
+
+  <block type="math_atan2">
+    <value name="text">
+      <shadow type="parameters">
+          <mutation color="#1B173D" items="2" limit="2" minimum="2" inputType="number" />
+          <value name="input_1">
+              <shadow type="inline_number">
+                  <field name="value">8</field>
+              </shadow>
+          </value>
+          <value name="input_2">
+              <shadow type="inline_number">
+                  <field name="value">5</field>
+              </shadow>
+          </value>
+      </shadow>
+    </value>
+  </block>
+
+  <block type="math_atanh">
+    <value name="text">
+      <shadow type="parameters">
+          <mutation color="#1B173D" items="1" limit="1" minimum="1" inputType="number" />
+          <value name="input_1">
+              <shadow type="inline_number">
+                  <field name="value">0.59</field>
+              </shadow>
+          </value>
+      </shadow>
+    </value>
+  </block>
+
+  <block type="math_ceil">
+    <value name="text">
+      <shadow type="parameters">
+          <mutation color="#1B173D" items="1" limit="1" minimum="1" inputType="number" />
+          <value name="input_1">
+              <shadow type="inline_number">
+                  <field name="value">1.4</field>
+              </shadow>
+          </value>
+      </shadow>
+    </value>
+  </block>
+
+  <block type="math_cos">
+    <value name="text">
+      <shadow type="parameters">
+          <mutation color="#1B173D" items="1" limit="1" minimum="1" inputType="number" />
+          <value name="input_1">
+              <shadow type="inline_number">
+                  <field name="value">10</field>
+              </shadow>
+          </value>
+      </shadow>
+    </value>
+  </block>
+
+  <block type="math_cosh">
+    <value name="text">
+      <shadow type="parameters">
+          <mutation color="#1B173D" items="1" limit="1" minimum="1" inputType="number" />
+          <value name="input_1">
+              <shadow type="inline_number">
+                  <field name="value">1</field>
+              </shadow>
+          </value>
+      </shadow>
+    </value>
+  </block>
+
+  <block type="math_degrees">
+    <value name="text">
+      <shadow type="parameters">
+          <mutation color="#1B173D" items="1" limit="1" minimum="1" inputType="number" />
+          <value name="input_1">
+              <shadow type="inline_number">
+                  <field name="value">90</field>
+              </shadow>
+          </value>
+      </shadow>
+    </value>
+  </block>
+
+  <block type="math_exp">
+    <value name="text">
+      <shadow type="parameters">
+          <mutation color="#1B173D" items="1" limit="1" minimum="1" inputType="number" />
+          <value name="input_1">
+              <shadow type="inline_number">
+                  <field name="value">65</field>
+              </shadow>
+          </value>
+      </shadow>
+    </value>
+  </block>
+
+  <block type="math_fabs">
+    <value name="text">
+      <shadow type="parameters">
+          <mutation color="#1B173D" items="1" limit="1" minimum="1" inputType="number" />
+          <value name="input_1">
+              <shadow type="inline_number">
+                  <field name="value">-7</field>
+              </shadow>
+          </value>
+      </shadow>
+    </value>
+  </block>
+
+  <block type="math_factorial">
+    <value name="text">
+      <shadow type="parameters">
+          <mutation color="#1B173D" items="1" limit="1" minimum="1" inputType="number" />
+          <value name="input_1">
+              <shadow type="inline_number">
+                  <field name="value">9</field>
+              </shadow>
+          </value>
+      </shadow>
+    </value>
+  </block>
+
+  <block type="math_floor">
+    <value name="text">
+      <shadow type="parameters">
+          <mutation color="#1B173D" items="1" limit="1" minimum="1" inputType="number" />
+          <value name="input_1">
+              <shadow type="inline_number">
+                  <field name="value">1.4</field>
+              </shadow>
+          </value>
+      </shadow>
+    </value>
+  </block>
+
+  <block type="math_hypot">
+    <value name="text">
+      <shadow type="parameters">
+          <mutation color="#1B173D" items="2" limit="100" minimum="2" inputType="number" />
+          <value name="input_1">
+              <shadow type="inline_number">
+                  <field name="value">10</field>
+              </shadow>
+          </value>
+          <value name="input_2">
+              <shadow type="inline_number">
+                  <field name="value">5</field>
+              </shadow>
+          </value>
+      </shadow>
+    </value>
+  </block>
+
+  <block type="math_log">
+    <value name="text">
+      <shadow type="parameters">
+          <mutation color="#1B173D" items="1" limit="2" minimum="1" inputType="number" />
+          <value name="input_1">
+              <shadow type="inline_number">
+                  <field name="value">2</field>
+              </shadow>
+          </value>
+      </shadow>
+    </value>
+  </block>
+
+  <block type="math_log10">
+    <value name="text">
+      <shadow type="parameters">
+          <mutation color="#1B173D" items="1" limit="1" minimum="1" inputType="number" />
+          <value name="input_1">
+              <shadow type="inline_number">
+                  <field name="value">2</field>
+              </shadow>
+          </value>
+      </shadow>
+    </value>
+  </block>
+
+  <block type="math_pow">
+    <value name="text">
+      <shadow type="parameters">
+          <mutation color="#1B173D" items="2" limit="2" minimum="2" inputType="number" />
+          <value name="input_1">
+              <shadow type="inline_number">
+                  <field name="value">9</field>
+              </shadow>
+          </value>
+          <value name="input_2">
+              <shadow type="inline_number">
+                  <field name="value">3</field>
+              </shadow>
+          </value>
+      </shadow>
+    </value>
+  </block>
+
+  <block type="math_radians">
+    <value name="text">
+      <shadow type="parameters">
+          <mutation color="#1B173D" items="1" limit="1" minimum="1" inputType="number" />
+          <value name="input_1">
+              <shadow type="inline_number">
+                  <field name="value">180</field>
+              </shadow>
+          </value>
+      </shadow>
+    </value>
+  </block>
+
+  <block type="math_sin">
+    <value name="text">
+      <shadow type="parameters">
+          <mutation color="#1B173D" items="1" limit="1" minimum="1" inputType="number" />
+          <value name="input_1">
+              <shadow type="inline_number">
+                  <field name="value">10</field>
+              </shadow>
+          </value>
+      </shadow>
+    </value>
+  </block>
+
+  <block type="math_sinh">
+    <value name="text">
+      <shadow type="parameters">
+          <mutation color="#1B173D" items="1" limit="1" minimum="1" inputType="number" />
+          <value name="input_1">
+              <shadow type="inline_number">
+                  <field name="value">23</field>
+              </shadow>
+          </value>
+      </shadow>
+    </value>
+  </block>
+
+  <block type="math_st">
+    <value name="text">
+      <shadow type="parameters">
+          <mutation color="#1B173D" items="1" limit="1" minimum="1" inputType="number" />
+          <value name="input_1">
+              <shadow type="inline_number">
+                  <field name="value">9</field>
+              </shadow>
+          </value>
+      </shadow>
+    </value>
+  </block>
+
+  <block type="math_tan">
+    <value name="text">
+      <shadow type="parameters">
+          <mutation color="#1B173D" items="1" limit="1" minimum="1" inputType="number" />
+          <value name="input_1">
+              <shadow type="inline_number">
+                  <field name="value">90</field>
+              </shadow>
+          </value>
+      </shadow>
+    </value>
+  </block>
+
+  <block type="math_tanh">
+    <value name="text">
+      <shadow type="parameters">
+          <mutation color="#1B173D" items="1" limit="1" minimum="1" inputType="number" />
+          <value name="input_1">
+              <shadow type="inline_number">
+                  <field name="value">8</field>
+              </shadow>
+          </value>
+      </shadow>
+    </value>
+  </block>
+
+  <block type="math_trunc">
+    <value name="text">
+      <shadow type="parameters">
+          <mutation color="#1B173D" items="1" limit="1" minimum="1" inputType="number" />
+          <value name="input_1">
+              <shadow type="inline_number">
+                  <field name="value">2.77</field>
+              </shadow>
+          </value>
+      </shadow>
+    </value>
+  </block>
+
+  <block type="math_pi"></block>
+</category>

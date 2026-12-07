@@ -1,0 +1,10 @@
+/* Blokkenlab: de editor past in het venster van de app, zonder wat een kind hier niet nodig heeft. AGPL-3.0. */
+html, body, #app { height: 100%; margin: 0; overflow: hidden; }
+.brug-alleen { font: 600 18px system-ui, sans-serif; color: #172c49; padding: 2rem; }
+.brug-bron { position: fixed; right: 6px; bottom: 4px; z-index: 600; font: 11px system-ui, sans-serif; color: #8792a2; text-decoration: none; }
+/* Netheid, geen slot (het slot is de CSP): geen extensies, niets uit de bibliotheek van Scratch, geen opname.
+   Tekenen en uploaden blijven. De knoppen hebben alleen een aria-label in de taal van de editor (nl en en hier). */
+[class*="extension-button_extension-button"], [class*="gui_extension-button-container"] { display: none !important; }
+[class*="action-menu_main-button"][aria-label^="Kies een"], [class*="action-menu_main-button"][aria-label^="Choose a"] { pointer-events: none; }
+[class*="action-menu_more-button"][aria-label^="Kies een"], [class*="action-menu_more-button"][aria-label^="Choose a"],
+[aria-label="Verrassing"], [aria-label="Surprise"], [aria-label="Opnemen"], [aria-label="Neem op"], [aria-label="Record"] { display: none !important; }

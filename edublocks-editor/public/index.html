@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Blokken naar Python en HTML</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="./editor.css">
+</head>
+<body>
+<div class="kop">
+  <button id="voeruit" class="hoofd" type="button">▶ Voer uit</button>
+  <button id="stop" type="button">■ Stop</button>
+  <span class="ruimte"></span>
+  <a class="bron" href="./bron.html" target="_blank" rel="noopener">Bron en licentie</a>
+</div>
+<div class="werk">
+  <div id="blokken"></div>
+  <div class="rechts">
+    <div class="tabs" role="tablist">
+      <button type="button" role="tab" data-tab="voorbeeld" class="alleen-html">Voorbeeld</button>
+      <button type="button" role="tab" data-tab="uitvoer" class="alleen-python">Uitvoer</button>
+      <button type="button" role="tab" data-tab="code">Code</button>
+    </div>
+    <div data-paneel="voorbeeld" class="paneel" hidden>
+      <iframe id="voorbeeld" sandbox="" title="Voorbeeld van je webpagina"></iframe>
+    </div>
+    <div data-paneel="uitvoer" class="paneel" hidden>
+      <pre id="uitvoer" aria-live="polite"></pre>
+      <form id="invoer" hidden><input id="invoerveld" autocomplete="off" aria-label="Jouw antwoord"><button type="submit">OK</button></form>
+      <div id="schildpad"></div>
+    </div>
+    <div data-paneel="code" class="paneel" hidden><pre id="code"></pre></div>
+  </div>
+</div>
+<div id="venster" class="venster" hidden><form id="venster-vorm" role="dialog" aria-modal="true" aria-labelledby="venster-tekst">
+  <p id="venster-tekst"></p>
+  <input id="venster-veld" autocomplete="off" aria-labelledby="venster-tekst">
+  <div class="venster-knoppen"><button type="button" id="venster-nee">Annuleer</button><button type="submit" id="venster-ja" class="hoofd">OK</button></div>
+</form></div>
+<script src="./blockly/blockly_compressed.js"></script>
+<script src="./blockly/python_compressed.js"></script>
+<script src="./blockly/msg/en.js"></script>
+<script src="./blockly/msg/nl.js"></script>
+<script src="./editor.js"></script>
+<script src="leerbrug.js"></script>
+<script src="./brug.js"></script>
+</body>
+</html>

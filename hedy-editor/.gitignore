@@ -1,0 +1,12 @@
+node_modules
+.vercel
+.env*.local
+# Gebouwd door `npm run bouw` (uit bron/, src/ en node_modules/pyodide), niet in git:
+public/editor.js
+public/loper.js
+public/hedy-pakket.zip
+public/pyodide/
+public/skulpt/
+public/*.js.map
+# Leerbrug: gekopieerd uit ../blokkenlab-editor/gedeeld/ door de bouw.
+public/leerbrug.js

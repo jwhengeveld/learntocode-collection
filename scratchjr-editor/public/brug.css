@@ -1,0 +1,15 @@
+/*
+ * Wat een kind hier niet nodig heeft: terug naar het startscherm (bestaat hier niet), de projectnaam en projectinfo
+ * (delen), en in de bibliotheek: zoeken, de categorieën (alle figuren zijn dieren) en een plaatje van de computer
+ * importeren (de app bewaart alleen wat in de editor gemaakt is).
+ */
+#flip, #projectinfo, #editor-project-badge, #library_importme { visibility: hidden !important; pointer-events: none !important; }
+#libclassification, #libsearch { display: none !important; }
+
+/*
+ * Aanraken: Chrome maakt touch-luisteraars op window passief, dus ScratchJr's preventDefault werkt daar niet en de
+ * pagina zou meeschuiven/zoomen tijdens het slepen. Daarom: geen browsergebaren, behalve in de twee lijsten die echt
+ * scrollen (personages links en de bibliotheek).
+ */
+html, body, .frame, .libframe, .paintframe { touch-action: none; overscroll-behavior: none; }
+#library .spritethumbs, .innerlibrary { touch-action: pan-y; }

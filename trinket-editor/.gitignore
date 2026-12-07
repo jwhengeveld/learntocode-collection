@@ -1,0 +1,9 @@
+node_modules
+.vercel
+.env*.local
+# Gebouwd door `npm run bouw`, niet in git:
+public/vendor/
+public/licenties/codemirror-MIT.txt
+public/licenties/skulpt-MIT.txt
+# Leerbrug: gekopieerd uit ../blokkenlab-editor/gedeeld/ door de bouw.
+public/leerbrug.js

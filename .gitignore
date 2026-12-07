@@ -1,0 +1,15 @@
+node_modules/
+.vercel/
+.env*.local
+.DS_Store
+._*
+# De site wordt gebouwd door scripts/bouw-alles.sh, niet uit git.
+/public/
+# Wat de bouwscripts in een editormap zetten (de bron staat in git, de bundels niet).
+scratch-editor/public/scratch-gui-standalone.js
+scratch-editor/public/scratch-gui-standalone.js.LICENSE.txt
+scratch-editor/public/extension-worker.js
+scratch-editor/public/LICENSE-scratch-gui.txt
+scratch-editor/public/chunks/
+scratch-editor/public/static/
+scratch-editor/public/leerbrug.js

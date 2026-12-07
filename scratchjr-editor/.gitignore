@@ -1,0 +1,19 @@
+node_modules
+.vercel
+.env*.local
+# Gebouwd door `npm run bouw` (ScratchJr Desktop Reborn) en `npm run bibliotheek`, niet in git:
+public/dist/
+public/css/
+public/assets/
+public/localizations/
+public/svglibrary/
+public/pnglibrary/
+public/sounds/
+public/licenties/
+public/media.json
+public/settings.json
+public/browserClient.js
+public/sql-wasm.js
+public/sql-wasm.wasm
+# Leerbrug: gekopieerd uit ../blokkenlab-editor/gedeeld/ door de bouw.
+public/leerbrug.js

@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Hedy-editor</title>
+<link rel="stylesheet" href="editor.css">
+</head>
+<body>
+<div class="balk">
+  <button id="voeruit" class="knop hoofd" type="button" disabled><span class="driehoek" aria-hidden="true"></span>Voer uit</button>
+  <button id="stop" class="knop" type="button" disabled><span class="vierkant" aria-hidden="true"></span>Stop</button>
+  <span id="status" class="status" role="status">Even laden…</span>
+  <a class="bron" href="bron.html" target="_blank" rel="noopener">Bron</a>
+</div>
+<main class="vlak">
+  <section class="code" id="code" aria-label="Code"></section>
+  <section class="uit" aria-label="Uitvoer">
+    <div id="melding" class="melding" role="alert" hidden></div>
+    <div id="tekst" class="tekst" aria-live="polite"></div>
+    <div id="tekenveld" class="tekenveld" hidden></div>
+    <form id="invoer" class="invoer" hidden>
+      <label id="invoervraag" for="invoerveld"></label>
+      <div class="invoer-rij">
+        <input id="invoerveld" type="text" autocomplete="off" spellcheck="false">
+        <button class="knop hoofd" type="submit">OK</button>
+      </div>
+    </form>
+  </section>
+</main>
+<script src="skulpt/skulpt.min.js"></script>
+<script src="skulpt/skulpt-stdlib.js"></script>
+<script src="loper.js"></script>
+<script src="editor.js"></script>
+<script src="leerbrug.js"></script>
+<script src="brug.js"></script>
+<script src="warm.js"></script>
+</body>
+</html>

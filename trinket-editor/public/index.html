@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Code-editor</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="editor.css">
+</head>
+<body class="modus-python">
+<header class="balk">
+  <div class="tabs" id="tabs" role="tablist" aria-label="Bestanden"></div>
+  <div class="knoppen">
+    <button id="voeruit" class="hoofd" type="button" title="Voer uit (Ctrl+Enter)"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2.5v11l9-5.5z" fill="currentColor"/></svg>Voer uit</button>
+    <button id="stop" type="button" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3.5" y="3.5" width="9" height="9" rx="1" fill="currentColor"/></svg>Stop</button>
+  </div>
+</header>
+<main class="werk">
+  <section class="code" aria-label="Code"><div id="code"></div></section>
+  <section class="uit" aria-label="Uitvoer">
+    <div class="py">
+      <div id="tekenveld" hidden></div>
+      <div id="console" aria-live="polite"><pre id="tekst"></pre>
+        <form id="invoer" hidden><label id="vraagtekst" for="invoerveld"></label><input id="invoerveld" autocomplete="off" autocapitalize="off" spellcheck="false"><button type="submit">OK</button></form>
+      </div>
+      <div id="melding" role="status"></div>
+    </div>
+    <div class="web">
+      <div id="voorbeeldplek"></div>
+      <div id="webfouten" role="status"></div>
+    </div>
+  </section>
+</main>
+<script src="vendor/cm.js"></script>
+<script src="python.js"></script>
+<script src="html.js"></script>
+<script src="editor.js"></script>
+<script src="leerbrug.js"></script>
+<script src="brug.js"></script>
+</body>
+</html>

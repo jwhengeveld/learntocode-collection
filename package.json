@@ -1,0 +1,9 @@
+{
+  "name": "learntocode-collection",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "bouw": "sh scripts/bouw-alles.sh",
+    "serve": "node scripts/serve.mjs"
+  }
+}

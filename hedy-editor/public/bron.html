@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="nl"><head><meta charset="utf-8"><meta name="robots" content="noindex"><title>Bron van deze editor</title>
+<style>body{font-family:system-ui,sans-serif;max-width:42rem;margin:3rem auto;padding:0 1rem;line-height:1.55;color:#172c49}li{margin:.4rem 0}code{font-size:.95em}</style></head>
+<body>
+<h1>Bron</h1>
+<p>Deze editor is gebaseerd op <strong>Hedy</strong> (hedy.org), een programmeertaal voor het onderwijs die stap voor stap
+groeit, onder de licentie <a href="licenties/EUPL-1.2-hedy.txt">EUPL-1.2</a>. Wij gebruiken de taal van Hedy: de
+transpiler (het Python-pakket <code>hedy</code>, met de grammatica's en de Nederlandse sleutelwoorden), de kleuring van
+de code per level, de voorvoegsels voor het uitvoeren en de Nederlandse foutteksten. De broncode van Hedy staat op
+<a href="https://github.com/hedyorg/hedy">github.com/hedyorg/hedy</a> (wij gebruiken commit <code>867b2e5</code>) en
+<a href="https://github.com/hedyorg/hedylang">github.com/hedyorg/hedylang</a> (commit <code>b82c2db</code>). We gebruiken
+alleen de Nederlandse en Engelse sleutelwoorden; verder is het pakket ongewijzigd.</p>
+<p>Deze editor is niet gemaakt door of samen met het Hedy-team, en is niet verbonden aan Hedy of hedy.org. Hij praat
+niet met de servers van Hedy: alles draait in je eigen browser.</p>
+
+<h2>Onderdelen</h2>
+<ul>
+<li><strong>Hedy</strong>: EUPL-1.2, <a href="https://github.com/hedyorg/hedy">broncode</a>, <a href="licenties/EUPL-1.2-hedy.txt">licentie</a>.</li>
+<li><strong>Skulpt</strong> (Python in de browser, zoals Hedy het meelevert): MIT, <a href="https://github.com/skulpt/skulpt">broncode</a>, <a href="licenties/skulpt-MIT.txt">licentie</a>.</li>
+<li><strong>Pyodide</strong> 314.0.8 (Python in WebAssembly, voor de transpiler): MPL-2.0, <a href="https://github.com/pyodide/pyodide">broncode</a>, <a href="licenties/pyodide-MPL-2.0.txt">licentie</a>. Pyodide bevat de standaardbibliotheek van Python: <a href="licenties/python-PSF.txt">PSF-licentie</a>.</li>
+<li><strong>CodeMirror</strong> 6 en <strong>Lezer</strong> (de code-editor en de parsers): MIT, <a href="https://github.com/codemirror">broncode</a>, <a href="licenties/codemirror-MIT.txt">licentie CodeMirror</a>, <a href="licenties/lezer-MIT.txt">licentie Lezer</a>.</li>
+<li><strong>Lark</strong> 1.1.9 (de parser van de transpiler): MIT, <a href="https://github.com/lark-parser/lark">broncode</a>, <a href="licenties/lark-MIT.txt">licentie</a>.</li>
+<li><strong>regex</strong> en <strong>ruamel.yaml</strong> (gebruikt door de transpiler): <a href="https://github.com/mrabarnett/mrab-regex">regex</a> (Apache-2.0, <a href="licenties/regex-LICENSE.txt">licentie</a>), <a href="https://sourceforge.net/projects/ruamel-yaml/">ruamel.yaml</a> (MIT, <a href="licenties/ruamel.yaml-MIT.txt">licentie</a>).</li>
+</ul>
+
+<h2>Onze eigen bestanden</h2>
+<p>De bestanden die Hedy aan de editor en de app koppelen vallen ook onder de EUPL-1.2:
+<a href="brug.js">brug.js</a>, <a href="vertaler.js">vertaler.js</a>, <a href="stil.js">stil.js</a>,
+<a href="editor.js">editor.js</a> en <a href="loper.js">loper.js</a> (gebouwd met esbuild uit onze TypeScript-bron), en
+<code>hedy_brug</code> in <a href="hedy-pakket.zip">hedy-pakket.zip</a> (samen met het hedy-pakket, Lark en ruamel.yaml).
+De leesbare bron van editor.js en loper.js staat in <a href="editor.js.map">editor.js.map</a> en <a href="loper.js.map">loper.js.map</a>. De volledige broncode van deze editor, met onze wijzigingen, staat openbaar op <a href="https://github.com/jwhengeveld/learntocode-collection">github.com/jwhengeveld/learntocode-collection</a> (map <code>hedy-editor</code>).</p>
+</body></html>

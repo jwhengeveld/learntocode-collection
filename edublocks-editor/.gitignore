@@ -1,0 +1,9 @@
+node_modules/
+public/editor.js
+public/blockly/
+public/skulpt/
+public/beeld/
+public/licenties/
+.vercel/
+# Leerbrug: gekopieerd uit ../blokkenlab-editor/gedeeld/ door de bouw.
+public/leerbrug.js

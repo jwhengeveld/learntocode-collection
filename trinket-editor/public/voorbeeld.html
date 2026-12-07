@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="nl"><head><meta charset="utf-8"><title>voorbeeld</title></head><body>
+<script>
+/*
+ * Voorvertoning van HTML/CSS/JS. Draait in <iframe sandbox="allow-scripts"> (eigen, ondoorzichtige oorsprong),
+ * met een eigen CSP (vercel.json): geen verzoeken naar buiten, wel inline script en stijl van het kind.
+ * Het eerste bericht van de editor bevat de samengevoegde HTML; die vervangt deze pagina. Een klein haakje
+ * vooraan meldt fouten en, na het laden (en het aanklikken bij nakijken), de tekst van de pagina aan de editor.
+ */
+addEventListener('message', function (e) {
+  if (e.source !== parent || !e.data || e.data.trinketVoorbeeld !== 1 || typeof e.data.html !== 'string') return;
+  var O = JSON.stringify(e.origin);
+  // Nakijken kan knoppen laten aanklikken: per CSS-selector elk passend element, op volgorde, na het laden.
+  var klik = Array.isArray(e.data.klik) ? e.data.klik.filter(function (k) { return typeof k === 'string'; }).slice(0, 20) : [];
+  var haak = '<script>(function(){var O=' + O + ';function s(m){m.trinketVoorbeeld=1;try{parent.postMessage(m,O)}catch(x){}}' +
+    'function f(t){s({soort:"fout",tekst:String(t).slice(0,500)})}' +
+    'window.onerror=function(m,b,r){f(m+(r?" (regel "+r+")":""));return true};' +
+    'addEventListener("unhandledrejection",function(ev){f("Promise: "+(ev.reason&&ev.reason.message||ev.reason));ev.preventDefault()});' +
+    'console.error=function(){f(Array.prototype.map.call(arguments,String).join(" "))};' +
+    'var K=' + JSON.stringify(klik).replace(/</g, '\\u003c') + ';' +
+    'function t(){var b=document.body;return b?b.innerText:""}' +
+    'addEventListener("load",function(){setTimeout(function(){var voor=t(),n=0;' +
+    'K.forEach(function(sel){try{document.querySelectorAll(sel).forEach(function(el){n++;el.click()})}catch(x){f("klik: "+sel)}});' +
+    'setTimeout(function(){s({soort:"klaar",tekst:t(),tekstVoor:voor,geklikt:n,dom:document.documentElement.outerHTML.slice(0,200000)})},K.length?100:0)},' + (Number(e.data.wacht) || 50) + ')})' +
+    '})()<\/script>';
+  var html = e.data.html;
+  var m = /^\s*<!doctype[^>]*>/i.exec(html);
+  html = m ? m[0] + haak + html.slice(m[0].length) : haak + html;
+  document.open();
+  document.write(html);
+  document.close();
+});
+</script>
+</body></html>
