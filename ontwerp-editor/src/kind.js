@@ -7,6 +7,13 @@
  * - Een vaste bouwplaat per 3D-printer (PRINTERS): de leerkracht kiest die in de app (Leerbrug `instellingen`), los
  *   met ?printer=<id>. Het werkvlak krijgt de maat van de plaat, de controle kijkt of het erop past.
  * - Een rustig rechtermuismenu met alleen wat een kind gebruikt.
+ * - Twee standen (8-12-2026): Basis (groep 5 en verder) en Gevorderd (groep 8, klas 1 en 2): dan ook schetsen
+ *   (een eigen vorm tekenen en omhoog trekken of rond draaien), patronen, alleen de overlap, randen afronden, plek en
+ *   maat exact, buigen, draaien en smaller maken. Een les of de leerkracht zet de stand (`instellingen.modus`); los
+ *   kiest het kind zelf in het menu Bestand.
+ * - Menu Bestand: nieuw ontwerp, een ontwerp openen of bewaren als bestand (.dabble), een 3D-model toevoegen
+ *   (STL, 3MF, OBJ).
+ * - Los geopend staat de paarse balk van Digitaal met het merk van de site erboven (merkbalk.js, `data-merkbalk="boven"`).
  * - Verbergt wat een kind niet nodig heeft (laser, CNC, versies, zoeken, instellingen, de meeste gereedschappen).
  * - Eén hoofdknop "Naar de printer": eerst een controle in kindertaal, dan een 3MF- of STL-bestand.
  * - window.OntwerpKind.api voor brug.js: laden, project, beperken en nakijken.
@@ -41,6 +48,12 @@
   var MIN_WAND = 1.2; // mm: drie banen van een 0,4-mondstuk; dunner breekt bij kinderen
   var BESTAND = '3mf'; // of 'stl': sommige printerprogramma's lezen alleen STL
   var vastGezet = false; // true als de app (de leerkracht) de printer kiest: dan kiest het kind niet zelf
+  var los = window.top === window; // niet in een iframe van de site
+  var modus = 'basis';
+  var modusVast = false; // de les of de leerkracht zette de stand
+  try { if (los && localStorage.getItem('ontwerp.modus') === 'gevorderd') modus = 'gevorderd'; } catch (e) { /* geen opslag */ }
+  try { var m = new URLSearchParams(location.search).get('modus'); if (m === 'gevorderd' || m === 'basis') modus = m; } catch (e) { /* oud */ }
+  var gevorderd = function () { return modus === 'gevorderd'; };
 
   function kiesPrinter(p) {
     if (!p) return printer;
@@ -118,6 +131,9 @@
   ];
   /* Wat een tekenvenster opent (in het Engels, met veel knoppen) of een foto nodig heeft: niet voor kinderen. */
   var NIET = { scribble: 1, sketch: 1, relief: 1 };
+  /* In de stand Gevorderd mag schetsen wel (het venster is in het Nederlands). */
+  var mag = function (e) { return !(NIET[e.id] && !(gevorderd() && e.id === 'sketch')) && (!e.special || (gevorderd() && e.special === 'sketch')); };
+  NAAM.sketch = 'Eigen vorm tekenen';
   var beperkt = null; // null = alle vormen; anders een lijst catalogus-id's
 
   /* De soortnaam (paneel, statusbalk) per soort in DabbleCAD. */
@@ -149,12 +165,14 @@
     base: 'Onderkant', opening: 'Opening', depth: 'Diepte', bore: 'Gat in het midden', tube: 'Dikte', twist: 'Draaiing (°)',
     taper: 'Bovenkant (%)', wire: 'Draaddikte', text: 'Tekst',
   };
+  var GEVORDERD_PARAMS = { bevel: 'Schuine rand', sides: 'Hoeken', radius: 'Straal', font: 'Lettertype', twist: 'Draaiing (°)', taper: 'Bovenkant (%)', angle: 'Draaihoek (°)' };
   function params(soort, defs) {
     var basis = SOORT[soort] && ['box', 'cylinder', 'sphere', 'cone', 'text', 'heart', 'star', 'roof', 'pyramid', 'halfsphere', 'tube', 'ring', 'torus', 'wedge', 'polygon', 'roundroof'].indexOf(soort) >= 0;
     return defs.map(function (d) {
       var m = PARAMS.filter(function (x) { return x[0] === soort && x[1] === d.key; })[0];
       if (m) return Object.assign({}, d, { label: m[2] });
-      if (!basis && ALGEMEEN[d.key] && d.type !== 'select' && d.type !== 'font') return Object.assign({}, d, { label: ALGEMEEN[d.key] });
+      if ((!basis || gevorderd()) && ALGEMEEN[d.key] && d.type !== 'select' && d.type !== 'font') return Object.assign({}, d, { label: ALGEMEEN[d.key] });
+      if (gevorderd() && GEVORDERD_PARAMS[d.key] && d.type !== 'select') return Object.assign({}, d, { label: GEVORDERD_PARAMS[d.key] });
       return null;
     }).filter(Boolean);
   }
@@ -164,6 +182,7 @@
    * vallen weg: boetseren, vlakken kiezen, eigen vormen bewaren, details, bundelen, doorzichtig, werkvlak op een vorm,
    * verbergen en hernoemen. Losse scheidingslijnen ruimen we op.
    */
+  var MEER_MAG = ['Plat leggen op een vlak…', 'Buigen, draaien of smaller maken…', 'Hier plakken'];
   var MENU_WEG = { mesh: 1, star: 1, stats: 1, bundle: 1, eyeOff: 1, pencil: 1, workplane: 1, select: 0 };
   function menu(items) {
     var uit = [];
@@ -172,6 +191,9 @@
       if (it === 'sep') { if (uit.length && uit[uit.length - 1] !== 'sep') uit.push('sep'); return; }
       if (it.icon && MENU_WEG[it.icon]) return;
       if (it.shortcut === 'T' || it.shortcut === 'Shift+W' || it.shortcut === 'Ctrl+Shift+H') return;
+      /* Uit Meer gereedschap alleen wat in het Nederlands is (de rest opent Engelse vensters). */
+      if (/…$/.test(it.label || '') && MEER_MAG.indexOf(it.label) < 0) return;
+      if (it.icon === 'camera' || it.icon === 'help') return;
       uit.push(it);
     });
     while (uit.length && uit[uit.length - 1] === 'sep') uit.pop();
@@ -199,12 +221,15 @@
     var per = {};
     cat.forEach(function (e) { per[e.id] = e; });
     if (beperkt) return beperkt.filter(function (id) { return per[id]; }).map(function (id) { return metNaam(per[id]); });
-    if (!categorie || categorie === 'basic') return VORMEN.filter(function (v) { return per[v[0]]; }).map(function (v) { return metNaam(per[v[0]]); });
-    return cat.filter(function (e) { return !NIET[e.id] && !e.special && (categorie === 'all' || e.cat === categorie); }).map(metNaam);
+    if (!categorie || categorie === 'basic') {
+      var basis = VORMEN.filter(function (v) { return per[v[0]]; }).map(function (v) { return metNaam(per[v[0]]); });
+      return gevorderd() && per.sketch ? [metNaam(per.sketch)].concat(basis) : basis;
+    }
+    return cat.filter(function (e) { return mag(e) && (categorie === 'all' || e.cat === categorie); }).map(metNaam);
   }
   /** Alle vormen die een les mag inzetten (catalogus-id's). */
   function alleIds() {
-    return (lib && lib.shapes ? lib.shapes.CATALOG : catalogus).filter(function (e) { return !NIET[e.id] && !e.special; }).map(function (e) { return e.id; });
+    return (lib && lib.shapes ? lib.shapes.CATALOG : catalogus).filter(function (e) { return (!NIET[e.id] && !e.special) || e.id === 'sketch'; }).map(function (e) { return e.id; });
   }
 
   function beperk(lijst) {
@@ -225,21 +250,49 @@
     i = i || {};
     if (i.printer) { kiesPrinter(i.printer); vastGezet = true; }
     if (i.bestand === 'stl' || i.bestand === '3mf') BESTAND = i.bestand;
-    return { printer: Object.assign({}, printer), bestand: BESTAND, printers: PRINTERS.map(function (p) { return Object.assign({}, p); }) };
+    if (i.modus === 'basis' || i.modus === 'gevorderd') zetModus(i.modus, true);
+    return { printer: Object.assign({}, printer), bestand: BESTAND, modus: modus, printers: PRINTERS.map(function (p) { return Object.assign({}, p); }) };
   }
 
   /* ------------------------------------------------------------------ wat weg mag */
   var GEREEDSCHAP = ['duplicate', 'delete', 'undo', 'redo', 'drop', 'group', 'ungroup', 'align', 'mirror'];
+  var GEREEDSCHAP_GEVORDERD = ['intersect', 'pattern', 'more', 'measure'];
+
+  /** Basis of Gevorderd: het gereedschap, het vormpaneel en de vormen. */
+  function zetModus(m, vast) {
+    if (m !== 'basis' && m !== 'gevorderd') return modus;
+    modus = m;
+    if (vast) modusVast = true;
+    document.documentElement.classList.toggle('kind-gevorderd', gevorderd());
+    if (app && app.btn) {
+      Object.keys(app.btn).forEach(function (id) {
+        var aan = GEREEDSCHAP.indexOf(id) >= 0 || (gevorderd() && GEREEDSCHAP_GEVORDERD.indexOf(id) >= 0);
+        app.btn[id].classList.toggle('kind-weg', !aan);
+      });
+      if (app.shapes) app.shapes.render();
+      if (app.inspector && app.inspector.render) app.inspector.render();
+    }
+    if (los && !vast) { try { localStorage.setItem('ontwerp.modus', modus); } catch (e) { /* geen opslag */ } }
+    return modus;
+  }
 
   function ruimOp() {
     document.documentElement.classList.add('ontwerp-kind');
-    Object.keys(app.btn || {}).forEach(function (id) {
-      if (GEREEDSCHAP.indexOf(id) < 0) app.btn[id].classList.add('kind-weg');
-    });
-    var namen = { duplicate: 'Kopie', delete: 'Weg', drop: 'Neerzetten', group: 'Samenvoegen', ungroup: 'Uit elkaar', align: 'Uitlijnen', mirror: 'Spiegelen' };
+    zetModus(modus);
+    var namen = { duplicate: 'Kopie', delete: 'Weg', drop: 'Neerzetten', group: 'Samenvoegen', ungroup: 'Uit elkaar', align: 'Uitlijnen', mirror: 'Spiegelen', intersect: 'Overlap', pattern: 'Patroon', more: 'Meer', measure: 'Meten' };
     Object.keys(namen).forEach(function (id) { labelOp(app.btn[id], namen[id]); });
     // De hoofdknop.
     var bar = document.querySelector('.topbar');
+    if (bar && !bar.querySelector('.kind-bestand')) {
+      var bk = document.createElement('button');
+      bk.type = 'button';
+      bk.className = 'kind-bestand';
+      bk.textContent = 'Bestand';
+      bk.setAttribute('aria-haspopup', 'menu');
+      bk.setAttribute('data-qa', 'kind-bestand');
+      bk.addEventListener('click', function () { bestandMenu(bk); });
+      bar.appendChild(bk);
+    }
     if (bar && !bar.querySelector('.kind-printer')) {
       var b = document.createElement('button');
       b.type = 'button';
@@ -261,6 +314,93 @@
     else { var s = document.createElement('span'); s.className = 'kind-label'; s.textContent = tekst; knop.appendChild(s); }
   }
 
+  /* ------------------------------------------------------------------ bestand */
+  function kiesBestand(accept) {
+    return new Promise(function (res) {
+      var i = document.createElement('input');
+      i.type = 'file';
+      i.accept = accept;
+      i.onchange = function () { res(i.files && i.files[0] ? i.files[0] : null); };
+      i.click();
+    });
+  }
+  function download(naam, data, type) {
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([data], { type: type }));
+    a.download = naam;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(function () { URL.revokeObjectURL(a.href); }, 3000);
+  }
+  function naamBasis() { return bestandsnaam().replace(/\.[a-z0-9]+$/, ''); }
+
+  /** Een ontwerp uit een bestand (.dabble of .json van DabbleCAD) openen in de plaats van wat er nu staat. */
+  async function openOntwerp() {
+    var f = await kiesBestand('.dabble,.json,application/json');
+    if (!f) return;
+    try {
+      var d = lib.doc.deserializeDoc(await f.text());
+      if (!d.name || d.name === 'Untitled design') d.name = f.name.replace(/\.[^.]+$/, '') || 'Mijn ontwerp';
+      await app._loadDoc(d, los ? lib.doc.uid('d') : 'les');
+      zetWerkvlak();
+      app._markDirty();
+    } catch (e) {
+      venster('Dat bestand lukt niet', [p('Dit is geen ontwerp van 3D-ontwerpen. Kies een bestand dat eindigt op .dabble.')], [{ tekst: 'Oké', hoofd: true }]);
+    }
+  }
+  /** Het ontwerp als bestand, om te bewaren, mee te nemen of door te sturen. */
+  function bewaarOntwerp() {
+    var d = project().data;
+    download(naamBasis() + '.dabble', JSON.stringify(d), 'application/json');
+    melden('bewaard', { naam: naamBasis() + '.dabble' });
+  }
+  /** Een 3D-model (STL, 3MF, OBJ) erbij zetten, bijvoorbeeld om te verbouwen. */
+  async function voegModelToe() {
+    var f = await kiesBestand('.stl,.3mf,.obj');
+    if (!f) return;
+    if (f.size > 15e6) { venster('Te groot', [p('Dit model is groter dan 15 MB. Kies een kleiner bestand.')], [{ tekst: 'Oké', hoofd: true }]); return; }
+    await app.importData([{ name: f.name, path: f.name, data: await f.arrayBuffer() }]);
+  }
+  async function nieuwOntwerp() {
+    await app.newDesign();
+    zetWerkvlak();
+  }
+  function bestandMenu(knop) {
+    var oud = document.querySelector('.kind-menu');
+    if (oud) { oud.remove(); return; }
+    var m = document.createElement('div');
+    m.className = 'kind-menu';
+    m.setAttribute('role', 'menu');
+    var item = function (tekst, doe, extra) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.setAttribute('role', extra && extra.vink !== undefined ? 'menuitemcheckbox' : 'menuitem');
+      if (extra && extra.vink !== undefined) b.setAttribute('aria-checked', String(extra.vink));
+      b.textContent = (extra && extra.vink ? '✓ ' : '') + tekst;
+      if (extra && extra.uitleg) { var u = document.createElement('small'); u.textContent = extra.uitleg; b.appendChild(u); }
+      b.addEventListener('click', function () { m.remove(); doe(); });
+      m.appendChild(b);
+    };
+    var lijn = function () { var l = document.createElement('hr'); m.appendChild(l); };
+    if (los) item('Nieuw ontwerp', nieuwOntwerp);
+    item('Open een ontwerp…', openOntwerp, { uitleg: 'Een bestand dat eindigt op .dabble' });
+    item('Bewaar als bestand', bewaarOntwerp, { uitleg: 'Om mee te nemen of door te sturen' });
+    item('Voeg een 3D-model toe…', voegModelToe, { uitleg: 'STL, 3MF of OBJ' });
+    if (!modusVast) {
+      lijn();
+      item('Gevorderd gereedschap', function () { zetModus(gevorderd() ? 'basis' : 'gevorderd'); }, { vink: gevorderd(), uitleg: 'Schetsen, patronen, afronden, buigen' });
+    }
+    document.body.appendChild(m);
+    var r = knop.getBoundingClientRect();
+    m.style.top = r.bottom + 6 + 'px';
+    m.style.right = Math.max(8, window.innerWidth - r.right) + 'px';
+    setTimeout(function () {
+      var weg = function (e) { if (!m.contains(e.target) && e.target !== knop) { m.remove(); document.removeEventListener('pointerdown', weg, true); } };
+      document.addEventListener('pointerdown', weg, true);
+    }, 0);
+  }
+
   /* ------------------------------------------------------------------ naar de printer */
   /** De controle van DabbleCAD, in kindertaal. Geeft {ok, regels: [{niveau, tekst, code}], maat}. */
   function controleerPrint() {
@@ -268,8 +408,11 @@
     var regels = [];
     var mm = function (x) { return String(Math.round(x * 10) / 10).replace('.', ','); };
     var maat = r.summary ? r.summary.size : null;
+    var losseDelen = 1;
     r.items.forEach(function (it) {
       var t = it.title;
+      var los = /^(\d+) separate parts?/.exec(t);
+      if (los) losseDelen = Number(los[1]);
       if (it.level === 'ok') return;
       if (/^Nothing to print/.test(t)) regels.push({ niveau: 'fout', code: 'leeg', tekst: 'Er is nog niets om te printen. Sleep eerst een vorm op het werkvlak.' });
       else if (/floats/.test(t)) regels.push({ niveau: 'fout', code: 'zweeft', tekst: 'Je ontwerp zweeft boven de plaat. Kies Neerzetten, dan zakt het naar beneden.', fix: 'drop' });
@@ -280,7 +423,7 @@
       else if (/^Too big/.test(t) || /^Fits only when turned/.test(t)) regels.push({ niveau: 'fout', code: 'te-groot', tekst: 'Je ontwerp is te groot voor de printer. Het mag hooguit ' + mm(BED.x / 10) + ' bij ' + mm(BED.y / 10) + ' cm zijn en ' + mm(BED.z / 10) + ' cm hoog.' + (maat ? ' Nu is het ' + mm(maat[0] / 10) + ' bij ' + mm(maat[1] / 10) + ' cm en ' + mm(maat[2] / 10) + ' cm hoog.' : '') });
       else if (/not a closed solid/.test(t)) regels.push({ niveau: 'fout', code: 'open', tekst: 'Een vorm is niet helemaal dicht. Haal hem weg en maak hem opnieuw.' });
     });
-    return { ok: !regels.some(function (x) { return x.niveau === 'fout'; }), regels: regels, maat: maat, gram: r.summary ? r.summary.grams : null };
+    return { ok: !regels.some(function (x) { return x.niveau === 'fout'; }), regels: regels, maat: maat, gram: r.summary ? r.summary.grams : null, delen: losseDelen };
   }
 
   function bestandsnaam() {
@@ -407,6 +550,16 @@
         onder: b.isEmpty() ? 0 : rond(b.min.z),
       };
       if (n.kind === 'text') o.tekst = String((n.params && n.params.text) || '');
+      /* Gespiegeld (de determinant van de draaiing is negatief) en gedraaid (niet recht op de assen). */
+      var m = n.matrix || [];
+      if (m.length === 16) {
+        var det = m[0] * (m[5] * m[10] - m[6] * m[9]) - m[4] * (m[1] * m[10] - m[2] * m[9]) + m[8] * (m[1] * m[6] - m[2] * m[5]);
+        if (det < 0) o.gespiegeld = true;
+        var schuin = [m[1], m[2], m[4], m[6], m[8], m[9]].some(function (x) { return Math.abs(x) > 1e-3; });
+        if (schuin) o.gedraaid = true;
+      }
+      if ((n.round || 0) > 0 || (n.fillet || 0) > 0) o.afgerond = true;
+      if (n.kind === 'extrusion') o.geschetst = n.params && n.params.mode === 'revolve' ? 'gedraaid' : 'getrokken';
       if (n.type === 'group') o.delen = (n.children || []).map(vorm);
       return o;
     };
@@ -428,7 +581,7 @@
       teksten: teksten,
       maat: c && c.maat ? c.maat.map(rond) : null,
       printer: { id: printer.id, naam: printer.naam, x: printer.x, y: printer.y, z: printer.z },
-      print: c ? { ok: c.ok, problemen: c.regels.map(function (r) { return r.code; }), gram: c.gram == null ? null : rond(c.gram) } : null,
+      print: c ? { ok: c.ok, problemen: c.regels.map(function (r) { return r.code; }), gram: c.gram == null ? null : rond(c.gram), delen: c.delen } : null,
     };
   }
 
@@ -484,6 +637,7 @@
 
   window.OntwerpKind = {
     vormen: vormen,
+    gevorderd: gevorderd,
     categorieen: categorieen,
     menu: menu,
     params: params,
@@ -497,6 +651,7 @@
       beperk: beperk,
       instellingen: instellingen,
       uitkomst: uitkomst,
+      bewaarOntwerp: bewaarOntwerp,
       printbestand: printbestand,
       opWijziging: function (f) { wijzigLuisteraars.push(f); },
       melder: function (f) { melder = f; },

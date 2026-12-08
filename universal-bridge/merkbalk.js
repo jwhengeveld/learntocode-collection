@@ -144,6 +144,148 @@
     document.body.appendChild(balk);
   }
 
-  if (document.body) teken();
-  else document.addEventListener('DOMContentLoaded', teken);
+  /*
+   * In de balk van de editor zelf (8-12-2026, 3D-ontwerpen): zet de editor `data-merkbalk="in-balk"` op <html> en
+   * een leeg element met `data-merkplek` in zijn eigen bovenbalk, dan komt het merk dáár, klein maar zichtbaar, in
+   * plaats van als pil over de editor heen. Komt de plek er niet binnen tien tellen, dan toch de pil.
+   */
+  function inBalk(plek) {
+    if (plek.getAttribute('data-merk-gezet')) return;
+    var site = kies();
+    var zin = ZIN[site.taal] || ZIN.nl;
+    plek.setAttribute('data-merk-gezet', '1');
+    plek.setAttribute('data-van', site.basis);
+    var a = document.createElement('a');
+    a.href = site.basis + '/';
+    a.setAttribute('data-qa', 'merkbalk-terug');
+    a.title = zin.terug + ' ' + site.naam;
+    var as = a.style;
+    as.display = 'inline-flex';
+    as.alignItems = 'center';
+    as.gap = '8px';
+    as.padding = '5px 12px 5px 6px';
+    as.borderRadius = '999px';
+    as.background = '#1f2a44';
+    as.color = '#fff';
+    as.textDecoration = 'none';
+    as.font = '700 13px/1.1 system-ui, -apple-system, "Segoe UI", sans-serif';
+    as.whiteSpace = 'nowrap';
+    var bol = document.createElement('span');
+    bol.setAttribute('aria-hidden', 'true');
+    bol.textContent = '\u2190';
+    var bs = bol.style;
+    bs.display = 'grid';
+    bs.placeItems = 'center';
+    bs.width = '22px';
+    bs.height = '22px';
+    bs.borderRadius = '999px';
+    bs.background = '#fff';
+    bs.color = '#1f2a44';
+    bs.fontSize = '13px';
+    var naam = document.createElement('span');
+    naam.textContent = site.naam;
+    a.appendChild(bol);
+    a.appendChild(naam);
+    plek.textContent = '';
+    plek.appendChild(a);
+  }
+  /*
+   * Boven de editor (8-12-2026, de eigenaar: "de paarse Digitaal-balk met oefenen.app en het logo van Digitaal, in de
+   * stijl van de website, in de taal van de bezoeker met de juiste branding"): `data-merkbalk="boven"` op <html>. Een
+   * balk in de vakkleur van Digitaal over de hele breedte, met het teken van het vak, de vaknaam en de editor, en rechts
+   * het woordmerk van de site (het gele teken en de naam), als link terug. De editor zelf schuift eronder
+   * (`body.merkbalk-boven`: een kolom; de editor zet zijn eigen hoogte op de rest). Lettertype: Outfit, als de editor
+   * `merkbalk-outfit.woff2` meelevert; anders het systeemlettertype.
+   */
+  var VAK = { nl: 'Digitaal', en: 'Digital', de: 'Digitales', fr: 'Numérique', es: 'Digital' };
+  function boven() {
+    if (document.getElementById('merkbalk')) return;
+    var site = kies();
+    var zin = ZIN[site.taal] || ZIN.nl;
+    var stijl = document.createElement('style');
+    /*
+     * Een witte balk zoals de kop van de website (8-12-2026, de eigenaar): links het officiële logo van de site in de
+     * kleur van het vak (paars voor Digitaal), daarnaast de vaknaam en de editor.
+     */
+    stijl.textContent =
+      "@font-face{font-family:'MerkOutfit';src:url('merkbalk-outfit.woff2') format('woff2');font-weight:100 900;font-display:swap}" +
+      'body.merkbalk-boven{display:flex;flex-direction:column;height:100%}' +
+      '#merkbalk{flex:none;display:flex;align-items:center;gap:14px;height:56px;padding:0 16px;background:#fff;color:#172c49;border-bottom:1px solid #e3e8ef;' +
+      "font:600 14px/1.15 'MerkOutfit',system-ui,-apple-system,'Segoe UI',sans-serif;box-sizing:border-box;user-select:none}" +
+      '#merkbalk .mb-site{display:inline-flex;align-items:center;border-radius:10px;padding:5px 6px;margin-left:-6px;flex:none}' +
+      '#merkbalk .mb-site:hover{background:#f1f4f9}' +
+      '#merkbalk .mb-site:focus-visible{outline:3px solid #172c49;outline-offset:2px}' +
+            '#merkbalk .mb-streep{width:1px;height:28px;background:#e3e8ef;flex:none}' +
+      '#merkbalk .mb-vak{display:inline-flex;align-items:center;gap:9px;min-width:0}' +
+      '#merkbalk .mb-vaknaam{font-size:17px;font-weight:700;white-space:nowrap}' +
+      '#merkbalk .mb-vaknaam{color:#5b46bd}' +
+      '#merkbalk .mb-editor{font-size:15px;font-weight:500;color:#5b6b82;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}' +
+      '@media (max-width:560px){#merkbalk{gap:10px;padding:0 12px}#merkbalk .mb-site img{height:24px!important}#merkbalk .mb-editor{display:none}}';
+    document.head.appendChild(stijl);
+    var balk = document.createElement('header');
+    balk.id = 'merkbalk';
+    balk.setAttribute('data-van', site.basis);
+    /*
+     * Het merk van de site: het officiële logo (de lockup van `public/brand/logos` in de app) in de kleur van het vak,
+     * als link terug. Paars voor Digitaal: `universal-bridge/merk/<site>-digitaal.svg`, naast de editor gezet.
+     */
+    var a = document.createElement('a');
+    a.className = 'mb-site';
+    /* Terug naar het vak Digitaal op de eigen site (alleen oefenen.app heeft het als subdomein), anders de site. */
+    a.href = site.taal === 'nl' && /^https:\/\/oefenen\.app$/.test(site.basis) ? 'https://digitaal.oefenen.app/' : site.basis + '/';
+    a.title = zin.terug + ' ' + site.naam;
+    a.setAttribute('data-qa', 'merkbalk-terug');
+    var logo = document.createElement('img');
+    var merk = { 'oefenen.app': 'oefenen', 'learnbits.app': 'learnbits', 'üben.app': 'ueben', 'entrainer.app': 'entrainer', 'repasar.app': 'repasar' }[site.naam] || 'oefenen';
+    logo.src = 'merk/' + merk + '-digitaal.svg';
+    logo.alt = site.naam;
+    logo.height = 30;
+    logo.style.height = '30px';
+    logo.style.width = 'auto';
+    logo.style.display = 'block';
+    a.appendChild(logo);
+    var streep = document.createElement('span');
+    streep.className = 'mb-streep';
+    streep.setAttribute('aria-hidden', 'true');
+    /* Het vak met zijn eigen teken, en de editor erachter. */
+    var vak = document.createElement('span');
+    vak.className = 'mb-vak';
+    var vaknaam = document.createElement('span');
+    vaknaam.className = 'mb-vaknaam';
+    vaknaam.textContent = VAK[site.taal] || VAK.nl;
+    var ed = document.createElement('span');
+    ed.className = 'mb-editor';
+    ed.textContent = '· ' + editorNaam(site.taal);
+    vak.appendChild(vaknaam);
+    vak.appendChild(ed);
+    balk.appendChild(a);
+    balk.appendChild(streep);
+    balk.appendChild(vak);
+    document.body.classList.add('merkbalk-boven');
+    document.body.insertBefore(balk, document.body.firstChild);
+  }
+
+  function start() {
+    var html = document.documentElement;
+    if (html && html.getAttribute('data-merkbalk') === 'boven') return boven();
+    if (!html || html.getAttribute('data-merkbalk') !== 'in-balk') return teken();
+    var plek = document.querySelector('[data-merkplek]');
+    if (plek) return inBalk(plek);
+    var obs = new MutationObserver(function () {
+      var p = document.querySelector('[data-merkplek]');
+      if (p) {
+        obs.disconnect();
+        clearTimeout(klok);
+        inBalk(p);
+      }
+    });
+    obs.observe(document.body, { childList: true, subtree: true });
+    var klok = setTimeout(function () {
+      obs.disconnect();
+      teken();
+    }, 10000);
+  }
+
+  if (document.body) start();
+  else document.addEventListener('DOMContentLoaded', start);
 })();

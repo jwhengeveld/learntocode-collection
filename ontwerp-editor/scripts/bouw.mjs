@@ -95,7 +95,7 @@ const NADEN = [
   ['app.js', '  _markDirty() {\n    this.dirty = true;', '  _markDirty() {\n    this.dirty = true;\n    if (window.OntwerpKind) window.OntwerpKind.gewijzigd();'],
   // Het vormpaneel: alleen de instellingen die een kind snapt (kind.js › params), zonder randen en exacte plek.
   ['ui/inspector.js', 'const defs = KINDS[first.kind].params;', 'const defs = window.OntwerpKind ? window.OntwerpKind.params(first.kind, KINDS[first.kind].params) : KINDS[first.kind].params;'],
-  ['ui/inspector.js', '    this.host.append(this._edgesSection(nodes));\n    this.host.append(this._transformSection());', '    if (!window.OntwerpKind) {\n      this.host.append(this._edgesSection(nodes));\n      this.host.append(this._transformSection());\n    }'],
+  ['ui/inspector.js', '    this.host.append(this._edgesSection(nodes));\n    this.host.append(this._transformSection());', '    if (!window.OntwerpKind || window.OntwerpKind.gevorderd()) {\n      this.host.append(this._edgesSection(nodes));\n      this.host.append(this._transformSection());\n    }'],
   // Namen van vormen (paneel, statusbalk) en van een nieuw ontwerp in het Nederlands.
   ['core/shapes.js', 'export function kindName(node) {', 'export function kindName(node) {\n  if (typeof window !== \'undefined\' && window.OntwerpKind) { const k = window.OntwerpKind.soortNaam(node); if (k) return k; }'],
   ['core/doc.js', 'export function randomName() {', 'export function randomName() {\n  if (typeof window !== \'undefined\' && window.OntwerpKind) return \'Mijn ontwerp\';'],
@@ -183,13 +183,18 @@ fs.copyFileSync(brug, path.join(pub, 'leerbrug.js'));
 const idx = path.join(pub, 'index.html');
 let html = fs.readFileSync(idx, 'utf8');
 html = html
-  .replace('<html lang="en" data-theme="dark">', '<html lang="nl" data-theme="light">')
+  .replace('<html lang="en" data-theme="dark">', '<html lang="nl" data-theme="light" data-merkbalk="boven">')
   .replace('<title>DabbleCAD</title>', '<title>3D-ontwerpen</title>\n    <link rel="stylesheet" href="./kind.css" />\n    <script src="./kind.js"></script>')
   .replace('<div class="boot-logo">DabbleCAD</div><div class="boot-sub">Loading…</div>', '<div class="boot-logo">3D-ontwerpen</div><div class="boot-sub">Even laden…</div>')
   .replace('</body>', '    <script src="./leerbrug.js" defer></script>\n    <script src="./brug.js" defer></script>\n  </body>');
 for (const moet of ['kind.js', 'kind.css', 'brug.js', 'leerbrug.js', 'lang="nl"']) if (!html.includes(moet)) throw new Error('index.html: ' + moet + ' ontbreekt');
 fs.writeFileSync(idx, html);
 fs.copyFileSync(path.join(bron, 'LICENSE'), path.join(pub, 'LICENSE-DabbleCAD.txt'));
+/* Het lettertype van de site voor de merkbalk (Outfit, SIL OFL), zodat de balk eruitziet als oefenen.app. */
+fs.copyFileSync(path.join(hier, 'src', 'merkbalk-outfit.woff2'), path.join(pub, 'merkbalk-outfit.woff2'));
+fs.copyFileSync(path.join(hier, 'src', 'Outfit-OFL.txt'), path.join(pub, 'Outfit-OFL.txt'));
+/* De officiële logo's van de sites in Digitaal-paars, voor de merkbalk (universal-bridge/merk/). */
+fs.cpSync(path.resolve(hier, '..', 'universal-bridge', 'merk'), path.join(pub, 'merk'), { recursive: true });
 fs.copyFileSync(path.join(bron, 'NOTICE'), path.join(pub, 'NOTICE-DabbleCAD.txt'));
 fs.copyFileSync(path.join(bron, 'THIRD_PARTY_NOTICES.md'), path.join(pub, 'THIRD_PARTY_NOTICES-DabbleCAD.txt'));
 

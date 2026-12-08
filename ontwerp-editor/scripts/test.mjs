@@ -179,6 +179,32 @@ try {
   await vraag('instellingen', { printer: 'standaard' });
   stap('instellingen: printer met vaste plaat, eigen maten, STL');
 
+  // Stand Gevorderd (klas 1 en 2): meer gereedschap, schetsen, randen en plek in het vormpaneel; de les zet hem vast.
+  assert.equal((await vraag('instellingen', { modus: 'gevorderd' })).modus, 'gevorderd');
+  const gev = await fr.evaluate(() => {
+    const ed = window.dabble.editor; ed.select([ed.doc.nodes[0].id]);
+    window.dabble.inspector.render();
+    return {
+      knoppen: ['intersect', 'pattern', 'more'].map((id) => !window.dabble.btn[id].classList.contains('kind-weg')),
+      schets: [...document.querySelectorAll('.shape-tile')].some((t) => t.getAttribute('aria-label') === 'Eigen vorm tekenen'),
+      secties: [...document.querySelectorAll('.insp-section summary')].map((x) => x.textContent),
+    };
+  });
+  assert.deepEqual(gev.knoppen, [true, true, true]);
+  assert.ok(gev.secties.includes('Randen') && gev.secties.includes('Plek en maat'), gev.secties.join());
+  await vraag('beperk', { vormen: null });
+  assert.ok(await fr.evaluate(() => [...document.querySelectorAll('.shape-tile')].some((t) => t.getAttribute('aria-label') === 'Eigen vorm tekenen')), 'schetsen in Gevorderd');
+  assert.equal(await fr.evaluate(() => { document.querySelector('.kind-bestand').click(); const m = [...document.querySelectorAll('.kind-menu button')].map((b) => b.firstChild.textContent); document.querySelector('.kind-menu').remove(); return m.some((x) => /Gevorderd/.test(x)); }), false, 'vaste stand: geen schakelaar');
+  await vraag('instellingen', { modus: 'basis' });
+  assert.equal(await fr.evaluate(() => window.dabble.btn.intersect.classList.contains('kind-weg')), true);
+  await vraag('beperk', { vormen: ['box', 'cylinder-hole', 'text'] });
+  stap('standen Basis en Gevorderd');
+
+  // Menu Bestand: in de app geen Nieuw ontwerp, wel openen, bewaren en een model toevoegen.
+  const menuB = await fr.evaluate(() => { document.querySelector('.kind-bestand').click(); const m = [...document.querySelectorAll('.kind-menu button')].map((b) => b.firstChild.textContent); document.querySelector('.kind-menu').remove(); return m; });
+  assert.deepEqual(menuB, ['Open een ontwerp…', 'Bewaar als bestand', 'Voeg een 3D-model toe…']);
+  stap('menu Bestand');
+
   // Printcontrole: zwevend, en te groot.
   await fr.evaluate(() => { const ed = window.dabble.editor; ed.select(ed.doc.nodes.map((n) => n.id)); ed.setPosition('z', 10); });
   assert.ok((await vraag('controleer')).print.problemen.includes('zweeft'));
