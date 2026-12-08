@@ -1,0 +1,201 @@
+// Bouwt 3D-ontwerpen in public/ (served op /ontwerp/): DabbleCAD (Apache-2.0) op een vaste commit, met de kinderlaag.
+//
+//   node scripts/bouw.mjs
+//
+// 1. De bron op de vaste commit (package.json › dabblecad) in bron/DabbleCAD (niet in git), en alleen de pakketten
+//    van de webversie (Electron, Capacitor en het AI-model zijn voor de desktop- en Android-app).
+// 2. Vite bouwt src/renderer met een plug-in die:
+//    - het AI-dieptemodel weglaat (onnxruntime, 15 MB): core/depthai.js wordt een lege module;
+//    - een paar vaste naden legt (NADEN hieronder): elke naad moet precies één keer passen, anders stopt de build,
+//      zodat een nieuwe DabbleCAD-versie nooit stil iets anders doet;
+//    - de teksten die een kind ziet in het Nederlands zet (src/nl.mjs), letterlijk per tekst.
+// 3. In public/index.html: de kinderlaag (kind.css, kind.js), de leerbrug (leerbrug.js, brug.js).
+//
+// Licht houden: alleen de 3D-werkplaats van DabbleCAD telt mee, de rest valt weg of is één keer gedownload en
+// daarna uit de cache (assets/ heeft een hash in de naam: immutable).
+import fs from 'node:fs';
+import path from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { createRequire } from 'node:module';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { NL, NL_PATRONEN } from '../src/nl.mjs';
+
+const hier = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const pkg = JSON.parse(fs.readFileSync(path.join(hier, 'package.json'), 'utf8')).dabblecad;
+const bron = path.resolve(process.env.DABBLECAD_BRON || path.join(hier, 'bron', 'DabbleCAD'));
+const pub = path.join(hier, 'public');
+const brug = path.resolve(hier, '..', 'universal-bridge', 'leerbrug.js');
+
+function sh(cmd, args, cwd = bron) {
+  console.log(`$ ${cmd} ${args.join(' ')}`);
+  execFileSync(cmd, args, { cwd, stdio: 'inherit' });
+}
+
+// 1. De bron.
+if (!fs.existsSync(path.join(bron, '.git'))) {
+  fs.mkdirSync(bron, { recursive: true });
+  sh('git', ['init', '-q']);
+  sh('git', ['remote', 'add', 'origin', pkg.repo]);
+}
+let head = '';
+try {
+  head = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: bron, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+} catch {
+  /* nog geen commit */
+}
+if (head !== pkg.commit) {
+  sh('git', ['fetch', '-q', '--depth', '1', 'origin', pkg.commit]);
+  sh('git', ['checkout', '-q', '--force', pkg.commit]);
+}
+// Alleen wat de webversie gebruikt, op de versies van de lock van DabbleCAD (geen Electron, Capacitor of het
+// AI-model: dat scheelt gigabytes). In bron/deps, met een koppeling bron/DabbleCAD/node_modules → ../deps/node_modules.
+const WEB = ['vite', 'three', 'manifold-3d', 'opentype.js', 'clipper-lib', 'three-bvh-csg', 'three-mesh-bvh', '@fontsource/roboto', 'qrcode-generator'];
+const lock = JSON.parse(fs.readFileSync(path.join(bron, 'package-lock.json'), 'utf8'));
+const deps = Object.fromEntries(WEB.map((n) => {
+  const v = lock.packages['node_modules/' + n]?.version;
+  if (!v) throw new Error('niet in de lock van DabbleCAD: ' + n);
+  return [n, v];
+}));
+const depsMap = path.join(path.dirname(bron), 'deps');
+const stempel = JSON.stringify(deps);
+const stempelPad = path.join(depsMap, 'node_modules', '.ontwerp-deps');
+if (!fs.existsSync(stempelPad) || fs.readFileSync(stempelPad, 'utf8') !== stempel) {
+  fs.mkdirSync(depsMap, { recursive: true });
+  fs.writeFileSync(path.join(depsMap, 'package.json'), JSON.stringify({ name: 'ontwerp-deps', private: true, dependencies: deps }, null, 2));
+  sh('npm', ['install', '--ignore-scripts', '--no-audit', '--no-fund', '--no-package-lock'], depsMap);
+  fs.writeFileSync(stempelPad, stempel);
+}
+const nm = path.join(bron, 'node_modules');
+let koppeling = false;
+try { koppeling = fs.lstatSync(nm).isSymbolicLink(); } catch { /* er is nog niets */ }
+if (!koppeling) {
+  fs.rmSync(nm, { recursive: true, force: true });
+  fs.symlinkSync(path.join('..', 'deps', 'node_modules'), nm);
+}
+
+// 2. Vite met de kinderlaag.
+const req = createRequire(path.join(bron, 'package.json'));
+const vite = await import(pathToFileURL(req.resolve('vite')).href);
+const versie = JSON.parse(fs.readFileSync(path.join(bron, 'package.json'), 'utf8')).version;
+
+/** Vaste naden in de bron: [bestand (vanaf src/renderer), van, naar]. Elk `van` moet precies één keer voorkomen. */
+const NADEN = [
+  // De vormen die een kind ziet komen uit de kinderlaag (die kan ze ook per les beperken).
+  ['ui/shapespanel.js', 'const all = [...CATALOG, ...this.creations];', 'const all = window.OntwerpKind ? window.OntwerpKind.vormen(CATALOG, this.category) : [...CATALOG, ...this.creations];'],
+  ['ui/shapespanel.js', "let list = this.category === 'all' ? all : all.filter((e) => e.cat === this.category);", 'let list = window.OntwerpKind ? all : this.category === \'all\' ? all : all.filter((e) => e.cat === this.category);'],
+  // De categorieën in het paneel komen ook uit de kinderlaag (Nederlands, zonder Your Creations).
+  ['ui/shapespanel.js', "this.select = h('select', { class: 'select', title: 'Shape category' }, CATEGORIES.map(", "this.select = h('select', { class: 'select', title: 'Shape category' }, (window.OntwerpKind ? window.OntwerpKind.categorieen() : CATEGORIES).map("],
+  // Het rechtermuismenu: alleen wat een kind gebruikt (kind.js › menu).
+  ['ui/dom.js', 'export function popupMenu(items, at) {', 'export function popupMenu(items, at) {\n  if (window.OntwerpKind) items = window.OntwerpKind.menu(items);'],
+  // De kop boven een groep in het vormpaneel ('Group' wordt elders Samenvoegen).
+  ['ui/inspector.js', "this.host.append(this._section('params', 'Group', rows));", "this.host.append(this._section('params', 'Samengevoegd', rows));"],
+  // Laat de kinderlaag weten dat de app er staat (en wanneer er iets verandert).
+  ['main.js', "import * as printtools from './core/printtools.js';", "import * as printtools from './core/printtools.js';\nimport * as printcheck from './core/printcheck.js';"],
+  ['main.js', 'window.dabble = app;', 'window.dabble = app;\nif (window.OntwerpKind) window.OntwerpKind.app(app, { printcheck, io, doc, shapes, platform });'],
+  ['app.js', '  _markDirty() {\n    this.dirty = true;', '  _markDirty() {\n    this.dirty = true;\n    if (window.OntwerpKind) window.OntwerpKind.gewijzigd();'],
+  // Het vormpaneel: alleen de instellingen die een kind snapt (kind.js › params), zonder randen en exacte plek.
+  ['ui/inspector.js', 'const defs = KINDS[first.kind].params;', 'const defs = window.OntwerpKind ? window.OntwerpKind.params(first.kind, KINDS[first.kind].params) : KINDS[first.kind].params;'],
+  ['ui/inspector.js', '    this.host.append(this._edgesSection(nodes));\n    this.host.append(this._transformSection());', '    if (!window.OntwerpKind) {\n      this.host.append(this._edgesSection(nodes));\n      this.host.append(this._transformSection());\n    }'],
+  // Namen van vormen (paneel, statusbalk) en van een nieuw ontwerp in het Nederlands.
+  ['core/shapes.js', 'export function kindName(node) {', 'export function kindName(node) {\n  if (typeof window !== \'undefined\' && window.OntwerpKind) { const k = window.OntwerpKind.soortNaam(node); if (k) return k; }'],
+  ['core/doc.js', 'export function randomName() {', 'export function randomName() {\n  if (typeof window !== \'undefined\' && window.OntwerpKind) return \'Mijn ontwerp\';'],
+];
+const DIEPTE_LEEG = `export const available = () => false;
+export const status = async () => ({ known: false });
+export const remove = async () => false;
+export const cancelDownload = () => null;
+export async function download() { throw new Error('Niet in deze versie'); }
+export function prepare() { return null; }
+export function normalise(v) { return v; }
+export function resample(src) { return src; }
+export async function estimateDepth() { throw new Error('Niet in deze versie'); }
+export const _test = { hooks: {} };
+`;
+
+const renderer = path.join(bron, 'src', 'renderer');
+const nadenGebruikt = new Set();
+const nlGebruikt = new Set();
+const escRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+const kindlaag = {
+  name: 'ontwerp-kindlaag',
+  enforce: 'pre',
+  load(id) {
+    if (id.replace(/\\/g, '/').endsWith('/src/renderer/core/depthai.js')) return DIEPTE_LEEG;
+    return null;
+  },
+  transform(code, id) {
+    const f = id.replace(/\\/g, '/');
+    if (!f.startsWith(renderer.replace(/\\/g, '/') + '/') || !f.endsWith('.js')) return null;
+    const rel = f.slice(renderer.length + 1);
+    let uit = code;
+    // In core/, laser/ en cnc/ staan ook waarden ('left', 'Group' als XML-naam): daar geen vertaling. Die delen ziet
+    // een kind niet; de namen van vormen komen via de naad in kindName.
+    const teksten = !/^(core|laser|cnc)\//.test(rel);
+    NADEN.forEach(([bestand, van, naar], i) => {
+      if (bestand !== rel) return;
+      const n = uit.split(van).length - 1;
+      if (n !== 1) throw new Error(`naad ${i} (${bestand}) past ${n} keer, verwacht 1: ${van.slice(0, 60)}`);
+      uit = uit.replace(van, () => naar);
+      nadenGebruikt.add(i);
+    });
+    // Teksten: alleen hele tekenreeksen tussen '…' of "…", zodat code met dezelfde woorden niet verandert.
+    for (const [en, nl] of teksten ? Object.entries(NL) : []) {
+      for (const q of ["'", '"']) {
+        const van = q + en + q;
+        if (!uit.includes(van)) continue;
+        const naar = q + nl.replaceAll('\\', '\\\\').replaceAll(q, '\\' + q) + q;
+        uit = uit.split(van).join(naar);
+        nlGebruikt.add(en);
+      }
+    }
+    // Teksten met een stukje code erin (`Step ${n} of ${m}`): als patroon.
+    for (const [re, naar] of teksten ? NL_PATRONEN : []) {
+      const r = new RegExp(re, 'g');
+      if (r.test(uit)) {
+        uit = uit.replace(new RegExp(re, 'g'), naar);
+        nlGebruikt.add(re);
+      }
+    }
+    return uit === code ? null : { code: uit, map: null };
+  },
+};
+
+fs.rmSync(pub, { recursive: true, force: true });
+await vite.build({
+  configFile: false,
+  logLevel: 'warn',
+  root: renderer,
+  base: './',
+  define: { __APP_VERSION__: JSON.stringify(versie) },
+  plugins: [kindlaag],
+  build: { outDir: pub, emptyOutDir: true, target: 'chrome110', chunkSizeWarningLimit: 4000, assetsInlineLimit: 0, reportCompressedSize: false },
+});
+
+const misNaad = NADEN.map((n, i) => (nadenGebruikt.has(i) ? null : `${i} (${n[0]})`)).filter(Boolean);
+if (misNaad.length) throw new Error('naden niet gebruikt: ' + misNaad.join(', '));
+const misNl = [...Object.keys(NL), ...NL_PATRONEN.map((p) => p[0])].filter((k) => !nlGebruikt.has(k));
+if (misNl.length) console.warn(`let op: ${misNl.length} vertaling(en) niet gevonden in de bron:\n  ` + misNl.join('\n  '));
+
+// 3. De kinderlaag en de leerbrug erbij.
+for (const f of ['kind.js', 'kind.css', 'brug.js', 'bron.html']) fs.copyFileSync(path.join(hier, 'src', f), path.join(pub, f));
+fs.copyFileSync(brug, path.join(pub, 'leerbrug.js'));
+const idx = path.join(pub, 'index.html');
+let html = fs.readFileSync(idx, 'utf8');
+html = html
+  .replace('<html lang="en" data-theme="dark">', '<html lang="nl" data-theme="light">')
+  .replace('<title>DabbleCAD</title>', '<title>3D-ontwerpen</title>\n    <link rel="stylesheet" href="./kind.css" />\n    <script src="./kind.js"></script>')
+  .replace('<div class="boot-logo">DabbleCAD</div><div class="boot-sub">Loading…</div>', '<div class="boot-logo">3D-ontwerpen</div><div class="boot-sub">Even laden…</div>')
+  .replace('</body>', '    <script src="./leerbrug.js" defer></script>\n    <script src="./brug.js" defer></script>\n  </body>');
+for (const moet of ['kind.js', 'kind.css', 'brug.js', 'leerbrug.js', 'lang="nl"']) if (!html.includes(moet)) throw new Error('index.html: ' + moet + ' ontbreekt');
+fs.writeFileSync(idx, html);
+fs.copyFileSync(path.join(bron, 'LICENSE'), path.join(pub, 'LICENSE-DabbleCAD.txt'));
+fs.copyFileSync(path.join(bron, 'NOTICE'), path.join(pub, 'NOTICE-DabbleCAD.txt'));
+fs.copyFileSync(path.join(bron, 'THIRD_PARTY_NOTICES.md'), path.join(pub, 'THIRD_PARTY_NOTICES-DabbleCAD.txt'));
+
+let totaal = 0;
+for (const f of fs.readdirSync(pub, { recursive: true })) {
+  const p = path.join(pub, f);
+  if (fs.statSync(p).isFile()) totaal += fs.statSync(p).size;
+}
+console.log(`3D-ontwerpen in ${pub}: ${(totaal / 1e6).toFixed(1)} MB (DabbleCAD ${versie}, ${pkg.commit.slice(0, 7)})`);

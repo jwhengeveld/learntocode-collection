@@ -36,6 +36,7 @@
     trinket: { nl: 'Python en web', en: 'Python and web', de: 'Python und Web', fr: 'Python et web', es: 'Python y web' },
     makecode: 'MakeCode',
     stroom: { nl: 'Stroom', en: 'Circuits', de: 'Stromkreis', fr: 'Circuits', es: 'Circuitos' },
+    ontwerp: { nl: '3D-ontwerpen', en: '3D design', de: '3D-Design', fr: 'Conception 3D', es: 'Diseño 3D' },
   };
   var LOKAAL = /^(localhost|127\.0\.0\.1|([a-z0-9-]+\.)*localhost)$/;
   var eigenLokaal = LOKAAL.test(location.hostname);

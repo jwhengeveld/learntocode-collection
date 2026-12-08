@@ -1,0 +1,66 @@
+/* 3D-ontwerpen: de kinderlaag over DabbleCAD. Rustig: alleen wat een kind nodig heeft, één navy hoofdknop. */
+:root.ontwerp-kind { --kind-navy: #1f2a44; }
+
+/* Weg: alles van DabbleCAD dat niet over 3D-ontwerpen gaat, of te veel is voor een kind. */
+.ontwerp-kind .kind-weg,
+.ontwerp-kind .workspace-bar,
+.ontwerp-kind .topbar > .logo,
+.ontwerp-kind .topbar > button:not(.kind-printer),
+.ontwerp-kind .topbar > .segmented,
+.ontwerp-kind .topbar > .sep,
+.ontwerp-kind .side-tabs,
+.ontwerp-kind .side-tools,
+.ontwerp-kind .side-search,
+.ontwerp-kind .side-foot,
+.ontwerp-kind .gridbar,
+.ontwerp-kind .outliner,
+.ontwerp-kind .shape-del,
+.ontwerp-kind .toolbar > .sep { display: none !important; }
+
+.ontwerp-kind .topbar { gap: 10px; padding-left: 14px; }
+.ontwerp-kind .design-name { font-size: 15px; font-weight: 600; max-width: 260px; }
+
+.ontwerp-kind .kind-printer {
+  margin-left: auto;
+  background: var(--kind-navy);
+  color: #fff;
+  border: 0;
+  border-radius: 8px;
+  padding: 8px 16px;
+  font: 600 14px/1.2 system-ui, -apple-system, 'Segoe UI', sans-serif;
+  cursor: pointer;
+}
+.ontwerp-kind .kind-printer:hover { filter: brightness(1.15); }
+.ontwerp-kind .kind-printer:focus-visible { outline: 3px solid #8fb3ff; outline-offset: 2px; }
+
+/* Gereedschap met een woord erbij: een kind leest liever dan dat het een pictogram raadt. */
+.ontwerp-kind .toolbar button .kind-label { margin-left: 6px; font-size: 13px; }
+
+.ontwerp-kind .side-filter { padding-top: 10px; }
+.ontwerp-kind.kind-beperkt .side-filter { display: none !important; }
+.kind-printerkeuze { display: block; margin: 0 0 10px; }
+.kind-printerkeuze select { font: inherit; padding: 4px 6px; border-radius: 6px; border: 1px solid #c9d0de; max-width: 100%; }
+
+/* Grotere vormtegels. */
+.ontwerp-kind .shape-grid { grid-template-columns: repeat(3, 1fr); }
+
+/* Het venster van "Naar de printer". */
+.kind-venster {
+  position: fixed; inset: 0; z-index: 9999; display: grid; place-items: center;
+  background: rgba(20, 26, 40, 0.45);
+  font: 15px/1.45 system-ui, -apple-system, 'Segoe UI', sans-serif;
+}
+.kind-kaart {
+  background: #fff; color: #1b2233; border-radius: 12px; padding: 22px 24px 18px; width: min(440px, 92vw);
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.25);
+}
+.kind-kaart h2 { margin: 0 0 12px; font-size: 19px; }
+.kind-kaart p { margin: 0 0 10px; }
+.kind-kaart .kind-fout { border-left: 4px solid #c0392b; padding-left: 10px; }
+.kind-kaart .kind-letop { border-left: 4px solid #d48806; padding-left: 10px; }
+.kind-knoppen { display: flex; gap: 10px; justify-content: flex-end; margin-top: 16px; }
+.kind-knoppen button {
+  border: 1px solid #c9d0de; background: #fff; color: #1b2233; border-radius: 8px; padding: 8px 14px;
+  font: 600 14px/1.2 inherit; cursor: pointer;
+}
+.kind-knoppen button.hoofd { background: var(--kind-navy, #1f2a44); border-color: var(--kind-navy, #1f2a44); color: #fff; }

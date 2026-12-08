@@ -1,0 +1,17 @@
+{
+  "name": "ontwerp-editor",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "license": "Apache-2.0",
+  "description": "3D-ontwerpen voor kinderen: DabbleCAD (Apache-2.0) met een kinderlaag, Nederlands en de leerbrug.",
+  "dabblecad": {
+    "repo": "https://github.com/DJMcNewgent/DabbleCAD",
+    "commit": "2685106c979ecfeebb2ead10348a1dbc811822ce",
+    "versie": "2.4.4"
+  },
+  "scripts": {
+    "bouw": "node scripts/bouw.mjs",
+    "test": "node scripts/test.mjs"
+  }
+}

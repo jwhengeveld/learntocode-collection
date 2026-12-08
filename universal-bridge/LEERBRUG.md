@@ -2,12 +2,12 @@
 
 Het gedeelde brugprotocol tussen een leeromgeving (de app op oefenen.app) en een programmeer-editor die in een
 iframe draait. Eén protocol voor alle editors op programmeren.oefenen.app: `/scratch/`, `/hedy/`, `/scratchjr/`,
-`/edublocks/`, `/trinket/`, `/makecode/` en `/stroom/`. De editors zijn openbaar; de lessen, nakijkregels en lesprojecten blijven in de app.
+`/edublocks/`, `/trinket/`, `/makecode/`, `/stroom/` en `/ontwerp/`. De editors zijn openbaar; de lessen, nakijkregels en lesprojecten blijven in de app.
 De editor weet dus niets van lessen: hij laadt, bewaart, beperkt, licht op, voert uit en vertelt wat hij zag.
 
 - **Kern:** `leerbrug.js` (deze map, MIT, zonder afhankelijkheden). Elke editor-build kopieert hem naast zijn eigen
   `brug.js` (`hedy-editor/scripts/bouw.mjs`, `edublocks-editor/scripts/bouw.mjs`, `trinket-editor/scripts/bouw.mjs`,
-  `scratchjr-editor/scripts/bibliotheek.mjs`, `makecode-editor/scripts/bouw.mjs`, `stroom-editor/scripts/bouw.mjs`, en `scripts/kopieer.sh` voor Scratch). `index.html` laadt eerst
+  `scratchjr-editor/scripts/bibliotheek.mjs`, `makecode-editor/scripts/bouw.mjs`, `stroom-editor/scripts/bouw.mjs`, `ontwerp-editor/scripts/bouw.mjs`, en `scripts/kopieer.sh` voor Scratch). `index.html` laadt eerst
   `leerbrug.js`, dan `brug.js`; die roept `Leerbrug.maak({...})` aan met alleen zijn eigen handelingen.
 - **App-kant:** `sommie/src/scratch/leerbrug.ts` (één client met versiecheck).
 
@@ -66,6 +66,7 @@ een fout. Een editor mag eigen extra's hebben (Scratch: `plaatje`, `sprite`); di
 | trinket | `bestanden` | `{modus: 'python' \| 'html', bestanden: {naam: inhoud}}` |
 | makecode | `makecode` | `{naam?, bestanden: {'main.blocks', 'main.ts', 'pxt.json', …}}` (alleen tekst, enkele kB) |
 | stroom | `stroomkring` | `{breed, hoog, delen: [{soort, van: [kolom, rij], naar: [kolom, rij], stand}]}` (hieronder) |
+| ontwerp | `dabble` | het ontwerp als tekst (JSON van DabbleCAD, enkele kB; hieronder) |
 
 De app bewaart het project zoals het is; hij hoeft de data niet te begrijpen.
 
@@ -91,6 +92,7 @@ Elk veld is optioneel; een editor vult wat hij kan zien.
 | `modus` | `python` of `html` | edublocks, trinket |
 | `bestanden` | alle tekstbestanden van het project (de app kijkt `main.ts` na) | makecode |
 | `kring`, `doelen`, `veilig`, `kortsluiting`, `ledTeVeel`, `onderdelen` | de kring als tekst, per doel `{tekst, gehaald}`, en wat elk onderdeel doet | stroom |
+| `vormen`, `aantal`, `soorten`, `gaten`, `gatGemaakt`, `teksten`, `maat`, `print` | wat er op het werkvlak staat (hieronder) | ontwerp |
 
 ### De stroomkring (stroom)
 
@@ -132,6 +134,39 @@ doelen staan in `stroom-editor/src/kring.ts`, zonder browser; een app die zelf w
   en nergens kortsluiting.
 - `gewijzigd` stuurt `{project, tekst}` (300 ms na de laatste wijziging).
 
+### 3D-ontwerpen (ontwerp)
+
+De editor (`ontwerp-editor/`, Apache-2.0) is DabbleCAD met een kinderlaag (`src/kind.js`): alleen de 3D-werkplaats,
+een kleine set vormen, Nederlands, één knop **Naar de printer** (eerst een controle in kindertaal, dan een 3MF-bestand).
+Het ontwerp blijft in de browser; zonder app bewaart de editor het in `localStorage`.
+
+- `data`: het ontwerp als tekst (`serializeDoc` van DabbleCAD). Bewaar het zoals het is. `laad` zonder `project` begint
+  een leeg ontwerp ("Mijn ontwerp").
+- Vormen: de catalogus-id's van DabbleCAD. De basis (`hallo.vormen`): `box`, `cylinder`, `sphere`, `cone`, `box-hole`,
+  `cylinder-hole`, `text`, `heart`, `star`, `roof`, `pyramid`, `halfsphere`, `tube`, `ring`, `torus`, `wedge`, `polygon`,
+  `roundroof`. Alle andere (`hallo.alleVormen`, ruim 100: `gear`, `stairs`, `gen-hinge`, `st-keyring`, `char-A`, …) staan
+  in categorieën die het kind zelf kiest. Niet: `scribble`, `sketch`, `relief` (tekenvensters).
+- `beperk {vormen}` (of `laad.beperk.vormen`): alleen die vormen in het paneel, in die volgorde, ook van buiten de basis;
+  de categoriekeuze verdwijnt dan. `null` of leeg = alle. Antwoord `{vormen}`.
+- `instellingen {printer?, bestand?}` (of `laad.instellingen`), van de leerkracht: `printer` is een id uit
+  `hallo.printers` (`bambu-a1-mini`, `prusa-mk4`, `ender-3`, …, standaard `standaard` = 18 × 18 × 18 cm) of eigen maten
+  `{naam, x, y, z}` in mm (50 tot 1000). Het werkvlak krijgt de maat van de plaat en de controle kijkt of het past; het
+  kind kan de printer dan niet zelf wisselen (los geopend wel, of met `?printer=<id>`). `bestand`: `3mf` (standaard) of
+  `stl`. Antwoord `{printer, bestand, printers}`.
+- `controleer` → `{ok, vormen, aantal, soorten, gaten, gatGemaakt, teksten, maat, print}`:
+  - `vormen`: per vorm bovenaan `{soort, naam, gat, kleur, maat: [x, y, z] mm, onder: mm boven de plaat, tekst?, delen?}`
+    (`soort` is de soort van DabbleCAD, of `groep` met `delen`);
+  - `soorten`: alle soorten, ook binnen groepen; `gaten`: hoeveel gaten; `gatGemaakt`: een gat zit samengevoegd in een vorm;
+  - `teksten`: de tekst van elke tekstvorm; `maat`: het hele ontwerp in mm;
+  - `print`: `{ok, problemen, gram}`, met `problemen` uit `leeg`, `zweeft`, `onder`, `los`, `dun` (onder 1,2 mm),
+    `overhang`, `te-groot` (groter dan de plaat van de printer) en `open`. `ok` = niets wat het printen tegenhoudt;
+  - `printer`: `{id, naam, x, y, z}` waarop gecontroleerd is.
+- `printbestand` → `{naam, data, soort}`: het 3MF- of STL-bestand als `ArrayBuffer` (overgedragen), naam uit de naam
+  van het ontwerp.
+- Het rechtermuismenu heeft alleen wat een kind gebruikt (kopiëren, plakken, samenvoegen, gat maken, uitlijnen, …).
+- Gebeurtenissen: `gereed` (de editor staat), `gewijzigd {project}` (600 ms na de laatste wijziging), `geprint {naam}`
+  (het kind bewaarde zelf het bestand via Naar de printer).
+
 ## Gebeurtenissen van de editor
 
 | soort | velden |
@@ -150,6 +185,7 @@ doelen staan in `stroom-editor/src/kring.ts`, zonder browser; een app die zelf w
 | edublocks | ja | ja | `categorieen` | blok (type of id) | ja | ja | ja | |
 | trinket | ja | ja | nee | regel (en bestand) | ja | ja | ja | |
 | stroom | ja (`beperk`, `labels`, `namen`, `weergave`, `stand` mogen mee) | ja | bij `laad`: `bak`, `vast`, `bouwen`, `categorieen` | nee | Uitproberen | Bouwen | doelregels | `weergave` |
+| ontwerp | ja (`beperk`, `instellingen` mogen mee) | ja | `vormen` | nee | nee | nee | vormen, gaten, tekst, print | instellingen, printbestand |
 | makecode | ja (`beperk` mag mee) | ja | `blokken` (blok-id's) of `categorieen` (namespaces: `basic`, `input`, `led`, …) | nee | simulator | simulator | blokken en `main.ts` | flash |
 
 ### `flash`: het programma op de micro:bit (makecode)

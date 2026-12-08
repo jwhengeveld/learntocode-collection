@@ -13,3 +13,7 @@ scratch-editor/public/LICENSE-scratch-gui.txt
 scratch-editor/public/chunks/
 scratch-editor/public/static/
 scratch-editor/public/leerbrug.js
+
+# 3D-ontwerpen: de bron van DabbleCAD en de build staan niet in git.
+ontwerp-editor/bron/
+ontwerp-editor/public/

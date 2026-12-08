@@ -9,7 +9,7 @@
   "cleanUrls": false,
   "headers": [
     {
-      "source": "/((?!hedy/|scratchjr/|trinket/|edublocks/|makecode/|stroom/).*)",
+      "source": "/((?!hedy/|scratchjr/|trinket/|edublocks/|makecode/|stroom/|ontwerp/).*)",
       "headers": [
         {
           "key": "Content-Security-Policy",
@@ -423,6 +423,58 @@
     },
     {
       "source": "/stroom/",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-cache"
+        }
+      ]
+    },
+    {
+      "source": "/ontwerp/(.*)",
+      "headers": [
+        {
+          "key": "Content-Security-Policy",
+          "value": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' data: blob:; worker-src 'self' blob:; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'self' https://*.oefenen.app https://oefenen.app https://*.learnbits.app https://learnbits.app https://*.xn--ben-goa.app https://xn--ben-goa.app https://*.ueben.app https://ueben.app https://*.repasar.app https://repasar.app https://*.entrainer.app https://entrainer.app http://localhost:* http://*.localhost:*"
+        },
+        {
+          "key": "Permissions-Policy",
+          "value": "camera=(), microphone=(), geolocation=(), usb=(), serial=(), bluetooth=(), hid=()"
+        },
+        {
+          "key": "Referrer-Policy",
+          "value": "no-referrer"
+        },
+        {
+          "key": "X-Content-Type-Options",
+          "value": "nosniff"
+        },
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex"
+        }
+      ]
+    },
+    {
+      "source": "/ontwerp/assets/(.*)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=31536000, immutable"
+        }
+      ]
+    },
+    {
+      "source": "/ontwerp/(index.html|kind.js|kind.css|brug.js|leerbrug.js|merkbalk.js)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-cache"
+        }
+      ]
+    },
+    {
+      "source": "/ontwerp/",
       "headers": [
         {
           "key": "Cache-Control",

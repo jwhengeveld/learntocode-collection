@@ -1,6 +1,6 @@
 # learntocode-collection
 
-Six browser-based coding editors for primary school, as used by
+Eight browser-based coding and design editors for primary school, as used by
 [oefenen.app](https://oefenen.app) under the subject *Digitaal*. They are served together, one folder per
 editor, at **programmeren.oefenen.app**:
 
@@ -13,6 +13,7 @@ editor, at **programmeren.oefenen.app**:
 | `/trinket/` | Real Python and HTML/CSS/JS | parts of [trinket-oss](https://github.com/trinketapp/trinket-oss) | CC0 parts, own code MIT |
 | `/makecode/` | Blocks and JavaScript for the BBC micro:bit, with simulator and flashing over WebUSB | our own build of [Microsoft MakeCode for micro:bit](https://github.com/microsoft/pxt-microbit) 9.1.2 (pxt 13.2.17), Copyright (c) Microsoft Corporation, MIT licence; [dapjs](https://github.com/ARMmbed/dapjs) 2.3.0 (Arm, MIT) | MIT |
 | `/stroom/` | Build electric circuits on a pegboard: battery, wires, lamps, LEDs, switches, motor, buzzer; a solver shows what lights up, spins or buzzes, and a schematic view | own code | MIT |
+| `/ontwerp/` | 3D design for children (a key ring, a name tag): a small set of shapes, holes, text, a print check in plain words and one button that saves a 3MF file for the 3D printer | [DabbleCAD](https://github.com/DJMcNewgent/DabbleCAD) 2.4.4 (pinned commit), only the 3D workspace, with our child layer | Apache-2.0 |
 
 Each editor runs fully static in the browser: no accounts, no cloud storage, no trackers, no external CDNs.
 Camera and microphone are off. Every folder has a `bron.html` page with sources and licences.
@@ -28,6 +29,7 @@ Camera and microphone are off. Every folder has a `bron.html` page with sources 
 | `trinket-editor/` | Python (Skulpt) and HTML/CSS/JS with a sandboxed preview. |
 | `makecode-editor/` | A reproducible build of MakeCode for micro:bit (pinned commit, telemetry and cloud removed, Dutch built in) plus a wrapper that speaks Leerbrug and flashes over WebUSB. |
 | `stroom-editor/` | Our own circuit editor and solver (`src/kring.ts`), no dependencies at runtime. |
+| `ontwerp-editor/` | A reproducible build of DabbleCAD (pinned commit, fetched into `bron/`): Vite with a small plug-in that leaves out laser, CNC and the AI depth model, lays a few checked seams and translates what a child sees; plus `kind.js` (shapes, print check, one main button) and `brug.js` (Leerbrug). |
 | `universal-bridge/` | **Leerbrug**, the shared postMessage bridge between an editor and the app that embeds it: load, save, restrict the palette, highlight, run, stop, check. Every editor build copies `leerbrug.js` next to its own `brug.js`. Spec: [`LEERBRUG.md`](universal-bridge/LEERBRUG.md). Next to it, `merkbalk.js`: an editor opened on its own (not in an iframe) shows a small bar saying which site it belongs to, with a link back (`?van=` or the referrer, only from a fixed list of our domains; nothing is tracked). |
 | `site/` | The landing page. |
 | `scripts/` | One build script per editor, `bouw-alles.sh` for the whole site, and `serve.mjs` (local server with the same headers as production). |
@@ -43,7 +45,7 @@ sh scripts/bouw-alles.sh   # builds every editor into public/ (not in git)
 node scripts/serve.mjs     # http://localhost:8610, same headers as production
 ```
 
-One editor only: `sh scripts/hedy.sh` (or `scratch`, `scratchjr`, `edublocks`, `trinket`, `makecode`, `stroom`). Each editor folder
+One editor only: `sh scripts/hedy.sh` (or `scratch`, `scratchjr`, `edublocks`, `trinket`, `makecode`, `stroom`, `ontwerp`). Each editor folder
 also has its own `npm test` (headless Chrome).
 
 ## Trademarks
