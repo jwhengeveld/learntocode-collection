@@ -1,0 +1,1632 @@
+/*
+ * Stroomkring-editor: bouw een stroomkring op een grondplaat met drukknoppunten en probeer hem uit. Het model en de
+ * oplosser staan in kring.ts; dit bestand tekent en bedient. window.StroomEditor is wat brug.js (Leerbrug) gebruikt.
+ *
+ * Twee standen: Bouwen (de bak is open, je legt en draait onderdelen, de stroom staat uit) en Uitproberen (de opbouw
+ * staat vast, de stroom staat aan en je bedient de knoppen). Twee weergaven: de Bouwplaat (schuin van boven, met
+ * blokjes zoals een echte doos) en het Schema (de symbolen). In Uitproberen vloeit de stroom als een lint van plus naar
+ * min, zo breed en zo snel als de oplosser zegt.
+ *
+ * Licentie: MIT (zie LICENSE in de wortel van deze repository).
+ */
+import {
+  BAK_SOORTEN,
+  CATEGORIEEN,
+  categorieVan,
+  type CategorieId,
+  GEWOON,
+  MET_KANT,
+  RUST,
+  alleToestanden,
+  bakNaam,
+  bakSoort,
+  bordTekst,
+  doelGehaald,
+  doelTekst,
+  draaiDeel,
+  isDicht,
+  isLed,
+  kanErbij,
+  knoppenVan,
+  legDeel,
+  leesDoel,
+  leesKring,
+  plekVan,
+  puntenVan,
+  simuleer,
+  symbool,
+  telBak,
+  waaromNietErbij,
+  type BakSoort,
+  type Deel,
+  type Kring,
+  type Punt,
+  type Soort,
+  type Toestand,
+  type Uitkomst,
+  type Vorm,
+} from './kring';
+
+const NS = 'http://www.w3.org/2000/svg';
+const CEL = 64;
+const RAND = 56;
+/** Onder dit aantal ampère loopt er niets (een droog spoor). */
+const NIETS = 1e-4;
+/** De stroom door één lampje aan één batterij: daar is het lint "gewoon". */
+const I_GEWOON = 0.29;
+
+type StandNaam = 'bouwen' | 'uitproberen';
+type Weergave = 'bouwplaat' | 'schema';
+
+interface Stand {
+  kring: Kring;
+  /** null = onbeperkt. */
+  bak: Partial<Record<BakSoort, number>> | null;
+  vast: string[];
+  labels: Partial<Record<BakSoort, string>>;
+  namen: Record<string, string>;
+  keuze: BakSoort | null;
+  beginPunt: Punt | null;
+  gekozen: string | null;
+  stand: StandNaam;
+  /** false: alleen uitproberen (een opdracht "probeer uit"). */
+  bouwenMag: boolean;
+  weergave: Weergave;
+  toonStroom: boolean;
+  geluid: boolean;
+  wereld: Toestand;
+  /** Waar het magneetje ligt (in bordpixels), of null: op zijn plekje in de hoek. */
+  magneetPlek: [number, number] | null;
+  /** Een zin over iets dat net niet kon; weg bij de volgende tik. */
+  fout: string;
+  /** Wat er bij het laden al lag, per soort (telt mee in de bak). */
+  vastTel?: Map<BakSoort, number>;
+  /** Welke categorieën in de bak staan (`beperk.categorieen`); null = alle. */
+  categorieen?: CategorieId[] | null;
+}
+
+const s: Stand = {
+  kring: { breed: 8, hoog: 6, delen: [] },
+  bak: null,
+  vast: [],
+  labels: {},
+  namen: {},
+  keuze: null,
+  beginPunt: null,
+  gekozen: null,
+  stand: 'bouwen',
+  bouwenMag: true,
+  weergave: 'bouwplaat',
+  toonStroom: true,
+  geluid: true,
+  wereld: { ...RUST },
+  magneetPlek: null,
+  fout: '',
+};
+const aan = () => s.stand === 'uitproberen';
+const plat = () => s.weergave === 'schema';
+const rustig = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+
+const gewijzigdLuisteraars: ((k: Kring) => void)[] = [];
+const uitgevoerdLuisteraars: ((u: { ok: boolean; fout?: { regel: null; tekst: string } }) => void)[] = [];
+let wijzigTimer: ReturnType<typeof setTimeout> | undefined;
+function gewijzigd() {
+  clearTimeout(wijzigTimer);
+  wijzigTimer = setTimeout(() => {
+    const k = kopie();
+    for (const f of gewijzigdLuisteraars) f(k);
+    if (window.parent === window) {
+      try {
+        localStorage.setItem('stroomkring', JSON.stringify(k));
+      } catch {
+        /* privémodus */
+      }
+    }
+  }, 300);
+}
+const kopie = (): Kring => JSON.parse(JSON.stringify(s.kring));
+
+/* ------------------------------------------------------------------------------------- hulpjes -- */
+
+function el<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<string, string> = {}, tekst?: string): HTMLElementTagNameMap[K] {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+  if (tekst !== undefined) e.textContent = tekst;
+  return e;
+}
+function svg(tag: string, attrs: Record<string, string | number> = {}, kind?: SVGElement[]): SVGElement {
+  const e = document.createElementNS(NS, tag) as SVGElement;
+  for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, String(v));
+  for (const c of kind ?? []) e.appendChild(c);
+  return e;
+}
+function tekst(x: number, y: number, t: string, cls: string, extra: Record<string, string | number> = {}): SVGElement {
+  const e = svg('text', { x, y, class: cls, ...extra });
+  e.textContent = t;
+  return e;
+}
+const px = (p: Punt) => [RAND + p[0] * CEL, RAND + p[1] * CEL] as const;
+
+/** Lengte (in stappen) van een soort uit de bak. */
+const lengteVanBak = (b: BakSoort) => (b.startsWith('draad') ? Number(b.slice(5)) - 1 : 2);
+const soortVanBak = (b: BakSoort): Soort => (b.startsWith('draad') ? 'draad' : (b as Soort));
+const hoofd = (t: string) => t[0].toUpperCase() + t.slice(1);
+
+function overInBak(b: BakSoort): number {
+  if (!s.bak) return Infinity;
+  const ligt = telBak(s.kring.delen).get(b) ?? 0;
+  const begin = s.vastTel?.get(b) ?? 0;
+  return (s.bak[b] ?? 0) + begin - ligt;
+}
+
+/**
+ * De namen van de onderdelen waar het verslag over gaat. Wat de leeromgeving een naam gaf, houdt die; heeft één lampje
+ * een naam, of liggen er meer van een soort, dan krijgen de andere de volgende vrije letter. Zo staat er nooit
+ * "Lampje A" naast "Lampje".
+ */
+const MET_NAAM: Soort[] = ['lamp', 'led', 'ledgroen', 'motor', 'zoemer'];
+function namenVanDelen(): Map<string, string> {
+  const uit = new Map<string, string>();
+  const bezet = new Set(Object.values(s.namen));
+  for (const soort of MET_NAAM) {
+    const delen = s.kring.delen.filter((d) => d.soort === soort);
+    const benoemd = delen.filter((d) => s.namen[plekVan(d)]);
+    for (const d of benoemd) uit.set(plekVan(d), s.namen[plekVan(d)]);
+    if (delen.length < 2 && benoemd.length === 0) continue;
+    for (const d of delen) {
+      if (uit.has(plekVan(d))) continue;
+      let i = 0;
+      while (bezet.has(String.fromCharCode(65 + i))) i++;
+      const letter = String.fromCharCode(65 + i);
+      bezet.add(letter);
+      uit.set(plekVan(d), letter);
+    }
+  }
+  return uit;
+}
+
+/* ------------------------------------------------------------------------------------- geluid -- */
+
+let audio: AudioContext | null = null;
+function piep() {
+  if (!s.geluid) return;
+  try {
+    audio ??= new AudioContext();
+    const o = audio.createOscillator();
+    const g = audio.createGain();
+    o.type = 'square';
+    o.frequency.value = 660;
+    const t = audio.currentTime;
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(0.025, t + 0.02);
+    g.gain.setValueAtTime(0.025, t + 0.22);
+    g.gain.linearRampToValueAtTime(0, t + 0.28);
+    o.connect(g).connect(audio.destination);
+    o.start(t);
+    o.stop(t + 0.3);
+  } catch {
+    /* geen geluid in deze browser */
+  }
+}
+
+/* ------------------------------------------------------------------------- de stroom als een lint -- */
+
+interface Lint {
+  el: SVGElement;
+  /** Pixels per seconde. */
+  snel: number;
+  periode: number;
+}
+let linten: Lint[] = [];
+let lus = 0;
+function draai(t: number) {
+  lus = 0;
+  if (!linten.length || document.hidden) return;
+  const sec = t / 1000;
+  for (const l of linten) l.el.setAttribute('stroke-dashoffset', String(-((sec * l.snel) % l.periode)));
+  lus = requestAnimationFrame(draai);
+}
+function startLus() {
+  if (!lus && linten.length && !document.hidden) lus = requestAnimationFrame(draai);
+}
+document.addEventListener('visibilitychange', startLus);
+
+/** Hoe sterk de stroom is, 0..2,2: de wortel van de stroom tegen één lampje aan één batterij. */
+/** Hoe sterk de stroom is, gewoon = 1; recht evenredig, zodat twee takken samen zichtbaar twee keer zo breed zijn. */
+const sterkte = (i: number) => Math.min(3, Math.abs(i) / I_GEWOON);
+
+/** Een stuk van het pad waar de stroom door kan, met de stroom van a naar b. */
+interface Spoor {
+  a: [number, number];
+  b: [number, number];
+  i: number;
+  /** Hoe hoog het ligt op de bouwplaat. */
+  til: number;
+}
+
+function sporen(u: Uitkomst, til: Map<string, number>): Spoor[] {
+  const uit: Spoor[] = [];
+  for (const d of s.kring.delen) {
+    const x = u.per[plekVan(d)];
+    if (!x) continue;
+    const h = plat() ? 0 : (til.get(plekVan(d)) ?? 0);
+    if (d.soort === 'draad') {
+      const p = puntenVan(d);
+      for (let i = 0; i + 1 < p.length; i++) uit.push({ a: [...px(p[i])], b: [...px(p[i + 1])], i: x.stukken?.[i] ?? 0, til: h });
+    } else uit.push({ a: [...px(d.van)], b: [...px(d.naar)], i: x.stroom, til: h });
+  }
+  return uit;
+}
+
+function tekenStroom(laag: SVGElement, u: Uitkomst, til: Map<string, number>) {
+  linten = [];
+  const stil = rustig();
+  for (const sp of sporen(u, til)) {
+    const [van, naar] = sp.i >= 0 ? [sp.a, sp.b] : [sp.b, sp.a];
+    const d = `M${van[0]} ${van[1] - sp.til} L${naar[0]} ${naar[1] - sp.til}`;
+    if (Math.abs(sp.i) < NIETS) {
+      // Een droog spoor: hier loopt niets.
+      laag.appendChild(svg('path', { d, class: 'droog' }));
+      continue;
+    }
+    const f = sterkte(sp.i);
+    const breed = 2.5 + 4.5 * f;
+    laag.appendChild(svg('path', { d, class: 'lint', 'stroke-width': breed + 6 }));
+    laag.appendChild(svg('path', { d, class: 'lint-kern', 'stroke-width': breed }));
+    if (stil) {
+      // Stilstaande pijltjes in plaats van beweging.
+      const [dx, dy] = [naar[0] - van[0], naar[1] - van[1]];
+      const l = Math.hypot(dx, dy);
+      const [ex, ey] = [dx / l, dy / l];
+      for (let a = 22; a < l - 10; a += 40) {
+        const [cx, cy] = [van[0] + ex * a, van[1] - sp.til + ey * a];
+        laag.appendChild(svg('path', { class: 'lint-pijl', d: `M${cx - ex * 6 - ey * 6} ${cy - ey * 6 + ex * 6} L${cx + ex * 6} ${cy + ey * 6} L${cx - ex * 6 + ey * 6} ${cy - ey * 6 - ex * 6}` }));
+      }
+      continue;
+    }
+    // De stroming: zachte golfjes die met de stroom mee schuiven.
+    const golf = Math.max(2, breed - 3);
+    const periode = 26;
+    const g = svg('path', { d, class: 'lint-golf', 'stroke-width': golf, 'stroke-dasharray': `14 12` });
+    laag.appendChild(g);
+    linten.push({ el: g, snel: 22 + 45 * f, periode });
+  }
+  // Een LED die verkeerd om ligt houdt de stroom tegen als een dam.
+  for (const d of s.kring.delen) {
+    const x = u.per[plekVan(d)];
+    if (!x?.sper) continue;
+    const kant = x.sper === 'van' ? d.van : d.naar;
+    const ander = x.sper === 'van' ? d.naar : d.van;
+    const [kx, ky] = px(kant);
+    const [ax, ay] = px(ander);
+    const h = plat() ? 0 : (til.get(plekVan(d)) ?? 0);
+    const [cx, cy] = [kx + (ax - kx) * 0.3, ky + (ay - ky) * 0.3 - h];
+    const acht = Array.from({ length: 8 }, (_, i) => {
+      const hoek = Math.PI / 8 + (i * Math.PI) / 4;
+      return `${cx + Math.cos(hoek) * 11} ${cy + Math.sin(hoek) * 11}`;
+    });
+    laag.appendChild(svg('path', { d: `M${acht.join(' L')} Z`, class: 'dam' }));
+    laag.appendChild(svg('rect', { x: cx - 6, y: cy - 2, width: 12, height: 4, fill: '#fff' }));
+  }
+  if (lus) cancelAnimationFrame(lus);
+  lus = 0;
+  startLus();
+}
+
+/* -------------------------------------------------------------------------------------- tekenen -- */
+
+/** Kleur van het blokje (boven, zijkant) per soort, zoals in een echte doos. */
+const BLOK: Record<Soort, [string, string]> = {
+  draad: ['#b8c3d1', '#7f8b9c'],
+  batterij: ['#c3ccd8', '#7d8899'],
+  lamp: ['#f1ece0', '#bdb293'],
+  led: ['#f2d0cd', '#bd8b86'],
+  ledgroen: ['#cfe9d6', '#85b591'],
+  weerstand: ['#e8dcc4', '#b29d73'],
+  schakelaar: ['#dcd5f2', '#9a90c4'],
+  knop: ['#dcd5f2', '#9a90c4'],
+  magneet: ['#d2e5ef', '#8badbf'],
+  aanraak: ['#e8d8ec', '#ad93b4'],
+  sensor: ['#d6e8d0', '#97b58d'],
+  motor: ['#dde2e8', '#a0a8b4'],
+  zoemer: ['#e4ddcc', '#ab9f80'],
+};
+/** Hoe dik een blokje is (de zijkant op de bouwplaat). */
+const DIKTE = (d: Deel) => (d.soort === 'draad' ? 8 : 15);
+/** Een deel dat op een ander klikt, ligt een laagje hoger. */
+const LAAG = 7;
+
+function vormNaarSvg(v: Vorm): SVGElement {
+  // De dikte in schermpixels, hoe ver het symbool ook geschaald is.
+  const lijn = { stroke: '#172c49', 'stroke-width': 3, fill: 'none', 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'vector-effect': 'non-scaling-stroke' };
+  switch (v.t) {
+    case 'lijn':
+      return svg('line', { ...lijn, x1: v.x1, y1: v.y1, x2: v.x2, y2: v.y2, 'stroke-width': v.dik ? 6 : 3 });
+    case 'cirkel':
+      return svg('circle', { ...lijn, cx: v.cx, cy: v.cy, r: v.r, fill: v.vol ? '#172c49' : 'none' });
+    case 'rect':
+      return svg('rect', { ...lijn, x: v.x, y: v.y, width: v.w, height: v.h, fill: v.vol ? '#172c49' : 'none' });
+    case 'pad':
+      return svg('path', { ...lijn, d: v.d, fill: v.vol ? '#172c49' : 'none' });
+    case 'tekst':
+      return svg('g');
+  }
+}
+
+/** De transformatie die het symbool (0..2 op de x-as, plus rechts) op het schema legt. */
+function plaats(d: Deel): { transform: string; punt: (x: number, y: number) => [number, number] } {
+  const [x0, y0] = px(d.van);
+  const staand = d.van[0] === d.naar[0];
+  const schaal = (lengteVanBak(bakSoort(d)) * CEL) / 2;
+  const spiegel = d.stand === '<';
+  const transform = `translate(${x0} ${y0}) rotate(${staand ? 90 : 0}) scale(${schaal}) ${spiegel ? 'translate(2 0) scale(-1 1)' : ''}`;
+  const punt = (x: number, y: number): [number, number] => {
+    const xs = spiegel ? 2 - x : x;
+    const [a, b] = [xs * schaal, y * schaal];
+    return staand ? [x0 - b, y0 + a] : [x0 + a, y0 + b];
+  };
+  return { transform, punt };
+}
+
+/** Hoe hoog elk deel ligt: verbindingsstukken onderop, een deel dat op een ander klikt een laagje hoger. */
+function hoogten(): Map<string, number> {
+  const uit = new Map<string, number>();
+  const gelegd: Deel[] = [];
+  const volgorde = [...s.kring.delen.filter((d) => d.soort === 'draad'), ...s.kring.delen.filter((d) => d.soort !== 'draad')];
+  for (const d of volgorde) {
+    const mijn = knoppenVan(d).map(([k, r]) => `${k},${r}`);
+    let laag = 0;
+    for (const x of gelegd) {
+      const deelt = knoppenVan(x).some(([k, r]) => mijn.includes(`${k},${r}`));
+      if (deelt) laag = Math.max(laag, (uit.get(plekVan(x))! - DIKTE(x)) / LAAG + 1);
+    }
+    uit.set(plekVan(d), laag * LAAG + DIKTE(d));
+    gelegd.push(d);
+  }
+  return uit;
+}
+
+/** Wat er bovenop een blokje staat, in een eigen assenstelsel: midden (0,0), plus rechts, liggend. */
+function bovenkant(d: Deel, u: Uitkomst | null): SVGElement[] {
+  // "Omhoog" op het scherm, in het assenstelsel van het blokje (dat 90 graden gedraaid en gespiegeld kan zijn).
+  const staand = d.van[0] === d.naar[0];
+  const spiegel = MET_KANT.includes(d.soort) && d.stand === '<';
+  const op = (h: number): [number, number] => (staand ? [spiegel ? h : -h, 0] : [0, -h]);
+  const x = u?.per[plekVan(d)];
+  const dicht = isDicht(d, aan() ? s.wereld : RUST);
+  const licht = aan() ? x?.licht : undefined;
+  switch (d.soort) {
+    case 'batterij': {
+      const warm = aan() && u?.kortsluiting;
+      // Twee penlites achter elkaar, elk met een min- en een pluskant; de plus (met het knopje) wijst naar de plus.
+      const cel = (x0: number) => [
+        svg('rect', { x: x0, y: -13, width: 34, height: 26, rx: 6, fill: warm ? '#d9623b' : '#4a5568' }),
+        svg('rect', { x: x0 + 34, y: -5, width: 4, height: 10, rx: 1.5, fill: '#9aa5b5' }),
+        tekst(x0 + 7, 5, '\u2212', 'blok-teken', { style: 'fill:#fff', 'text-anchor': 'middle' }),
+        tekst(x0 + 27, 5, '+', 'blok-teken', { style: 'fill:#fff', 'text-anchor': 'middle' }),
+      ];
+      return [...cel(-40), ...cel(2)];
+    }
+    case 'lamp': {
+      // Van bovenaf: een fitting, en het glazen bolletje dat er bovenuit steekt.
+      const brandt = licht === 'fel' || licht === 'zwak';
+      const [ox, oy] = op(6);
+      return [
+        svg('circle', { r: 19, fill: '#b9b1a0', stroke: '#8b8063', 'stroke-width': 2 }),
+        ...(brandt ? [svg('circle', { cx: ox, cy: oy, r: licht === 'fel' ? 26 : 20, fill: '#ffd84a', opacity: licht === 'fel' ? 0.95 : 0.6, filter: 'url(#zacht)', class: 'bolgloed' })] : []),
+        svg('circle', { cx: ox, cy: oy, r: 15, fill: `url(#glas-${licht === 'fel' ? 'fel' : licht === 'zwak' ? 'zwak' : 'uit'})`, stroke: brandt ? '#d79a00' : '#a89e7e', 'stroke-width': 1.5 }),
+        svg('path', { d: `M${ox - 6} ${oy + 4} Q${ox - 3} ${oy - 6} ${ox} ${oy + 2} Q${ox + 3} ${oy - 6} ${ox + 6} ${oy + 4}`, fill: 'none', stroke: brandt ? '#fff7d1' : '#8b8063', 'stroke-width': brandt ? 2.5 : 1.5 }),
+        svg('circle', { cx: ox - 5, cy: oy - 6, r: 3.5, fill: '#fff', opacity: 0.85 }),
+      ];
+    }
+    case 'led':
+    case 'ledgroen': {
+      const kleur = d.soort === 'led' ? '#d8433a' : '#2b9a55';
+      const brandt = licht && licht !== 'uit';
+      const [ox, oy] = op(5);
+      return [
+        svg('circle', { r: 15, fill: '#5d4a4a' }),
+        ...(brandt ? [svg('circle', { cx: ox, cy: oy, r: 20, fill: kleur, opacity: 0.85, filter: 'url(#zacht)', class: 'bolgloed' })] : []),
+        svg('circle', { cx: ox, cy: oy, r: 12, fill: brandt ? `url(#led-${d.soort === 'led' ? 'rood' : 'groen'})` : kleur, opacity: brandt ? 1 : 0.55, stroke: '#3d2a2a', 'stroke-width': 1.5 }),
+        svg('line', { x1: -15, y1: -9, x2: -15, y2: 9, stroke: '#3d2a2a', 'stroke-width': 3 }),
+        svg('circle', { cx: ox - 4, cy: oy - 4, r: 3, fill: '#fff', opacity: brandt ? 0.95 : 0.5 }),
+        tekst(36, 5, '+', 'blok-teken'),
+      ];
+    }
+    case 'weerstand':
+      return [
+        svg('rect', { x: -24, y: -8, width: 48, height: 16, rx: 8, fill: '#d8c19a', stroke: '#8f7a52', 'stroke-width': 1.5 }),
+        ...[-12, -4, 4].map((bx, i) => svg('rect', { x: bx, y: -8, width: 4, height: 16, fill: ['#8b4513', '#172c49', '#c0392b'][i] })),
+      ];
+    case 'schakelaar':
+      return [
+        svg('rect', { x: -26, y: -9, width: 52, height: 18, rx: 9, fill: '#5b5f86' }),
+        svg('rect', { x: (d.stand === '1' ? 4 : -26) , y: -12, width: 22, height: 24, rx: 6, fill: '#fff', stroke: '#3c3f63', 'stroke-width': 2 }),
+        svg('line', { x1: d.stand === '1' ? 10 : -20, y1: -5, x2: d.stand === '1' ? 10 : -20, y2: 5, stroke: '#3c3f63', 'stroke-width': 2 }),
+        svg('line', { x1: d.stand === '1' ? 16 : -14, y1: -5, x2: d.stand === '1' ? 16 : -14, y2: 5, stroke: '#3c3f63', 'stroke-width': 2 }),
+      ];
+    case 'knop': {
+      // Een huisje met een rood knopje erop: los steekt het 7 omhoog, ingedrukt nog maar 1.
+      const [ox, oy] = op(dicht ? 1 : 7);
+      const [sx, sy] = op(dicht ? 0 : 3);
+      return [
+        svg('circle', { r: 20, fill: '#6f7686' }),
+        svg('circle', { r: 17, fill: '#8d93a3' }),
+        svg('circle', { cx: sx, cy: sy, r: 13, fill: '#8a2620' }),
+        svg('circle', { cx: ox, cy: oy, r: 13, fill: dicht ? '#b3362e' : '#dc4a3f', stroke: '#6e1f1a', 'stroke-width': 1.5 }),
+        svg('circle', { cx: ox - 4, cy: oy - 4, r: 3.5, fill: '#fff', opacity: dicht ? 0.25 : 0.55 }),
+      ];
+    }
+    case 'magneet':
+      return [
+        svg('ellipse', { rx: 30, ry: 10, fill: '#eef7fb', stroke: '#7b98a8', 'stroke-width': 2 }),
+        svg('line', { x1: -26, y1: 0, x2: dicht ? 2 : -4, y2: dicht ? 0 : -3, stroke: '#5b6472', 'stroke-width': 3 }),
+        svg('line', { x1: 26, y1: 0, x2: dicht ? -2 : 4, y2: dicht ? 0 : 3, stroke: '#5b6472', 'stroke-width': 3 }),
+      ];
+    case 'aanraak':
+      return [
+        svg('rect', { x: -24, y: -16, width: 48, height: 32, rx: 6, fill: '#c9ced6', stroke: '#7c8594', 'stroke-width': 1.5 }),
+        svg('path', { d: 'M-18 -10 H14 M-14 -3 H18 M-18 4 H14 M-14 11 H18', stroke: '#6f7887', 'stroke-width': 2, fill: 'none' }),
+      ];
+    case 'sensor':
+      return [
+        svg('circle', { r: 15, fill: '#3b4a5e', stroke: '#24303f', 'stroke-width': 2 }),
+        svg('circle', { r: 8, fill: s.wereld.licht || !aan() ? '#a9c6e3' : '#233042' }),
+      ];
+    case 'motor':
+      return [svg('circle', { r: 21, fill: '#7f8896' }), svg('circle', { cx: op(4)[0], cy: op(4)[1], r: 20, fill: '#a9b1bc', stroke: '#626b78', 'stroke-width': 2 }), tekst(36, 5, '+', 'blok-teken')];
+    case 'zoemer':
+      return [
+        svg('circle', { r: 20, fill: '#2d3748' }),
+        ...[[-6, -6], [6, -6], [-6, 6], [6, 6], [0, 0]].map(([hx, hy]) => svg('circle', { cx: hx, cy: hy, r: 2.5, fill: '#8a94a5' })),
+      ];
+    default:
+      return [];
+  }
+}
+
+function tekenDeel(d: Deel, u: Uitkomst | null, til: number, namen: Map<string, string>): SVGElement {
+  const plek = plekVan(d);
+  const g = svg('g', { class: `deel soort-${d.soort}`, 'data-plek': plek, role: 'button', tabindex: 0 });
+  const [x1, y1] = px(d.van);
+  const [x2, y2] = px(d.naar);
+  const staand = d.van[0] === d.naar[0];
+  const [mx, my] = [(x1 + x2) / 2, (y1 + y2) / 2];
+  const uit = u?.per[plek];
+  const dicht = isDicht(d, aan() ? s.wereld : RUST);
+  const gekozen = s.gekozen === plek;
+  const vast = s.vast.includes(plek);
+  const naam = namen.get(plek);
+  g.setAttribute('aria-label', `${hoofd(bakNaam(bakSoort(d)))}${naam ? ` ${naam}` : ''}${vast ? ', ligt vast' : ''}`);
+  if (aan() && (d.soort === 'knop' || d.soort === 'aanraak')) g.setAttribute('aria-pressed', String(dicht));
+  const h = plat() ? 0 : til;
+  const [bx, by] = [mx, my - h];
+
+  if (!plat()) {
+    // Het blokje: schaduw, zijkant, bovenkant (een capsule van knopje tot knopje).
+    const dik = d.soort === 'draad' ? 26 : 46;
+    const lengte = Math.abs(x2 - x1) + Math.abs(y2 - y1);
+    // Een uiteinde dat het met een ander deel deelt, stopt vóór het nopje: daar klikt een klik-nopje ze samen vast.
+    const vrij = d.soort === 'draad' ? dik / 2 : 15;
+    const kort = -Math.min(dik / 2 + 2, lengte / 4);
+    const [eerst, laatst] = [gedeeldEind(d.van) ? kort : vrij, gedeeldEind(d.naar) ? kort : vrij];
+    const breedte = lengte + eerst + laatst;
+    const vorm = (dy: number, attrs: Record<string, string | number>) =>
+      svg('rect', { x: -lengte / 2 - eerst, y: -dik / 2, width: breedte, height: dik, rx: Math.min(dik / 2, breedte / 2, 15), transform: `translate(${mx} ${my + dy}) rotate(${staand ? 90 : 0})`, ...attrs });
+    const [boven, zij] = BLOK[d.soort];
+    g.appendChild(vorm(4 - h + DIKTE(d), { fill: '#172c49', opacity: 0.12 }));
+    g.appendChild(vorm(-h + DIKTE(d), { fill: zij }));
+    g.appendChild(vorm(-h, { fill: boven, stroke: gekozen ? '#172c49' : categorieVan(bakSoort(d)).kleur, 'stroke-width': gekozen ? 4 : 2.5, 'stroke-dasharray': vast ? '6 4' : '' }));
+    // Wat erop staat.
+    if (d.soort !== 'draad') {
+      const spiegel = MET_KANT.includes(d.soort) && d.stand === '<';
+      g.appendChild(svg('g', { class: 'bovenop', transform: `translate(${bx} ${by}) rotate(${staand ? 90 : 0}) ${spiegel ? 'scale(-1 1)' : ''}` }, bovenkant(d, u)));
+    }
+    // De drukknopjes: bij een verbindingsstuk op elk punt, bij een onderdeel alleen aan de uiteinden.
+    for (const p of knoppenVan(d)) {
+      if (gedeeldEind(p) && (sleutel(p) === sleutel(d.van) || sleutel(p) === sleutel(d.naar))) continue;
+      const [cx, cy] = px(p);
+      // Een nopje dat omhoog steekt: zijkant en bovenkant.
+      g.appendChild(svg('rect', { x: cx - 7, y: cy - h - 5, width: 14, height: 6, fill: '#8e9bad' }));
+      g.appendChild(svg('ellipse', { cx, cy: cy - h + 1, rx: 7, ry: 3.5, fill: '#8e9bad' }));
+      g.appendChild(svg('circle', { cx, cy: cy - h - 5, r: 7, fill: '#f7f8fa', stroke: '#5c6b82', 'stroke-width': 1.5 }));
+    }
+  } else {
+    if (gekozen) g.appendChild(svg('rect', { x: Math.min(x1, x2) - 24, y: Math.min(y1, y2) - 24, width: Math.abs(x2 - x1) + 48, height: Math.abs(y2 - y1) + 48, rx: 12, fill: 'none', stroke: '#172c49', 'stroke-width': 3, 'stroke-dasharray': '6 4' }));
+    // Een onzichtbaar vlak om op te tikken: een lijn is te smal voor een vinger.
+    g.appendChild(svg('rect', { x: Math.min(x1, x2) - 22, y: Math.min(y1, y2) - 22, width: Math.abs(x2 - x1) + 44, height: Math.abs(y2 - y1) + 44, fill: 'transparent' }));
+    const { transform, punt } = plaats(d);
+    const vormen = symbool(d.soort, dicht);
+    const achter = d.soort === 'draad' ? [] : [svg('rect', { x: 0.5, y: -0.5, width: 1, height: 1, class: 'sym-achter' })];
+    g.appendChild(svg('g', { transform }, [...achter, ...vormen.map(vormNaarSvg)]));
+    for (const v of vormen) {
+      if (v.t !== 'tekst') continue;
+      const [tx, ty] = punt(v.x, v.y);
+      g.appendChild(tekst(tx, ty + 6, v.tekst, 'symtekst', { 'text-anchor': 'middle' }));
+    }
+  }
+
+  // Licht: een gloed met stralen (vorm, niet alleen kleur); fel heeft er meer dan zwak.
+  if (aan() && uit?.licht && uit.licht !== 'uit') {
+    const kleur = d.soort === 'led' ? '#ff4b4b' : d.soort === 'ledgroen' ? '#36d17a' : '#ffd84a';
+    // Fel heeft acht stralen, zwak vier (vorm, niet alleen kleur). In het schema een zachte gloed achter het symbool.
+    const r = uit.licht === 'fel' ? 30 : 24;
+    // Boven het witte vlakje van het symbool, met multiply: de lijnen van het symbool blijven donker.
+    if (plat()) g.appendChild(svg('circle', { cx: bx, cy: by, r: r + 6, fill: kleur, opacity: uit.licht === 'fel' ? 0.75 : 0.45, filter: 'url(#zacht)', class: 'gloed', style: 'mix-blend-mode:multiply' }));
+    const n = uit.licht === 'fel' ? 8 : 4;
+    const [ox, oy] = plat() ? [0, 0] : [0, -5];
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2 + 0.3;
+      g.appendChild(svg('line', { x1: bx + ox + Math.cos(a) * r, y1: by + oy + Math.sin(a) * r, x2: bx + ox + Math.cos(a) * (r + 8), y2: by + oy + Math.sin(a) * (r + 8), stroke: '#c58a00', 'stroke-width': 3, 'stroke-linecap': 'round', class: 'straal' }));
+    }
+  }
+  // Motor: een propeller die draait, met een pijl voor de richting.
+  if (d.soort === 'motor') {
+    const draait = aan() ? uit?.draait : null;
+    const lang = plat() ? 14 : 24;
+    const [px0, py0] = plat() ? [bx, by - 34] : [bx, by - 12];
+    if (!plat()) g.appendChild(svg('rect', { x: bx - 3, y: by - 12, width: 6, height: 12, fill: '#4a5568' }));
+    const blad = svg('g', { class: draait ? `propeller ${draait}` : 'propeller', style: `transform-origin: ${px0}px ${py0}px` });
+    for (let i = 0; i < 3; i++) blad.appendChild(svg('ellipse', { cx: px0, cy: py0 - lang, rx: lang / 3, ry: lang, fill: '#5b46bd', opacity: 0.9, transform: `rotate(${i * 120} ${px0} ${py0})` }));
+    blad.appendChild(svg('circle', { cx: px0, cy: py0, r: 5, fill: '#172c49' }));
+    g.appendChild(blad);
+    if (draait) {
+      const rechts = draait === 'rechts';
+      const r = lang + 10;
+      g.appendChild(svg('path', { d: rechts ? `M${px0 + r * 0.7} ${py0 - r * 0.7} A${r} ${r} 0 0 1 ${px0 + r * 0.7} ${py0 + r * 0.7}` : `M${px0 - r * 0.7} ${py0 - r * 0.7} A${r} ${r} 0 0 0 ${px0 - r * 0.7} ${py0 + r * 0.7}`, stroke: '#172c49', 'stroke-width': 3, fill: 'none', 'marker-end': 'url(#pijl)' }));
+    }
+  }
+  // Zoemer: trillen en geluidsgolven.
+  if (d.soort === 'zoemer' && aan() && uit?.zoemt) {
+    g.classList.add('trilt');
+    for (let i = 1; i <= 3; i++) g.appendChild(svg('path', { class: 'golf', style: `animation-delay:${i * 0.15}s`, d: `M${bx + 20 + i * 8} ${by - 10 - i * 4} Q${bx + 28 + i * 10} ${by} ${bx + 20 + i * 8} ${by + 10 + i * 4}`, stroke: '#172c49', 'stroke-width': 3, fill: 'none' }));
+  }
+  // Kortsluiting: de batterij wordt warm (golfjes erboven), rustig.
+  if (d.soort === 'batterij' && aan() && u?.kortsluiting) {
+    for (let i = -1; i <= 1; i++) g.appendChild(svg('path', { class: 'warm', d: `M${bx + i * 16} ${by - 30} q5 -7 0 -14 q-5 -7 0 -14`, stroke: '#c2410c', 'stroke-width': 3, fill: 'none', 'stroke-linecap': 'round' }));
+  }
+  if (aan() && uit?.stuk) g.appendChild(svg('path', { d: `M${bx - 14} ${by - 14} L${bx + 14} ${by + 14} M${bx + 14} ${by - 14} L${bx - 14} ${by + 14}`, stroke: '#b3261e', 'stroke-width': 5 }));
+  // Een hand voor de lichtsensor als het donker is.
+  if (d.soort === 'sensor' && aan() && !s.wereld.licht) g.appendChild(hand(bx, by));
+  if (d.soort === 'sensor' && aan() && s.wereld.licht) {
+    for (let i = 0; i < 5; i++) {
+      const a = -Math.PI / 2 + (i - 2) * 0.45;
+      g.appendChild(svg('line', { x1: bx + Math.cos(a) * 22, y1: by + Math.sin(a) * 22, x2: bx + Math.cos(a) * 32, y2: by + Math.sin(a) * 32, stroke: '#b07900', 'stroke-width': 3, 'stroke-linecap': 'round' }));
+    }
+  }
+  // Een vinger op de aanraakschakelaar.
+  if (d.soort === 'aanraak' && aan() && s.wereld.vinger) g.appendChild(vinger(bx, by));
+
+  // Eén label per onderdeel, binnen het blokje tussen het midden en een uiteinde: de naam (A, B, …, dezelfde als in
+  // het verslag) als die er is, anders het nummer van de bouwsteen. Zo vallen labels nooit over elkaar of over een ander deel.
+  const nummer = s.labels[bakSoort(d)];
+  const merk = naam ?? (plat() ? undefined : nummer);
+  if (merk) {
+    const lengte = Math.abs(x2 - x1) + Math.abs(y2 - y1);
+    // Draad van één vakje: op het midden; batterij: tussen de twee cellen; anders 40 voorbij het midden, voorbij het bolletje.
+    const verder = d.soort === 'batterij' || lengte <= CEL ? 0 : Math.min(34, lengte / 2 - 30);
+    const [rx, ry] = staand ? [0, y2 > y1 ? verder : -verder] : [x2 > x1 ? verder : -verder, 0];
+    let [lx, ly] = [bx + rx, by + ry];
+    // In het schema naast het symbool.
+    if (plat()) [lx, ly] = staand ? [bx + 30, by] : [bx, by + 30];
+    if (d.soort === 'draad' && !plat() && lengte > CEL) [lx, ly] = staand ? [bx, y1 + (y2 > y1 ? CEL / 2 : -CEL / 2) - h] : [x1 + (x2 > x1 ? CEL / 2 : -CEL / 2), by];
+    const breed = Math.max(22, merk.length * 9 + 10);
+    g.appendChild(svg('rect', { x: lx - breed / 2, y: ly - 11, width: breed, height: 22, rx: 11, fill: '#fff', stroke: naam ? '#5b46bd' : '#8a97ab', 'stroke-width': 2, class: 'merk' }));
+    g.appendChild(tekst(lx, ly + 5, merk, naam ? 'naamtekst' : 'label', { 'text-anchor': 'middle' }));
+  }
+  return g;
+}
+
+function hand(x: number, y: number): SVGElement {
+  const huid = { fill: '#e8c3a0', stroke: '#9c7a5c', 'stroke-width': 2 };
+  return svg('g', { class: 'hand', 'aria-hidden': 'true' }, [
+    ...[-15, -5, 5, 15].map((fx, i) => svg('rect', { x: x + fx - 5, y: y - 34 + (i === 0 || i === 3 ? 6 : 0), width: 10, height: 26, rx: 5, ...huid })),
+    svg('ellipse', { cx: x, cy: y + 2, rx: 24, ry: 20, ...huid }),
+  ]);
+}
+function vinger(x: number, y: number): SVGElement {
+  return svg('g', { class: 'hand', 'aria-hidden': 'true' }, [
+    svg('rect', { x: x - 9, y: y - 6, width: 18, height: 44, rx: 9, fill: '#e8c3a0', stroke: '#9c7a5c', 'stroke-width': 2 }),
+    svg('rect', { x: x - 5, y: y - 3, width: 10, height: 9, rx: 4, fill: '#f6ddc8' }),
+  ]);
+}
+function magneetje(x: number, y: number): SVGElement {
+  return svg('g', { class: 'magneetje', role: 'button', tabindex: 0, 'aria-label': s.wereld.magneet ? 'Magneet: ligt bij de schakelaar' : 'Magneet: sleep hem naar de magneetschakelaar' }, [
+    svg('rect', { x: x - 24, y: y - 24, width: 48, height: 48, fill: 'transparent' }),
+    svg('path', { d: `M${x - 14} ${y + 14} V${y - 2} A14 14 0 0 1 ${x + 14} ${y - 2} V${y + 14}`, fill: 'none', stroke: '#9aa5b5', 'stroke-width': 11 }),
+    svg('rect', { x: x - 19.5, y: y + 6, width: 11, height: 10, fill: '#c0392b' }),
+    svg('rect', { x: x + 8.5, y: y + 6, width: 11, height: 10, fill: '#2f5fb3' }),
+    tekst(x - 14, y + 30, 'N', 'pool', { 'text-anchor': 'middle' }),
+    tekst(x + 14, y + 30, 'Z', 'pool', { 'text-anchor': 'middle' }),
+  ]);
+}
+
+/* ---------------------------------------------------------------------------------------- scherm -- */
+
+const app = document.getElementById('app')!;
+const balk = el('div', { class: 'balk' });
+const standKnoppen = el('div', { class: 'wissel', role: 'group', 'aria-label': 'Stand' });
+const knopBouwen = el('button', { class: 'slab', type: 'button', 'data-stand': 'bouwen' }, 'Bouwen');
+const knopProbeer = el('button', { class: 'slab', type: 'button', 'data-stand': 'uitproberen', 'data-qa': 'aan' }, 'Uitproberen');
+standKnoppen.append(knopBouwen, knopProbeer);
+const weergaveKnoppen = el('div', { class: 'wissel', role: 'group', 'aria-label': 'Weergave' });
+const knopPlaat = el('button', { class: 'slab', type: 'button', 'data-weergave': 'bouwplaat' }, 'Bouwplaat');
+const knopSchema = el('button', { class: 'slab', type: 'button', 'data-weergave': 'schema' }, 'Schema');
+weergaveKnoppen.append(knopPlaat, knopSchema);
+const knopStroom = el('button', { class: 'slab', type: 'button', 'data-qa': 'stroom' }, 'Laat de stroom zien');
+const knopGeluid = el('button', { class: 'slab', type: 'button', 'data-qa': 'geluid' }, 'Geluid');
+const knopLeeg = el('button', { class: 'slab', type: 'button' }, 'Leeg bord');
+const knopTerug = el('button', { class: 'slab klein', type: 'button', 'aria-label': 'Ongedaan maken (Ctrl+Z)', title: 'Ongedaan maken (Ctrl+Z)', 'data-qa': 'ongedaan' }, '\u21B6');
+const knopVooruit = el('button', { class: 'slab klein', type: 'button', 'aria-label': 'Opnieuw (Shift+Ctrl+Z)', title: 'Opnieuw (Shift+Ctrl+Z)', 'data-qa': 'opnieuw' }, '\u21B7');
+const geschiedKnoppen = el('div', { class: 'wissel', role: 'group', 'aria-label': 'Geschiedenis' });
+geschiedKnoppen.append(knopTerug, knopVooruit);
+balk.append(standKnoppen, weergaveKnoppen, knopStroom, knopGeluid, geschiedKnoppen, knopLeeg);
+const wereldBalk = el('div', { class: 'balk wereld', hidden: '' });
+const werk = el('div', { class: 'werk' });
+const bakEl = el('div', { class: 'bak', role: 'listbox', 'aria-label': 'Onderdelen' });
+const bordVak = el('div', { class: 'bordvak' });
+const bord = svg('svg', { class: 'bord', role: 'application', 'aria-label': 'Grondplaat' }) as SVGSVGElement;
+bordVak.appendChild(bord);
+// De werkbalk van het gekozen onderdeel: zwevend bij het onderdeel, in het bordvak.
+const deelBalk = el('div', { class: 'deelbalk', role: 'toolbar', 'aria-label': 'Onderdeel', hidden: '' });
+bordVak.appendChild(deelBalk);
+const aankondiging = el('div', { class: 'alleen-voorlezen', role: 'status', 'aria-live': 'polite' });
+const melding = el('div', { class: 'melding', role: 'status', 'aria-live': 'polite' });
+const verslag = el('ul', { class: 'verslag', 'aria-live': 'polite' });
+werk.append(bakEl, bordVak);
+app.append(balk, wereldBalk, werk, melding, verslag, aankondiging);
+
+const WERELD: { sleutel: keyof Toestand; soort: Soort; aan: string; uit: string }[] = [
+  { sleutel: 'knop', soort: 'knop', aan: 'Laat de knop los', uit: 'Druk de knop in' },
+  { sleutel: 'magneet', soort: 'magneet', aan: 'Haal de magneet weg', uit: 'Leg de magneet erbij' },
+  { sleutel: 'vinger', soort: 'aanraak', aan: 'Haal je vinger weg', uit: 'Leg je vinger erop' },
+  { sleutel: 'licht', soort: 'sensor', aan: 'Hou je hand ervoor', uit: 'Haal je hand weg' },
+];
+
+/** Een klein icoon per categorie (wit op het gekleurde rondje), zodat je ze niet alleen aan de kleur herkent. */
+function catIcoon(id: CategorieId): SVGElement {
+  const lijn = { stroke: '#fff', 'stroke-width': 2, fill: 'none', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' };
+  const vorm: Record<CategorieId, SVGElement[]> = {
+    stroom: [svg('rect', { x: 4, y: 8, width: 13, height: 8, rx: 2, ...lijn }), svg('rect', { x: 17, y: 10.5, width: 3, height: 3, fill: '#fff' })],
+    verbinden: [svg('line', { x1: 6, y1: 12, x2: 18, y2: 12, ...lijn }), svg('circle', { cx: 5, cy: 12, r: 2.5, fill: '#fff' }), svg('circle', { cx: 19, cy: 12, r: 2.5, fill: '#fff' })],
+    schakelaars: [svg('circle', { cx: 5, cy: 16, r: 2, fill: '#fff' }), svg('line', { x1: 5, y1: 16, x2: 16, y2: 8, ...lijn }), svg('circle', { cx: 19, cy: 16, r: 2, ...lijn })],
+    licht: [svg('circle', { cx: 12, cy: 10, r: 5.5, ...lijn }), svg('line', { x1: 10, y1: 18, x2: 14, y2: 18, ...lijn })],
+    beweging: [svg('circle', { cx: 9, cy: 12, r: 2.5, fill: '#fff' }), svg('path', { d: 'M9 9.5 V4 M11.2 13.2 L15.5 16.5 M6.8 13.2 L2.5 16.5', ...lijn }), svg('path', { d: 'M17 8 Q20 12 17 16', ...lijn })],
+    weerstand: [svg('line', { x1: 3, y1: 12, x2: 7, y2: 12, ...lijn }), svg('rect', { x: 7, y: 9, width: 10, height: 6, rx: 1, ...lijn }), svg('line', { x1: 17, y1: 12, x2: 21, y2: 12, ...lijn })],
+  };
+  return svg('svg', { viewBox: '0 0 24 24', class: 'cat-icoon', 'aria-hidden': 'true' }, vorm[id]);
+}
+
+/** Het kaartje-plaatje: hetzelfde blokje als op de bouwplaat, liggend, met het randje van zijn categorie. */
+function miniBlok(b: BakSoort): SVGElement {
+  const soort = soortVanBak(b);
+  const l = lengteVanBak(b);
+  const d = legDeel(soort, [0, 0], [l, 0]);
+  const lengte = l * CEL;
+  const dik = soort === 'draad' ? 26 : 46;
+  const over = soort === 'draad' ? dik / 2 : 15;
+  const [boven, zij] = BLOK[soort];
+  const blok = (dy: number, attrs: Record<string, string | number>) =>
+    svg('rect', { x: -lengte / 2 - over, y: -dik / 2 + dy, width: lengte + over * 2, height: dik, rx: Math.min(over, dik / 2), ...attrs });
+  const kind = [blok(DIKTE(d), { fill: zij }), blok(0, { fill: boven, stroke: categorieVan(b).kleur, 'stroke-width': 3 })];
+  if (soort !== 'draad') kind.push(svg('g', {}, bovenkant(d, null)));
+  for (const p of knoppenVan(d)) {
+    const cx = -lengte / 2 + p[0] * CEL;
+    kind.push(svg('rect', { x: cx - 7, y: -5, width: 14, height: 6, fill: '#8e9bad' }), svg('circle', { cx, cy: -5, r: 7, fill: '#f7f8fa', stroke: '#5c6b82', 'stroke-width': 1.5 }));
+  }
+  const w = Math.max(lengte + over * 2 + 8, 150);
+  return svg('svg', { viewBox: `${-w / 2} ${-dik / 2 - 14} ${w} ${dik + DIKTE(d) + 20}`, class: 'mini', 'aria-hidden': 'true' }, kind);
+}
+
+const inBak = (b: BakSoort) => {
+  if (s.bak && (s.bak[b] ?? 0) === 0 && !s.vastTel?.get(b)) return false;
+  return !s.categorieen || s.categorieen.includes(categorieVan(b).id);
+};
+
+/** Waar een onderdeel uit de bak zou landen: vanaf het dichtstbijzijnde nopje, naar rechts (of waar het past). */
+function bakKandidaat(b: BakSoort, e: PointerEvent): { n: Deel; ok: boolean } | null {
+  const r = bord.getBoundingClientRect();
+  if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) return null;
+  const [x, y] = bordPunt(e);
+  const p: Punt = [Math.round((x - RAND) / CEL), Math.round((y - RAND) / CEL)];
+  const kan = eindpunten(p, b);
+  const l = lengteVanBak(b);
+  return kan.length ? { n: legDeel(soortVanBak(b), p, kan[0]), ok: true } : { n: legDeel(soortVanBak(b), p, [p[0] + l, p[1]]), ok: false };
+}
+
+/** Een onderdeel dat uit de bak op de plaat is gesleept: leg het vanaf het dichtstbijzijnde punt, naar rechts als dat past. */
+function sleepNaar(b: BakSoort, e: PointerEvent) {
+  const r = bord.getBoundingClientRect();
+  if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) return;
+  const [x, y] = bordPunt(e);
+  const p: Punt = [Math.max(0, Math.min(s.kring.breed - 1, Math.round((x - RAND) / CEL))), Math.max(0, Math.min(s.kring.hoog - 1, Math.round((y - RAND) / CEL)))];
+  s.keuze = b;
+  s.beginPunt = null;
+  s.gekozen = null;
+  const kan = eindpunten(p, b);
+  if (kan.length) leg(p, kan[0]);
+  else tikPunt(p);
+}
+
+let bakScroll = 0;
+/**
+ * De bak, zoals het blokkenpalet van Scratch: links de categorieën (rondje met kleur en icoon, naam eronder), rechts
+ * één lijst met een kopje per categorie. Een tik op een categorie scrollt naar het kopje; tijdens het scrollen licht de
+ * categorie op waar je bent. Een kaartje sleep je naar de plaat, of tik je aan en dan tik je op de plaat.
+ */
+function tekenBak() {
+  const oud = bakEl.querySelector<HTMLElement>('.bak-lijst');
+  if (oud) bakScroll = oud.scrollTop;
+  bakEl.replaceChildren();
+  bakEl.removeAttribute('role');
+  bakEl.hidden = aan();
+  const cats = CATEGORIEEN.map((c) => ({ c, soorten: c.soorten.filter(inBak) })).filter((x) => x.soorten.length > 0);
+  const balkEl = el('div', { class: 'cat-balk', role: 'group', 'aria-label': 'Categorieën' });
+  const lijst = el('div', { class: 'bak-lijst', role: 'listbox', 'aria-label': 'Onderdelen' });
+  const knoppen: HTMLButtonElement[] = [];
+  for (const { c, soorten } of cats) {
+    const kat = el('button', { class: 'cat', type: 'button', 'data-cat': c.id, style: `--cat:${c.kleur}` });
+    const rond = el('span', { class: 'cat-rond' });
+    rond.appendChild(catIcoon(c.id));
+    kat.append(rond, el('span', { class: 'cat-naam' }, c.naam));
+    kat.addEventListener('click', () => {
+      const kop = lijst.querySelector<HTMLElement>(`[data-kop="${c.id}"]`);
+      if (kop) lijst.scrollTo({ top: kop.offsetTop, behavior: rustig() ? 'auto' : 'smooth' });
+    });
+    knoppen.push(kat);
+    balkEl.appendChild(kat);
+    lijst.appendChild(el('div', { class: 'bak-kop', 'data-kop': c.id, style: `--cat:${c.kleur}` }, c.naam));
+    for (const b of soorten) {
+      const over = overInBak(b);
+      const kaart = el('button', { class: `slab bakdeel${s.keuze === b ? ' gekozen' : ''}`, type: 'button', role: 'option', 'aria-selected': String(s.keuze === b), 'data-bak': b, style: `--cat:${c.kleur}` });
+      kaart.appendChild(miniBlok(b));
+      const tekstEl = el('span', { class: 'kaart-tekst' });
+      tekstEl.appendChild(el('span', { class: 'naam' }, hoofd(bakNaam(b))));
+      // Alleen tellen als er echt weinig zijn; anders is het ruis.
+      const beperkt = over !== Infinity && (s.bak?.[b] ?? 0) + (s.vastTel?.get(b) ?? 0) <= 9;
+      if (beperkt) tekstEl.appendChild(el('span', { class: 'tel' }, over <= 0 ? 'op' : `nog ${over}`));
+      kaart.appendChild(tekstEl);
+      if (s.labels[b]) kaart.appendChild(el('span', { class: 'label' }, s.labels[b]!));
+      if (over <= 0) kaart.setAttribute('disabled', '');
+      kaart.addEventListener('click', () => {
+        s.keuze = s.keuze === b ? null : b;
+        s.beginPunt = null;
+        s.gekozen = null;
+        s.fout = '';
+        teken();
+      });
+      // Slepen: na een paar pixels volgt een plaatje de vinger of muis; los op de plaat = leggen.
+      kaart.addEventListener('pointerdown', (e) => {
+        if (kaart.hasAttribute('disabled') || e.button !== 0) return;
+        const [sx, sy] = [e.clientX, e.clientY];
+        let geest: HTMLElement | null = null;
+        const beweeg = (m: PointerEvent) => {
+          if (!geest && Math.hypot(m.clientX - sx, m.clientY - sy) < 8) return;
+          if (!geest) {
+            geest = el('div', { class: 'geest', 'aria-hidden': 'true' });
+            geest.appendChild(miniBlok(b));
+            document.body.appendChild(geest);
+          }
+          geest.style.left = `${m.clientX}px`;
+          geest.style.top = `${m.clientY}px`;
+          const k = bakKandidaat(b, m);
+          tekenSpook(k?.n ?? null, k?.ok ?? true);
+        };
+        const los = (m: PointerEvent) => {
+          window.removeEventListener('pointermove', beweeg);
+          window.removeEventListener('pointerup', los);
+          window.removeEventListener('pointercancel', los);
+          if (!geest) return;
+          geest.remove();
+          tekenSpook(null, true);
+          if (m.type === 'pointerup') sleepNaar(b, m);
+        };
+        window.addEventListener('pointermove', beweeg);
+        window.addEventListener('pointerup', los);
+        window.addEventListener('pointercancel', los);
+      });
+      lijst.appendChild(kaart);
+    }
+  }
+  const actief = () => {
+    let id = cats[0]?.c.id;
+    for (const kop of lijst.querySelectorAll<HTMLElement>('.bak-kop')) if (kop.offsetTop <= lijst.scrollTop + 12) id = kop.dataset.kop as CategorieId;
+    for (const k of knoppen) {
+      const ja = k.dataset.cat === id;
+      k.classList.toggle('actief', ja);
+      if (ja) k.setAttribute('aria-current', 'true');
+      else k.removeAttribute('aria-current');
+    }
+  };
+  lijst.addEventListener('scroll', actief, { passive: true });
+  bakEl.append(balkEl, lijst);
+  lijst.scrollTop = bakScroll;
+  actief();
+}
+
+function eindpunten(p: Punt, b: BakSoort): Punt[] {
+  const l = lengteVanBak(b);
+  const soort = soortVanBak(b);
+  return ([[l, 0], [-l, 0], [0, l], [0, -l]] as const)
+    .map(([dk, dr]) => [p[0] + dk, p[1] + dr] as Punt)
+    .filter((q) => kanErbij(s.kring, legDeel(soort, p, q)));
+}
+
+let laatsteUitkomst: Uitkomst | null = null;
+/** Hoeveel delen op elk punt (`k,r`) met een uiteinde eindigen: twee of meer = een klik-nopje, de blokjes schuiven niet over elkaar. */
+let einden = new Map<string, number>();
+const sleutel = (p: Punt) => `${p[0]},${p[1]}`;
+const gedeeldEind = (p: Punt) => (einden.get(sleutel(p)) ?? 0) >= 2;
+function uitkomst(): Uitkomst | null {
+  return aan() ? simuleer(s.kring.breed, s.kring.hoog, s.kring.delen, s.wereld) : null;
+}
+
+function teken() {
+  const { breed, hoog } = s.kring;
+  const W = RAND * 2 + (breed - 1) * CEL;
+  const H = RAND * 2 + (hoog - 1) * CEL;
+  const rand = plat() ? 0 : 12;
+  bord.setAttribute('viewBox', `0 0 ${W} ${H + rand}`);
+  bord.replaceChildren();
+  const glas = (id: string, binnen: string, buiten: string) =>
+    svg('radialGradient', { id, cx: '40%', cy: '38%', r: '65%' }, [svg('stop', { offset: '0%', 'stop-color': binnen }), svg('stop', { offset: '100%', 'stop-color': buiten })]);
+  bord.appendChild(svg('defs', {}, [
+    svg('filter', { id: 'zacht', x: '-60%', y: '-60%', width: '220%', height: '220%' }, [svg('feGaussianBlur', { stdDeviation: 6 })]),
+    glas('glas-uit', '#ffffff', '#dcd6c6'),
+    glas('glas-zwak', '#fffbe6', '#f3d873'),
+    glas('glas-fel', '#ffffff', '#ffc51f'),
+    glas('led-rood', '#ff9b94', '#c3271f'),
+    glas('led-groen', '#9ff0bd', '#1f8a48'),
+    svg('marker', { id: 'pijl', viewBox: '0 0 10 10', refX: 5, refY: 5, markerWidth: 5, markerHeight: 5, orient: 'auto-start-reverse' }, [svg('path', { d: 'M0 0 L10 5 L0 10 z', fill: '#172c49' })]),
+  ]));
+  if (!plat()) bord.appendChild(svg('rect', { x: 0, y: rand, width: W, height: H, rx: 18, class: 'plaat-rand' }));
+  bord.appendChild(svg('rect', { x: 0, y: 0, width: W, height: H, rx: 18, class: plat() ? 'plaat schema' : 'plaat' }));
+  const u = uitkomst();
+  const oud = laatsteUitkomst;
+  laatsteUitkomst = u;
+  // Een zoemer die net begint, laat een korte toon horen.
+  if (u && s.kring.delen.some((d) => d.soort === 'zoemer' && u.per[plekVan(d)]?.zoemt && !oud?.per[plekVan(d)]?.zoemt)) piep();
+  const til = plat() ? new Map<string, number>() : hoogten();
+  einden = new Map();
+  for (const d of s.kring.delen) for (const p of [d.van, d.naar]) einden.set(sleutel(p), (einden.get(sleutel(p)) ?? 0) + 1);
+  const namen = namenVanDelen();
+  const doelen = s.keuze && s.beginPunt ? eindpunten(s.beginPunt, s.keuze) : [];
+  // De knopjes van de plaat.
+  for (let r = 0; r < hoog; r++)
+    for (let k = 0; k < breed; k++) {
+      const [cx, cy] = px([k, r]);
+      if (plat()) bord.appendChild(svg('circle', { cx, cy, r: 3, class: 'punt' }));
+      else {
+        bord.appendChild(svg('circle', { cx, cy: cy + 3, r: 8, class: 'punt-voet' }));
+        bord.appendChild(svg('circle', { cx, cy, r: 8, class: 'punt' }));
+      }
+    }
+  // Onderop de verbindingsstukken, daarop de onderdelen; wat hoger ligt, komt later.
+  const volgorde = [...s.kring.delen].sort((a, b) => (til.get(plekVan(a)) ?? 0) - (til.get(plekVan(b)) ?? 0) || Number(a.soort !== 'draad') - Number(b.soort !== 'draad'));
+  for (const d of volgorde) if (d.soort === 'draad') bord.appendChild(tekenDeel(d, u, til.get(plekVan(d)) ?? 0, namen));
+  // De stroom, onder de onderdelen: hij loopt door de draadjes en onder het lampje door, het lampje zelf gloeit.
+  linten = [];
+  if (u && s.toonStroom) {
+    const laag = svg('g', { class: 'stroom', 'aria-hidden': 'true' });
+    bord.appendChild(laag);
+    tekenStroom(laag, u, til);
+  }
+  for (const d of volgorde) if (d.soort !== 'draad') bord.appendChild(tekenDeel(d, u, til.get(plekVan(d)) ?? 0, namen));
+  // De klik-nopjes: waar uiteinden samenkomen, één rond kapje op de hoogte van het hoogste blokje, met het nopje erop.
+  if (!plat())
+    for (const [k, n] of einden) {
+      if (n < 2) continue;
+      const p = k.split(',').map(Number) as Punt;
+      const hier = s.kring.delen.filter((d) => sleutel(d.van) === k || sleutel(d.naar) === k);
+      const h = Math.max(...hier.map((d) => til.get(plekVan(d)) ?? 0));
+      const [cx, cy] = px(p);
+      bord.appendChild(svg('g', { class: 'klik', 'aria-hidden': 'true' }, [
+        svg('circle', { cx, cy: cy - h + 8, r: 17, fill: '#172c49', opacity: 0.12 }),
+        svg('rect', { x: cx - 17, y: cy - h, width: 34, height: 6, fill: '#8e9bad' }),
+        svg('circle', { cx, cy: cy - h + 6, r: 17, fill: '#8e9bad' }),
+        svg('circle', { cx, cy: cy - h, r: 17, fill: '#c9d1dc', stroke: '#7d8a9c', 'stroke-width': 1.5 }),
+        svg('rect', { x: cx - 7, y: cy - h - 5, width: 14, height: 6, fill: '#8e9bad' }),
+        svg('circle', { cx, cy: cy - h - 5, r: 7, fill: '#f7f8fa', stroke: '#5c6b82', 'stroke-width': 1.5 }),
+      ]));
+    }
+  if (u && s.toonStroom) {
+    // De handen en de propeller liggen boven de stroom.
+    for (const x of bord.querySelectorAll('.hand, .propeller')) bord.appendChild(x);
+  } else if (lus) {
+    cancelAnimationFrame(lus);
+    lus = 0;
+  }
+  // Namen bij punten (A, B, …).
+  for (const [plek, naam] of Object.entries(s.namen)) {
+    if (plek.length !== 2) continue;
+    const [cx, cy] = px([Number(plek[0]), Number(plek[1])]);
+    bord.appendChild(tekst(cx + 12, cy - 12, naam, 'naamtekst'));
+  }
+  // Het magneetje.
+  const magneten = s.kring.delen.filter((d) => d.soort === 'magneet');
+  if (aan() && magneten.length) {
+    const [mx, my] = s.magneetPlek ?? [W - 30, 30];
+    bord.appendChild(magneetje(mx, my));
+  }
+  // Tikvlakken voor het leggen (boven alles, alleen als er een onderdeel gekozen is).
+  if (s.keuze && !aan()) {
+    for (let r = 0; r < hoog; r++)
+      for (let k = 0; k < breed; k++) {
+        const p: Punt = [k, r];
+        const isBegin = s.beginPunt && s.beginPunt[0] === k && s.beginPunt[1] === r;
+        const isDoel = doelen.some((q) => q[0] === k && q[1] === r);
+        const [cx, cy] = px(p);
+        if (isBegin) bord.appendChild(svg('circle', { cx, cy, r: 16, class: 'begin' }));
+        if (isDoel) bord.appendChild(svg('circle', { cx, cy, r: 16, class: 'doel' }));
+        const vlak = svg('circle', { cx, cy, r: 28, class: 'tik', 'data-punt': `${k}${r}`, role: 'button', 'aria-label': `punt ${k + 1}, ${r + 1}` });
+        vlak.addEventListener('click', () => tikPunt(p));
+        bord.appendChild(vlak);
+      }
+  }
+  tekenBak();
+  tekenBalken(u, namen);
+}
+
+function zetKnop(b: HTMLButtonElement, gekozen: boolean) {
+  b.setAttribute('aria-pressed', String(gekozen));
+  b.classList.toggle('hoofd', gekozen);
+}
+
+function tekenBalken(u: Uitkomst | null, namen: Map<string, string>) {
+  zetKnop(knopBouwen, !aan());
+  zetKnop(knopProbeer, aan());
+  knopBouwen.hidden = !s.bouwenMag;
+  standKnoppen.hidden = !s.bouwenMag;
+  zetKnop(knopPlaat, !plat());
+  zetKnop(knopSchema, plat());
+  knopStroom.hidden = !aan();
+  knopStroom.setAttribute('aria-pressed', String(s.toonStroom));
+  knopStroom.classList.toggle('gekozen', s.toonStroom);
+  knopGeluid.hidden = !aan() || !s.kring.delen.some((d) => d.soort === 'zoemer');
+  knopGeluid.setAttribute('aria-pressed', String(s.geluid));
+  knopGeluid.textContent = s.geluid ? 'Geluid staat aan' : 'Geluid staat uit';
+  knopLeeg.hidden = aan();
+  // De wereld: alleen knoppen voor wat er ligt (ook voor wie niet kan slepen of vasthouden).
+  wereldBalk.replaceChildren();
+  for (const w of WERELD) {
+    if (!s.kring.delen.some((d) => d.soort === w.soort)) continue;
+    const ja = w.sleutel === 'licht' ? !s.wereld.licht : s.wereld[w.sleutel];
+    const b = el('button', { class: `slab${ja ? ' gekozen' : ''}`, type: 'button', 'aria-pressed': String(ja) }, ja ? w.aan : w.uit);
+    b.addEventListener('click', () => {
+      s.wereld[w.sleutel] = !s.wereld[w.sleutel];
+      if (w.sleutel === 'magneet') s.magneetPlek = null;
+      teken();
+    });
+    wereldBalk.appendChild(b);
+  }
+  wereldBalk.hidden = !aan() || wereldBalk.childElementCount === 0;
+  // Het gekozen deel: een kleine zwevende werkbalk ernaast.
+  tekenWerkbalk();
+  knopTerug.hidden = knopVooruit.hidden = aan();
+  geschiedKnoppen.hidden = aan();
+  knopTerug.disabled = terugStapel.length === 0;
+  knopVooruit.disabled = vooruitStapel.length === 0;
+  // Melding en verslag.
+  melding.className = 'melding';
+  verslag.replaceChildren();
+  if (!u) {
+    melding.textContent =
+      s.fout ||
+      (s.keuze
+        ? s.beginPunt
+          ? 'Tik op een omcirkeld punt: daar komt het andere eind.'
+          : `Tik op het punt waar ${bakNaam(s.keuze)} begint.`
+        : s.kring.delen.length
+          ? 'Tik op een onderdeel om het te draaien of weg te halen. Wil je zien wat er gebeurt? Kies Uitproberen.'
+          : 'Kies een onderdeel en leg het op de plaat.');
+    if (s.fout) melding.className = 'melding fout';
+    return;
+  }
+  if (u.kortsluiting) {
+    melding.textContent = 'Kortsluiting: de stroom neemt de korte weg van plus naar min, langs geen enkel lampje. De batterij wordt warm. Ga terug naar Bouwen en zoek die korte weg.';
+    melding.className = 'melding fout';
+  } else if (u.ledTeVeel.length) {
+    melding.textContent = 'Een LED krijgt veel te veel stroom en gaat stuk. Zet er een weerstand voor.';
+    melding.className = 'melding fout';
+  } else melding.textContent = s.toonStroom ? 'Druk, schuif en kijk wat er gebeurt. De stroom loopt van de plus naar de min.' : 'Druk, schuif en kijk wat er gebeurt.';
+  for (const d of s.kring.delen) {
+    const x = u.per[plekVan(d)];
+    if (!x) continue;
+    let w = '';
+    if (x.licht) w = x.stuk ? 'gaat stuk' : x.sper ? 'houdt de stroom tegen' : x.licht === 'uit' ? 'is uit' : x.licht === 'fel' ? 'brandt fel' : 'brandt zwak';
+    else if (d.soort === 'motor') w = x.draait ? `draait ${x.draait === 'rechts' ? 'rechtsom' : 'linksom'}` : 'staat stil';
+    else if (d.soort === 'zoemer') w = x.zoemt ? 'zoemt' : 'is stil';
+    else continue;
+    const naam = namen.get(plekVan(d));
+    verslag.appendChild(el('li', {}, `${hoofd(bakNaam(bakSoort(d)))}${naam ? ` ${naam}` : ''}: ${w}`));
+  }
+}
+
+function knop(t: string, doe: () => void) {
+  const b = el('button', { class: 'slab', type: 'button' }, t);
+  b.addEventListener('click', doe);
+  return b;
+}
+
+/* ------------------------------------------------------------- wijzigen, met ongedaan maken -- */
+
+const terugStapel: Deel[][] = [];
+const vooruitStapel: Deel[][] = [];
+const MAX_STAPPEN = 60;
+const naamVan = (d: Deel) => hoofd(bakNaam(bakSoort(d)));
+function zeg(t: string) {
+  aankondiging.textContent = '';
+  // Een nieuwe tekst, ook als hij hetzelfde is als de vorige: anders leest een schermlezer hem niet opnieuw voor.
+  requestAnimationFrame(() => (aankondiging.textContent = t));
+}
+/** Elke wijziging aan de kring loopt hierlangs: geschiedenis, `gewijzigd` (met debounce), voorlezen, tekenen. */
+function wijzig(delen: Deel[], wat: string, gekozen: Deel | null = null) {
+  terugStapel.push(s.kring.delen);
+  if (terugStapel.length > MAX_STAPPEN) terugStapel.shift();
+  vooruitStapel.length = 0;
+  s.kring.delen = delen;
+  s.gekozen = gekozen && !aan() ? plekVan(gekozen) : null;
+  s.fout = '';
+  gewijzigd();
+  if (wat) zeg(wat);
+  teken();
+  houFocus();
+}
+function ongedaan(terug = true) {
+  const van = terug ? terugStapel : vooruitStapel;
+  const naar = terug ? vooruitStapel : terugStapel;
+  const vorig = van.pop();
+  if (!vorig || aan()) return;
+  naar.push(s.kring.delen);
+  s.kring.delen = vorig;
+  if (s.gekozen && !vorig.some((d) => plekVan(d) === s.gekozen)) s.gekozen = null;
+  gewijzigd();
+  zeg(terug ? 'Ongedaan gemaakt' : 'Opnieuw gedaan');
+  teken();
+  houFocus();
+}
+/** Na het tekenen de focus terug op het gekozen onderdeel (het bord wordt opnieuw opgebouwd). */
+function houFocus() {
+  if (!s.gekozen) return;
+  if (!bordVak.contains(document.activeElement) && document.activeElement !== document.body) return;
+  (bord.querySelector(`.deel[data-plek="${s.gekozen}"]`) as SVGElement | null)?.focus({ preventScroll: true });
+}
+
+function vervang(oud: Deel, nieuw: Deel, wat = '') {
+  wijzig(s.kring.delen.map((x) => (x === oud ? nieuw : x)), wat, nieuw);
+}
+function haalWeg(d: Deel) {
+  wijzig(s.kring.delen.filter((x) => x !== d), `${naamVan(d)} weggehaald`);
+}
+const zonder = (d: Deel): Kring => ({ ...s.kring, delen: s.kring.delen.filter((x) => x !== d) });
+/** Een deel op een andere plek, met dezelfde stand. */
+const verschoven = (d: Deel, dk: number, dr: number): Deel => ({ ...d, van: [d.van[0] + dk, d.van[1] + dr], naar: [d.naar[0] + dk, d.naar[1] + dr] });
+/** Schuif in kringetjes om (0,0) heen: eerst dichtbij. */
+const OM = [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1], [2, 0], [-2, 0], [0, 2], [0, -2]] as const;
+
+/** Een kwartslag met de klok mee: om het eerste nopje, het andere of het midden; wat past en het netst snapt. */
+function gedraaid(d: Deel): Deel | null {
+  const [dx, dy] = [d.naar[0] - d.van[0], d.naar[1] - d.van[1]];
+  const l = Math.abs(dx) + Math.abs(dy);
+  const spillen: Punt[] = [d.van, d.naar];
+  if (l % 2 === 0) spillen.splice(1, 0, [d.van[0] + dx / 2, d.van[1] + dy / 2]);
+  const rond = (q: Punt, m: Punt): Punt => [m[0] - (q[1] - m[1]), m[1] + (q[0] - m[0])];
+  const k = zonder(d);
+  for (const [sk, sr] of OM)
+    for (const m of spillen) {
+      const a = rond(d.van, m);
+      const b = rond(d.naar, m);
+      const n0 = legDeel(d.soort, [a[0] + sk, a[1] + sr], [b[0] + sk, b[1] + sr], d.stand === '>');
+      const n = d.soort === 'schakelaar' ? { ...n0, stand: d.stand } : n0;
+      if (kanErbij(k, n)) return n;
+    }
+  return null;
+}
+function draaiKwart(d: Deel) {
+  if (s.vast.includes(plekVan(d))) return;
+  const n = gedraaid(d);
+  if (!n) {
+    s.fout = `${naamVan(d)} past hier niet als je hem draait. Schuif hem eerst wat op.`;
+    zeg(s.fout);
+    return teken();
+  }
+  vervang(d, n, `${naamVan(d)} gedraaid`);
+}
+function spiegel(d: Deel) {
+  if (!MET_KANT.includes(d.soort) || s.vast.includes(plekVan(d))) return;
+  vervang(d, draaiDeel(d), `${naamVan(d)} omgedraaid: de plus zit nu aan de andere kant`);
+}
+function verschuif(d: Deel, dk: number, dr: number) {
+  if (s.vast.includes(plekVan(d))) return;
+  const n = verschoven(d, dk, dr);
+  if (!kanErbij(zonder(d), n)) {
+    s.fout = 'Daar past het niet.';
+    zeg(s.fout);
+    return teken();
+  }
+  vervang(d, n, `${naamVan(d)} verplaatst`);
+}
+function kopieer(d: Deel) {
+  const b = bakSoort(d);
+  if (overInBak(b) <= 0) return;
+  for (const [dk, dr] of OM.slice(1)) {
+    const n = verschoven(d, dk, dr);
+    if (kanErbij(s.kring, n)) return wijzig([...s.kring.delen, n], `${naamVan(d)} gekopieerd`, n);
+  }
+  s.fout = 'Er is geen plek vlak ernaast voor een kopie.';
+  zeg(s.fout);
+  teken();
+}
+
+/** De zwevende werkbalk bij het gekozen onderdeel. */
+function tekenWerkbalk() {
+  deelBalk.replaceChildren();
+  const d = s.kring.delen.find((x) => plekVan(x) === s.gekozen);
+  if (!d || aan()) {
+    deelBalk.hidden = true;
+    return;
+  }
+  const vast = s.vast.includes(plekVan(d));
+  const knopje = (t: string, label: string, doe: () => void, qa: string) => {
+    const b = el('button', { class: 'slab', type: 'button', 'aria-label': label, title: label, 'data-qa': qa }, t);
+    b.addEventListener('click', doe);
+    deelBalk.appendChild(b);
+  };
+  deelBalk.setAttribute('aria-label', `${naamVan(d)}: wat wil je doen?`);
+  if (vast) deelBalk.appendChild(el('span', { class: 'wat' }, 'Dit onderdeel ligt vast.'));
+  else {
+    knopje('Draai', 'Draai een kwartslag (R)', () => draaiKwart(d), 'draai');
+    if (MET_KANT.includes(d.soort)) knopje('Spiegel', 'Draai de plus en de min om (F)', () => spiegel(d), 'spiegel');
+  }
+  if (d.soort === 'schakelaar') knopje(d.stand === '1' ? 'Zet open' : 'Zet dicht', d.stand === '1' ? 'Zet de schakelaar open' : 'Zet de schakelaar dicht', () => vervang(d, draaiDeel(d), d.stand === '1' ? 'Schakelaar open' : 'Schakelaar dicht'), 'schakel');
+  if (!vast && overInBak(bakSoort(d)) > 0) knopje('Kopie', 'Leg er nog een naast', () => kopieer(d), 'kopie');
+  if (!vast) knopje('Weg', 'Haal weg (Delete)', () => haalWeg(d), 'weg');
+  deelBalk.hidden = false;
+  // Boven het onderdeel, of eronder als er boven geen plek is; binnen het bordvak.
+  requestAnimationFrame(() => {
+    const g = bord.querySelector(`.deel[data-plek="${plekVan(d)}"]`);
+    if (!g || deelBalk.hidden) return;
+    const r = g.getBoundingClientRect();
+    const v = bordVak.getBoundingClientRect();
+    const w = deelBalk.offsetWidth;
+    const h = deelBalk.offsetHeight;
+    let top = r.top - v.top - h - 8;
+    if (top < 0) top = r.bottom - v.top + 8;
+    const links = Math.max(0, Math.min(v.width - w, r.left - v.left + r.width / 2 - w / 2));
+    deelBalk.style.left = `${links}px`;
+    deelBalk.style.top = `${top}px`;
+  });
+}
+
+function tikPunt(p: Punt) {
+  if (!s.keuze) return;
+  s.fout = '';
+  if (!s.beginPunt) {
+    const kan = eindpunten(p, s.keuze);
+    if (kan.length === 0) {
+      // Zeg waarom het hier niet kan: meestal ligt er al iets.
+      const l = lengteVanBak(s.keuze);
+      const proef = ([[l, 0], [-l, 0], [0, l], [0, -l]] as const).map(([dk, dr]) => legDeel(soortVanBak(s.keuze!), p, [p[0] + dk, p[1] + dr]));
+      s.fout = proef.map((d) => waaromNietErbij(s.kring, d)).find((x) => x && !x.startsWith('Zo past')) ?? 'Hier past het niet. Kies een ander punt.';
+      return teken();
+    }
+    if (kan.length === 1) return leg(p, kan[0]);
+    s.beginPunt = p;
+    return teken();
+  }
+  if (s.beginPunt[0] === p[0] && s.beginPunt[1] === p[1]) {
+    s.beginPunt = null;
+    return teken();
+  }
+  const d = legDeel(soortVanBak(s.keuze), s.beginPunt, p);
+  if (!kanErbij(s.kring, d)) {
+    s.fout = waaromNietErbij(s.kring, d) ?? 'Het andere eind moet op een omcirkeld punt.';
+    if (s.fout.startsWith('Zo past')) s.fout = 'Het andere eind moet op een omcirkeld punt.';
+    return teken();
+  }
+  leg(s.beginPunt, p);
+}
+
+function leg(a: Punt, b: Punt) {
+  if (!s.keuze) return;
+  const d = legDeel(soortVanBak(s.keuze), a, b);
+  if (!kanErbij(s.kring, d)) return;
+  s.beginPunt = null;
+  const soortB = s.keuze;
+  terugStapel.push(s.kring.delen);
+  vooruitStapel.length = 0;
+  s.kring.delen = [...s.kring.delen, d];
+  if (overInBak(soortB) <= 0) s.keuze = null;
+  s.fout = '';
+  gewijzigd();
+  zeg(`${naamVan(d)} gelegd`);
+  teken();
+}
+
+const deelVan = (e: Event) => {
+  const g = (e.target as Element).closest?.('.deel');
+  return g ? (s.kring.delen.find((x) => plekVan(x) === g.getAttribute('data-plek')) ?? null) : null;
+};
+const VASTHOUDEN: Partial<Record<Soort, keyof Toestand>> = { knop: 'knop', aanraak: 'vinger' };
+
+/* Bouwen: tikken kiest een deel. Uitproberen: tikken bedient het (de schuifschakelaar, de magneet, de lichtsensor). */
+bord.addEventListener('click', (e) => {
+  if (netGesleept) {
+    netGesleept = false;
+    return;
+  }
+  if ((e.target as Element).classList.contains('tik')) return;
+  if ((e.target as Element).closest('.magneetje')) return;
+  const d = deelVan(e);
+  if (!d) {
+    // Een tik naast de onderdelen: niets meer gekozen.
+    if (!aan() && s.gekozen && !(e.target as Element).closest('.deelbalk')) {
+      s.gekozen = null;
+      teken();
+    }
+    return;
+  }
+  if (aan()) {
+    if (d.soort === 'schakelaar') return vervang(d, draaiDeel(d));
+    if (d.soort === 'magneet') {
+      s.wereld.magneet = !s.wereld.magneet;
+      const [mx, my] = px(d.van);
+      const [nx, ny] = px(d.naar);
+      s.magneetPlek = s.wereld.magneet ? [(mx + nx) / 2, (my + ny) / 2 - 30] : null;
+      return teken();
+    }
+    if (d.soort === 'sensor') {
+      s.wereld.licht = !s.wereld.licht;
+      return teken();
+    }
+    return;
+  }
+  if (s.keuze) return;
+  s.fout = '';
+  s.gekozen = plekVan(d);
+  teken();
+  houFocus();
+});
+
+/* De drukknop en de aanraakschakelaar: zolang je ze vasthoudt. Meteen, zodat je oorzaak en gevolg ziet. */
+bord.addEventListener('pointerdown', (e) => {
+  if (!aan()) return;
+  const d = deelVan(e);
+  const sleutel = d && VASTHOUDEN[d.soort];
+  if (!sleutel) return;
+  e.preventDefault();
+  s.wereld[sleutel] = true;
+  teken();
+  const los = () => {
+    s.wereld[sleutel] = false;
+    teken();
+    window.removeEventListener('pointerup', los);
+    window.removeEventListener('pointercancel', los);
+  };
+  window.addEventListener('pointerup', los);
+  window.addEventListener('pointercancel', los);
+});
+
+/* ------------------------------------------------- slepen op de plaat, met snappen naar de nopjes -- */
+
+let netGesleept = false;
+/** Het spookbeeld: waar het deel landt (rood als het daar niet mag), met de nopjes van de uiteinden. */
+function tekenSpook(d: Deel | null, ok: boolean) {
+  bord.querySelector('.spooklaag')?.remove();
+  if (!d) return;
+  const laag = svg('g', { class: `spooklaag${ok ? '' : ' mag-niet'}`, 'aria-hidden': 'true' });
+  const [x1, y1] = px(d.van);
+  const [x2, y2] = px(d.naar);
+  const dik = d.soort === 'draad' ? 26 : 46;
+  const over = d.soort === 'draad' ? dik / 2 : 15;
+  laag.appendChild(svg('rect', { x: Math.min(x1, x2) - (x1 === x2 ? dik / 2 : over), y: Math.min(y1, y2) - (y1 === y2 ? dik / 2 : over), width: Math.abs(x2 - x1) + (x1 === x2 ? dik : over * 2), height: Math.abs(y2 - y1) + (y1 === y2 ? dik : over * 2), rx: 14, class: 'spook' }));
+  for (const [cx, cy] of [[x1, y1], [x2, y2]]) laag.appendChild(svg('circle', { cx, cy, r: 13, class: 'landing' }));
+  bord.appendChild(laag);
+}
+const omhoog = (e: Element, dx: number, dy: number) => {
+  (e as SVGElement).style.transform = `translate(${dx}px, ${dy - 10}px)`;
+};
+const sleepKan = (n: Deel, k: Kring) => kanErbij(k, n);
+
+bord.addEventListener('pointerdown', (e) => {
+  if (aan() || s.keuze || e.button !== 0) return;
+  const d = deelVan(e);
+  if (!d || s.vast.includes(plekVan(d))) return;
+  const g = (e.target as Element).closest('.deel') as SVGElement;
+  const [sx, sy] = bordPunt(e);
+  const k = zonder(d);
+  let bezig = false;
+  let n: Deel = d;
+  let ok = true;
+  let raf = 0;
+  const beweeg = (m: PointerEvent) => {
+    const [x, y] = bordPunt(m);
+    const [dx, dy] = [x - sx, y - sy];
+    if (!bezig && Math.hypot(dx, dy) < 8) return;
+    if (!bezig) {
+      bezig = true;
+      g.classList.add('zweeft');
+      bord.appendChild(g);
+      deelBalk.hidden = true;
+      try {
+        g.setPointerCapture(e.pointerId);
+      } catch {
+        /* niet nodig */
+      }
+    }
+    n = verschoven(d, Math.round(dx / CEL), Math.round(dy / CEL));
+    ok = sleepKan(n, k);
+    cancelAnimationFrame(raf);
+    raf = requestAnimationFrame(() => {
+      omhoog(g, dx, dy);
+      bord.appendChild(g);
+      // Het spookbeeld boven het zwevende deel: dan zie je altijd waar het landt, en of dat mag.
+      tekenSpook(n, ok);
+    });
+  };
+  const los = (m: PointerEvent) => {
+    window.removeEventListener('pointermove', beweeg);
+    window.removeEventListener('pointerup', los);
+    window.removeEventListener('pointercancel', los);
+    cancelAnimationFrame(raf);
+    if (!bezig) return;
+    netGesleept = true;
+    setTimeout(() => (netGesleept = false), 0);
+    tekenSpook(null, true);
+    const verplaatst = plekVan(n) !== plekVan(d);
+    if (m.type === 'pointerup' && ok && verplaatst) return vervang(d, n, `${naamVan(d)} verplaatst`);
+    if (!verplaatst) return teken();
+    // Terugveren: het deel glijdt terug naar zijn plek.
+    s.fout = m.type === 'pointerup' ? 'Daar past het niet. Het onderdeel ging terug.' : '';
+    if (s.fout) zeg(s.fout);
+    if (rustig()) return teken();
+    g.classList.add('veert');
+    g.style.transform = 'translate(0px, 0px)';
+    setTimeout(teken, 260);
+  };
+  window.addEventListener('pointermove', beweeg);
+  window.addEventListener('pointerup', los);
+  window.addEventListener('pointercancel', los);
+});
+
+/* Het toetsenbord in Bouwen: R draai, F spiegel, Delete weg, pijltjes schuiven, Esc los; overal Ctrl/Cmd+Z. */
+bord.addEventListener('keydown', (e) => {
+  if (aan()) return;
+  const d = deelVan(e);
+  if (!d) return;
+  const toets = e.key.toLowerCase();
+  const pijl: Record<string, [number, number]> = { arrowleft: [-1, 0], arrowright: [1, 0], arrowup: [0, -1], arrowdown: [0, 1] };
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (toets === 'r') draaiKwart(d);
+  else if (toets === 'f') spiegel(d);
+  else if (toets === 'delete' || toets === 'backspace') haalWeg(d);
+  else if (pijl[toets]) {
+    if (s.gekozen !== plekVan(d)) s.gekozen = plekVan(d);
+    verschuif(d, ...pijl[toets]);
+  } else if (toets === 'escape') {
+    s.gekozen = null;
+    teken();
+  } else return;
+  e.preventDefault();
+});
+document.addEventListener('keydown', (e) => {
+  if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== 'z' || aan()) return;
+  e.preventDefault();
+  ongedaan(!e.shiftKey);
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && !aan() && (s.gekozen || s.keuze)) {
+    s.gekozen = null;
+    s.keuze = null;
+    s.beginPunt = null;
+    teken();
+  }
+});
+
+/* Het magneetje slepen. */
+function bordPunt(e: PointerEvent): [number, number] {
+  const m = bord.getScreenCTM();
+  if (!m) return [0, 0];
+  const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(m.inverse());
+  return [p.x, p.y];
+}
+function magneetBij(x: number, y: number): boolean {
+  return s.kring.delen.some((d) => {
+    if (d.soort !== 'magneet') return false;
+    const [ax, ay] = px(d.van);
+    const [bx, by] = px(d.naar);
+    return Math.hypot((ax + bx) / 2 - x, (ay + by) / 2 - y) < 60;
+  });
+}
+bord.addEventListener('pointerdown', (e) => {
+  if (!aan() || !(e.target as Element).closest('.magneetje')) return;
+  e.preventDefault();
+  const beweeg = (m: PointerEvent) => {
+    s.magneetPlek = bordPunt(m);
+    const bij = magneetBij(...s.magneetPlek);
+    if (bij !== s.wereld.magneet) s.wereld.magneet = bij;
+    teken();
+  };
+  const los = () => {
+    if (!s.wereld.magneet) s.magneetPlek = null;
+    teken();
+    window.removeEventListener('pointermove', beweeg);
+    window.removeEventListener('pointerup', los);
+    window.removeEventListener('pointercancel', los);
+  };
+  window.addEventListener('pointermove', beweeg);
+  window.addEventListener('pointerup', los);
+  window.addEventListener('pointercancel', los);
+});
+
+/* Het toetsenbord: Enter of spatie op een deel; vasthouden met de spatie. */
+bord.addEventListener('keydown', (e) => {
+  if (e.key !== 'Enter' && e.key !== ' ') return;
+  const g = (e.target as Element).closest('.deel, .magneetje') as SVGElement | null;
+  if (!g) return;
+  e.preventDefault();
+  if (g.classList.contains('magneetje')) {
+    s.wereld.magneet = !s.wereld.magneet;
+    s.magneetPlek = null;
+    return teken();
+  }
+  const d = deelVan(e);
+  const sleutel = d && VASTHOUDEN[d.soort];
+  if (aan() && sleutel) {
+    if (e.repeat) return;
+    s.wereld[sleutel] = true;
+    teken();
+    (bord.querySelector(`[data-plek="${plekVan(d)}"]`) as SVGElement | null)?.focus();
+    return;
+  }
+  g.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+  (bord.querySelector(`[data-plek="${g.getAttribute('data-plek')}"]`) as SVGElement | null)?.focus();
+});
+bord.addEventListener('keyup', (e) => {
+  if (e.key !== 'Enter' && e.key !== ' ') return;
+  const d = deelVan(e);
+  const sleutel = d && VASTHOUDEN[d.soort];
+  if (!aan() || !sleutel || !s.wereld[sleutel]) return;
+  s.wereld[sleutel] = false;
+  teken();
+  (bord.querySelector(`[data-plek="${plekVan(d)}"]`) as SVGElement | null)?.focus();
+});
+
+/** Wissel van stand. Terug naar Bouwen zet de stroom uit; de schakelaars blijven staan zoals ze staan. */
+function zetStand(stand: StandNaam) {
+  if (stand === 'bouwen' && !s.bouwenMag) stand = 'uitproberen';
+  const was = s.stand;
+  s.stand = stand;
+  s.keuze = null;
+  s.beginPunt = null;
+  s.gekozen = null;
+  s.fout = '';
+  s.wereld = { ...RUST };
+  s.magneetPlek = null;
+  laatsteUitkomst = null;
+  teken();
+  if (stand === 'uitproberen' && was !== 'uitproberen') {
+    const u = uitkomst()!;
+    const fout = u.kortsluiting ? 'kortsluiting' : u.ledTeVeel.length ? 'een LED gaat stuk' : '';
+    for (const f of uitgevoerdLuisteraars) f(fout ? { ok: false, fout: { regel: null, tekst: fout } } : { ok: true });
+  }
+}
+knopBouwen.addEventListener('click', () => zetStand('bouwen'));
+knopProbeer.addEventListener('click', () => zetStand('uitproberen'));
+knopPlaat.addEventListener('click', () => {
+  s.weergave = 'bouwplaat';
+  teken();
+});
+knopSchema.addEventListener('click', () => {
+  s.weergave = 'schema';
+  teken();
+});
+knopStroom.addEventListener('click', () => {
+  s.toonStroom = !s.toonStroom;
+  teken();
+});
+knopGeluid.addEventListener('click', () => {
+  s.geluid = !s.geluid;
+  teken();
+});
+knopLeeg.addEventListener('click', () => wijzig(s.kring.delen.filter((d) => s.vast.includes(plekVan(d))), 'Het bord is leeg'));
+knopTerug.addEventListener('click', () => ongedaan(true));
+knopVooruit.addEventListener('click', () => ongedaan(false));
+
+/* ------------------------------------------------------------------------------------ voor brug.js -- */
+
+export interface LaadOpties {
+  bak?: Partial<Record<BakSoort, number>> | null;
+  vast?: string[];
+  labels?: Partial<Record<BakSoort, string>>;
+  namen?: Record<string, string>;
+  /** Hoe het bord eruitziet: de bouwplaat (standaard) of het schema. Het kind kan zelf wisselen. */
+  weergave?: Weergave;
+  /** Waar het begint: bouwen (standaard) of uitproberen. */
+  stand?: StandNaam;
+  /** false: alleen uitproberen, de knop Bouwen is weg. */
+  bouwen?: boolean;
+  categorieen?: unknown;
+}
+
+const StroomEditor = {
+  soorten: () => BAK_SOORTEN.slice(),
+  laad(kring: unknown, o: LaadOpties = {}) {
+    s.kring = leesKring(kring);
+    s.bak = o.bak ? Object.fromEntries(Object.entries(o.bak).filter(([k, v]) => (BAK_SOORTEN as string[]).includes(k) && Number.isInteger(v) && (v as number) >= 0)) : null;
+    s.vast = Array.isArray(o.vast) ? o.vast.filter((x) => typeof x === 'string').slice(0, 200) : [];
+    s.labels = o.labels ? Object.fromEntries(Object.entries(o.labels).filter(([k, v]) => (BAK_SOORTEN as string[]).includes(k) && typeof v === 'string').map(([k, v]) => [k, String(v).slice(0, 6)])) : {};
+    s.namen = o.namen ? Object.fromEntries(Object.entries(o.namen).filter(([k, v]) => /^\d{2}(\d{2})?$/.test(k) && typeof v === 'string').map(([k, v]) => [k, String(v).slice(0, 3)])) : {};
+    s.vastTel = telBak(s.kring.delen);
+    terugStapel.length = 0;
+    vooruitStapel.length = 0;
+    bakScroll = 0;
+    bakEl.querySelector('.bak-lijst')?.remove();
+    s.categorieen = Array.isArray(o.categorieen) ? CATEGORIEEN.map((c) => c.id).filter((id) => (o.categorieen as unknown[]).includes(id)) : null;
+    if (o.weergave === 'schema' || o.weergave === 'bouwplaat') s.weergave = o.weergave;
+    s.bouwenMag = o.bouwen !== false;
+    s.stand = 'bouwen';
+    zetStand(o.stand === 'uitproberen' || !s.bouwenMag ? 'uitproberen' : 'bouwen');
+  },
+  project: (): Kring => kopie(),
+  tekst: () => bordTekst(s.kring.delen),
+  stroomAan() {
+    zetStand('uitproberen');
+    const u = uitkomst()!;
+    return { ok: !u.kortsluiting && !u.ledTeVeel.length, kortsluiting: u.kortsluiting, ledTeVeel: u.ledTeVeel };
+  },
+  stroomUit: () => zetStand('bouwen'),
+  stand: () => s.stand,
+  weergave: (w?: Weergave) => {
+    if (w === 'schema' || w === 'bouwplaat') {
+      s.weergave = w;
+      teken();
+    }
+    return s.weergave;
+  },
+  /** Kijk de kring na: met doelen (de regels van de leeromgeving), en altijd wat er in elke toestand gebeurt. */
+  controleer(doelenIn: unknown) {
+    const { breed, hoog, delen } = s.kring;
+    const doelen = (Array.isArray(doelenIn) ? doelenIn : []).map(leesDoel);
+    if (doelen.some((d) => !d)) throw new Error('een doel klopt niet');
+    const per = doelen.map((d) => ({ tekst: doelTekst(d!, s.namen), gehaald: doelGehaald(d!, delen, breed, hoog) }));
+    const u = simuleer(breed, hoog, delen, GEWOON);
+    const veilig = alleToestanden(delen).every((t) => {
+      const x = simuleer(breed, hoog, delen, t);
+      return !x.kortsluiting && !x.ledTeVeel.length;
+    });
+    return {
+      ok: per.every((d) => d.gehaald) && veilig,
+      kring: bordTekst(delen),
+      doelen: per,
+      veilig,
+      kortsluiting: u.kortsluiting,
+      ledTeVeel: u.ledTeVeel,
+      onderdelen: delen
+        .filter((d) => d.soort !== 'draad')
+        .map((d) => ({ plek: plekVan(d), soort: d.soort, ...(u.per[plekVan(d)]?.licht ? { licht: u.per[plekVan(d)].licht } : {}), ...(d.soort === 'motor' ? { draait: u.per[plekVan(d)]?.draait ?? null } : {}), ...(d.soort === 'zoemer' ? { zoemt: !!u.per[plekVan(d)]?.zoemt } : {}) })),
+    };
+  },
+  opGewijzigd: (f: (k: Kring) => void) => gewijzigdLuisteraars.push(f),
+  opUitgevoerd: (f: (u: { ok: boolean; fout?: { regel: null; tekst: string } }) => void) => uitgevoerdLuisteraars.push(f),
+  isLed,
+};
+(window as unknown as { StroomEditor: typeof StroomEditor }).StroomEditor = StroomEditor;
+
+/* Los geopend: begin met wat er de vorige keer lag, of een leeg bord. ?weergave=schema en ?stand=uitproberen mogen. */
+(() => {
+  const q = new URLSearchParams(location.search);
+  const maat = /^(\d+)x(\d+)$/.exec(q.get('bord') ?? '');
+  const o: LaadOpties = { weergave: q.get('weergave') === 'schema' ? 'schema' : 'bouwplaat', stand: q.get('stand') === 'uitproberen' ? 'uitproberen' : 'bouwen' };
+  if (window.parent === window) {
+    try {
+      const oud = localStorage.getItem('stroomkring');
+      if (oud) return StroomEditor.laad(JSON.parse(oud), o);
+    } catch {
+      /* niets bewaard */
+    }
+  }
+  s.kring = { breed: maat ? Math.min(10, Math.max(3, +maat[1])) : 8, hoog: maat ? Math.min(10, Math.max(3, +maat[2])) : 6, delen: [] };
+  if (o.weergave) s.weergave = o.weergave;
+  teken();
+})();

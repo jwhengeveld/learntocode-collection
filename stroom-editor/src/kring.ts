@@ -1,0 +1,768 @@
+/**
+ * Stroomkring: het model, de oplosser, de doelen en de symbolen van de stroomkring-editor. Puur TypeScript, zonder
+ * browser of afhankelijkheden, zodat een leeromgeving precies dezelfde code kan gebruiken om na te kijken.
+ *
+ * Licentie: MIT (zie LICENSE in de wortel van deze repository).
+ *
+ * HET BORD. Een grondplaat met drukknoppunten in kolommen en rijen (hooguit 10 bij 10). Een verbindingsstuk is 2 tot 6
+ * punten lang en verbindt alle punten waar het overheen ligt. Een onderdeel (lampje, LED, schakelaar,
+ * batterijhouder, …) is 3 punten lang en zit alleen met zijn twee uiteinden vast; het middelste punt raakt het niet.
+ * Twee delen mogen een punt delen (zo maak je een kring), maar niet over elkaar heen liggen.
+ *
+ * DE OPLOSSER. Natuurkunde in kindermaat: een batterij met een beetje eigen weerstand, verbindingen van bijna nul,
+ * lampjes, motoren en weerstanden als weerstand, een LED als diode met een drempel (in het LED-blokje zit al een
+ * kleine weerstand). Knooppuntanalyse met Gauss-eliminatie; een LED gaat open of dicht tot niets meer verandert.
+ * Hij kent geen tijd: geen condensatoren, geen knipperen; en geen transistoren of chips.
+ *
+ * TWEE VORMEN VAN EEN KRING.
+ *   data    {breed, hoog, delen: [{soort, van: [k, r], naar: [k, r], stand}]}   (het project van de editor)
+ *   tekst   `b>2022,d.0020,l.0222`: elk deel 6 tekens, gesorteerd, met komma's  (kort, voor een antwoord)
+ *           teken 1 het soort (SOORT_TEKEN); teken 2 de stand: `>` de plus aan het tweede punt, `<` aan het eerste,
+ *           `1`/`0` een schakelaar dicht/open, `.` niets; teken 3-6 kolom en rij van het eerste punt, dan het
+ *           tweede (het eerste is altijd links of boven).
+ */
+
+export type Soort =
+  | 'draad'
+  | 'batterij'
+  | 'lamp'
+  | 'led'
+  | 'ledgroen'
+  | 'weerstand'
+  | 'schakelaar'
+  | 'knop'
+  | 'magneet'
+  | 'aanraak'
+  | 'sensor'
+  | 'motor'
+  | 'zoemer';
+
+export const SOORTEN: Soort[] = ['draad', 'batterij', 'lamp', 'led', 'ledgroen', 'weerstand', 'schakelaar', 'knop', 'magneet', 'aanraak', 'sensor', 'motor', 'zoemer'];
+
+export const SOORT_TEKEN: Record<Soort, string> = {
+  draad: 'd',
+  batterij: 'b',
+  lamp: 'l',
+  led: 'e',
+  ledgroen: 'g',
+  weerstand: 'w',
+  schakelaar: 's',
+  knop: 'k',
+  magneet: 'm',
+  aanraak: 'n',
+  sensor: 'z',
+  motor: 't',
+  zoemer: 'u',
+};
+const TEKEN_SOORT: Record<string, Soort> = Object.fromEntries(Object.entries(SOORT_TEKEN).map(([s, t]) => [t, s as Soort]));
+
+/** De naam, enkelvoud en meervoud. */
+export const SOORT_NAAM: Record<Soort, [string, string]> = {
+  draad: ['verbindingsstuk', 'verbindingsstukken'],
+  batterij: ['batterijhouder', 'batterijhouders'],
+  lamp: ['lampje', 'lampjes'],
+  led: ['rode LED', 'rode LEDs'],
+  ledgroen: ['groene LED', 'groene LEDs'],
+  weerstand: ['weerstand', 'weerstanden'],
+  schakelaar: ['schakelaar', 'schakelaars'],
+  knop: ['drukknop', 'drukknoppen'],
+  magneet: ['magneetschakelaar', 'magneetschakelaars'],
+  aanraak: ['aanraakschakelaar', 'aanraakschakelaars'],
+  sensor: ['lichtsensor', 'lichtsensoren'],
+  motor: ['motor', 'motoren'],
+  zoemer: ['zoemer', 'zoemers'],
+};
+
+/** Onderdelen met een kant: de plus. */
+export const MET_KANT: Soort[] = ['batterij', 'led', 'ledgroen', 'motor'];
+export const isLed = (s: Soort) => s === 'led' || s === 'ledgroen';
+
+/** Hoe ver de twee uiteinden van een onderdeel uit elkaar liggen; een verbindingsstuk: 1 tot 5 (2 tot 6 punten). */
+export const ONDERDEEL_LENGTE = 2;
+export const MAX_DRAAD = 5;
+export const MAX_BORD = 10;
+
+export type Punt = [kolom: number, rij: number];
+
+export interface Deel {
+  soort: Soort;
+  van: Punt;
+  naar: Punt;
+  /** `>`, `<`, `1`, `0` of `.` */
+  stand: string;
+}
+
+export interface Kring {
+  breed: number;
+  hoog: number;
+  delen: Deel[];
+}
+
+/** Een soort in de bak: een onderdeel, of een verbindingsstuk van een bepaalde lengte (`draad3` = 3 punten). */
+export type BakSoort = Exclude<Soort, 'draad'> | 'draad2' | 'draad3' | 'draad4' | 'draad5' | 'draad6';
+export const BAK_SOORTEN: BakSoort[] = ['draad2', 'draad3', 'draad4', 'draad5', 'draad6', ...(SOORTEN.filter((s) => s !== 'draad') as BakSoort[])];
+
+
+/**
+ * De categorieën van de onderdelenbak (dec 2026), zoals het blokkenpalet van Scratch: elk onderdeel in precies één.
+ * De kleur komt terug als randje op het blokje op de plaat (contrast ≥ 3:1 op wit en op de lichte bovenkant).
+ */
+export type CategorieId = 'stroom' | 'verbinden' | 'schakelaars' | 'licht' | 'beweging' | 'weerstand';
+export interface Categorie {
+  id: CategorieId;
+  naam: string;
+  kleur: string;
+  soorten: BakSoort[];
+}
+export const CATEGORIEEN: Categorie[] = [
+  { id: 'stroom', naam: 'Stroom', kleur: '#b4441c', soorten: ['batterij'] },
+  { id: 'verbinden', naam: 'Verbinden', kleur: '#4b5b70', soorten: ['draad2', 'draad3', 'draad4', 'draad5', 'draad6'] },
+  { id: 'schakelaars', naam: 'Schakelaars', kleur: '#6a4fc7', soorten: ['schakelaar', 'knop', 'magneet', 'aanraak', 'sensor'] },
+  { id: 'licht', naam: 'Licht', kleur: '#9a5f00', soorten: ['lamp', 'led', 'ledgroen'] },
+  { id: 'beweging', naam: 'Beweging en geluid', kleur: '#1f7a8c', soorten: ['motor', 'zoemer'] },
+  { id: 'weerstand', naam: 'Weerstand', kleur: '#8a5a2b', soorten: ['weerstand'] },
+];
+export const categorieVan = (b: BakSoort): Categorie => CATEGORIEEN.find((c) => c.soorten.includes(b)) ?? CATEGORIEEN[CATEGORIEEN.length - 1];
+
+/** Hoe de wereld om de kring is: de knop ingedrukt, de magneet erbij, een vinger op de aanraakschakelaar, licht. */
+export interface Toestand {
+  knop: boolean;
+  magneet: boolean;
+  vinger: boolean;
+  licht: boolean;
+}
+export const GEWOON: Toestand = { knop: true, magneet: true, vinger: true, licht: true };
+export const RUST: Toestand = { knop: false, magneet: false, vinger: false, licht: true };
+
+/* ------------------------------------------------------------------------------------------- lezen -- */
+
+export const plekVan = (d: Pick<Deel, 'van' | 'naar'>) => `${d.van[0]}${d.van[1]}${d.naar[0]}${d.naar[1]}`;
+export const lengteVan = (d: Pick<Deel, 'van' | 'naar'>) => Math.abs(d.naar[0] - d.van[0]) + Math.abs(d.naar[1] - d.van[1]);
+export const bakSoort = (d: Deel): BakSoort => (d.soort === 'draad' ? (`draad${lengteVan(d) + 1}` as BakSoort) : (d.soort as BakSoort));
+export const bakNaam = (b: BakSoort, meer = false): string => (b.startsWith('draad') ? `${meer ? 'verbindingsstukken' : 'verbindingsstuk'} van ${b.slice(5)}` : SOORT_NAAM[b as Soort][meer ? 1 : 0]);
+
+/** Alle punten waar een deel op ligt, van het eerste tot het tweede. */
+export function puntenVan(d: Pick<Deel, 'van' | 'naar'>): Punt[] {
+  const [k1, r1] = d.van;
+  const [k2, r2] = d.naar;
+  const n = Math.abs(k2 - k1) + Math.abs(r2 - r1);
+  return Array.from({ length: n + 1 }, (_, i) => [k1 + Math.sign(k2 - k1) * i, r1 + Math.sign(r2 - r1) * i] as Punt);
+}
+
+/** Leg een deel tussen twee punten (op volgorde: links of boven eerst); `plusBijB`: de plus ligt aan punt b. */
+export function legDeel(soort: Soort, a: Punt, b: Punt, plusBijB = true): Deel {
+  const omdraaien = a[0] > b[0] || a[1] > b[1];
+  const [van, naar] = omdraaien ? [b, a] : [a, b];
+  const plusNaar = omdraaien ? !plusBijB : plusBijB;
+  return { soort, van: [van[0], van[1]], naar: [naar[0], naar[1]], stand: MET_KANT.includes(soort) ? (plusNaar ? '>' : '<') : soort === 'schakelaar' ? '0' : '.' };
+}
+
+/** Draai een deel om (de plus naar de andere kant) of zet een schakelaar om; andere delen blijven gelijk. */
+export function draaiDeel(d: Deel): Deel {
+  if (MET_KANT.includes(d.soort)) return { ...d, stand: d.stand === '>' ? '<' : '>' };
+  if (d.soort === 'schakelaar') return { ...d, stand: d.stand === '1' ? '0' : '1' };
+  return d;
+}
+
+export const deelTekst = (d: Deel) => `${SOORT_TEKEN[d.soort]}${d.stand}${plekVan(d)}`;
+/** De delen als tekst: gesorteerd, zodat dezelfde kring altijd dezelfde tekst is. */
+export const bordTekst = (delen: Deel[]) => delen.map(deelTekst).sort().join(',');
+
+function geldigeStand(soort: Soort, stand: string): boolean {
+  if (MET_KANT.includes(soort)) return stand === '>' || stand === '<';
+  if (soort === 'schakelaar') return stand === '1' || stand === '0';
+  return stand === '.';
+}
+
+/** Mag een deel tussen deze twee punten liggen? Recht, binnen het bord, en de goede lengte. */
+export function pastDeel(soort: Soort, van: Punt, naar: Punt, breed: number, hoog: number): boolean {
+  const binnen = ([k, r]: Punt) => Number.isInteger(k) && Number.isInteger(r) && k >= 0 && r >= 0 && k < breed && r < hoog;
+  if (!binnen(van) || !binnen(naar)) return false;
+  if (van[0] !== naar[0] && van[1] !== naar[1]) return false;
+  const l = Math.abs(naar[0] - van[0]) + Math.abs(naar[1] - van[1]);
+  return soort === 'draad' ? l >= 1 && l <= MAX_DRAAD : l === ONDERDEEL_LENGTE;
+}
+
+/** De drukknoppunten van een deel: bij een verbindingsstuk elk punt, bij een onderdeel alleen de twee uiteinden. */
+export const knoppenVan = (d: Deel): Punt[] => (d.soort === 'draad' ? puntenVan(d) : [d.van, d.naar]);
+
+/**
+ * Liggen twee delen over elkaar heen? Ze mogen één punt delen als dat voor allebei een drukknoppunt is (dan klikt het
+ * ene op het andere, zoals in een echte doos: het tweede ligt een laagje hoger); meer dan één gedeeld punt, of een punt
+ * midden onder een onderdeel, niet.
+ */
+export function overlapt(a: Deel, b: Deel): boolean {
+  const pb = puntenVan(b).map(([k, r]) => `${k},${r}`);
+  const gedeeld = puntenVan(a).map(([k, r]) => `${k},${r}`).filter((p) => pb.includes(p));
+  if (gedeeld.length > 1) return true;
+  if (gedeeld.length === 0) return false;
+  const knop = (d: Deel) => knoppenVan(d).map(([k, r]) => `${k},${r}`);
+  return !knop(a).includes(gedeeld[0]) || !knop(b).includes(gedeeld[0]);
+}
+
+/** Waarom kan dit deel er niet bij? Een zin voor het kind, of null als het wel kan. */
+export function waaromNietErbij(k: Kring, d: Deel): string | null {
+  if (!pastDeel(d.soort, d.van, d.naar, k.breed, k.hoog)) return 'Zo past het niet op de plaat.';
+  const x = k.delen.find((y) => overlapt(y, d));
+  if (!x) return null;
+  return `Daar ligt al ${lidwoord(x.soort)}. Twee delen mogen alleen op een knopje aan hun uiteinde op elkaar klikken.`;
+}
+const lidwoord = (s: Soort) => `een ${SOORT_NAAM[s][0]}`;
+
+/** Kan dit deel erbij op dit bord (binnen, goede lengte, niet over een ander)? */
+export const kanErbij = (k: Kring, d: Deel) => pastDeel(d.soort, d.van, d.naar, k.breed, k.hoog) && !k.delen.some((x) => overlapt(x, d));
+
+/** Lees een kring als tekst; null als het geen kring op dit bord kan zijn. */
+export function leesBord(tekst: string, breed: number, hoog: number): Deel[] | null {
+  if (tekst.trim() === '') return [];
+  const uit: Deel[] = [];
+  for (const stuk of tekst.split(',')) {
+    if (!/^[a-z][<>10.]\d{4}$/.test(stuk)) return null;
+    const soort = TEKEN_SOORT[stuk[0]];
+    const van: Punt = [Number(stuk[2]), Number(stuk[3])];
+    const naar: Punt = [Number(stuk[4]), Number(stuk[5])];
+    if (!soort || !geldigeStand(soort, stuk[1]) || !pastDeel(soort, van, naar, breed, hoog)) return null;
+    if (van[0] > naar[0] || van[1] > naar[1]) return null;
+    const d: Deel = { soort, van, naar, stand: stuk[1] };
+    if (uit.some((x) => overlapt(x, d))) return null;
+    uit.push(d);
+  }
+  return uit;
+}
+
+/** Lees een kring als data (van de editor of uit een bericht); gooit een fout met uitleg als hij niet klopt. */
+export function leesKring(x: unknown): Kring {
+  const k = x as Partial<Kring> | null;
+  if (!k || typeof k !== 'object') throw new Error('kring moet een object zijn');
+  const breed = Number(k.breed);
+  const hoog = Number(k.hoog);
+  if (!Number.isInteger(breed) || !Number.isInteger(hoog) || breed < 3 || hoog < 3 || breed > MAX_BORD || hoog > MAX_BORD) throw new Error('breed en hoog: 3 tot 10');
+  if (!Array.isArray(k.delen) || k.delen.length > 200) throw new Error('delen moet een lijst zijn');
+  const delen: Deel[] = [];
+  for (const r of k.delen as unknown[]) {
+    const d = r as Partial<Deel>;
+    const soort = d?.soort as Soort;
+    if (!SOORTEN.includes(soort)) throw new Error('onbekend onderdeel: ' + String(d?.soort));
+    const p = (q: unknown): Punt => {
+      if (!Array.isArray(q) || q.length !== 2) throw new Error('een punt is [kolom, rij]');
+      return [Number(q[0]), Number(q[1])];
+    };
+    const van = p(d.van);
+    const naar = p(d.naar);
+    const gelegd = legDeel(soort, van, naar, d.stand !== '<');
+    const deel = soort === 'schakelaar' ? { ...gelegd, stand: d.stand === '1' ? '1' : '0' } : gelegd;
+    if (!pastDeel(soort, deel.van, deel.naar, breed, hoog)) throw new Error(`${SOORT_NAAM[soort][0]} past niet op ${plekVan(deel)}`);
+    if (delen.some((x) => overlapt(x, deel))) throw new Error(`${SOORT_NAAM[soort][0]} ligt over een ander deel`);
+    delen.push(deel);
+  }
+  return { breed, hoog, delen };
+}
+
+/* --------------------------------------------------------------------------------------- de oplosser -- */
+
+/* Kindermaat, in volt, ohm en ampère. */
+const SPANNING = 3;
+const R_BATTERIJ = 0.5;
+const R_DRAAD = 0.01;
+const R_LAMP = 10;
+const R_WEERSTAND = 100;
+const R_MOTOR = 6;
+const R_ZOEMER = 30;
+const R_VINGER = 50;
+const R_SENSOR_LICHT = 2;
+const R_SENSOR_DONKER = 5000;
+const LED_DREMPEL = 1.8;
+/** De kleine weerstand die al in het LED-blokje zit. */
+const R_LED = 100;
+const LEK = 1e-9;
+
+export const LAMP_FEL = 0.2;
+export const LAMP_ZWAK = 0.08;
+const LED_AAN = 0.002;
+/** Vanaf hier brandt een LED fel; daaronder zwak (bv. met een weerstand ervoor). */
+const LED_FEL = 0.008;
+/** Meer dan dit door een LED: hij gaat stuk (bv. twee batterijhouders achter elkaar zonder weerstand). */
+export const LED_TE_VEEL = 0.03;
+const MOTOR_DRAAIT = 0.06;
+const ZOEMER_ZOEMT = 0.04;
+/** Meer dan dit uit een batterij: kortsluiting. */
+export const KORTSLUITING = 2;
+
+export interface DeelUitkomst {
+  /** Stroom van het eerste naar het tweede punt, in ampère (negatief: andersom). */
+  stroom: number;
+  licht?: 'uit' | 'zwak' | 'fel';
+  draait?: 'links' | 'rechts' | null;
+  zoemt?: boolean;
+  stuk?: boolean;
+  /** Alleen bij een LED die verkeerd om ligt en spanning krijgt: aan welk eind de stroom staat te duwen (een dam). */
+  sper?: 'van' | 'naar';
+  /**
+   * Alleen bij een verbindingsstuk: de stroom door elk stukje tussen twee buurpunten, van het eerste naar het tweede
+   * punt (in ampère; negatief: andersom). Voor de stippen die laten zien waar de stroom loopt.
+   */
+  stukken?: number[];
+}
+
+export interface Uitkomst {
+  /** Per plek (`0222`). */
+  per: Record<string, DeelUitkomst>;
+  kortsluiting: boolean;
+  /** Plekken van LEDs die te veel stroom krijgen. */
+  ledTeVeel: string[];
+}
+
+/** Is een schakelaar of knop dicht in deze toestand? */
+export function isDicht(d: Deel, t: Toestand): boolean {
+  if (d.soort === 'schakelaar') return d.stand === '1';
+  if (d.soort === 'knop') return t.knop;
+  if (d.soort === 'magneet') return t.magneet;
+  if (d.soort === 'aanraak') return t.vinger;
+  return true;
+}
+
+function weerstandVan(d: Deel, t: Toestand): number | null {
+  switch (d.soort) {
+    case 'lamp':
+      return R_LAMP;
+    case 'weerstand':
+      return R_WEERSTAND;
+    case 'motor':
+      return R_MOTOR;
+    case 'zoemer':
+      return R_ZOEMER;
+    case 'sensor':
+      return t.licht ? R_SENSOR_LICHT : R_SENSOR_DONKER;
+    case 'aanraak':
+      return t.vinger ? R_VINGER : null;
+    case 'schakelaar':
+    case 'knop':
+    case 'magneet':
+      return isDicht(d, t) ? R_DRAAD : null;
+    default:
+      return null;
+  }
+}
+
+/** Los G·v = i op (Gauss-Jordan met spilkeuze). */
+function losOp(G: number[][], i: number[]): number[] {
+  const n = i.length;
+  const A = G.map((rij, r) => [...rij, i[r]]);
+  for (let c = 0; c < n; c++) {
+    let spil = c;
+    for (let r = c + 1; r < n; r++) if (Math.abs(A[r][c]) > Math.abs(A[spil][c])) spil = r;
+    [A[c], A[spil]] = [A[spil], A[c]];
+    const p = A[c][c];
+    if (Math.abs(p) < 1e-18) continue;
+    for (let r = 0; r < n; r++) {
+      if (r === c) continue;
+      const f = A[r][c] / p;
+      if (f === 0) continue;
+      for (let k = c; k <= n; k++) A[r][k] -= f * A[c][k];
+    }
+  }
+  return A.map((rij, r) => (Math.abs(rij[r]) < 1e-18 ? 0 : rij[n] / rij[r]));
+}
+
+/**
+ * Reken de kring door. De knooppunten zijn de punten van het bord die iets raken; een verbindingsstuk legt een draad
+ * tussen elk paar buurpunten waar het overheen ligt. Een batterij en een brandende LED zijn een stroombron met een
+ * weerstand ernaast; een LED begint dicht en gaat open als de spanning boven zijn drempel komt.
+ */
+export function simuleer(breed: number, hoog: number, delen: Deel[], t: Toestand = GEWOON): Uitkomst {
+  // Alleen de punten die iets raken: kleiner stelsel.
+  const nummer = new Map<string, number>();
+  const knoop = ([k, r]: Punt) => {
+    const s = `${k},${r}`;
+    let x = nummer.get(s);
+    if (x === undefined) nummer.set(s, (x = nummer.size));
+    return x;
+  };
+  for (const d of delen) for (const p of d.soort === 'draad' ? puntenVan(d) : [d.van, d.naar]) knoop(p);
+  const n = nummer.size;
+  void breed;
+  void hoog;
+  const leds = delen.filter((d) => isLed(d.soort));
+  const ledAan = new Map<string, boolean>(leds.map((d) => [plekVan(d), false]));
+  /** [plus, min] */
+  const kant = (d: Deel): [number, number] => (d.stand === '>' ? [knoop(d.naar), knoop(d.van)] : [knoop(d.van), knoop(d.naar)]);
+
+  let v: number[] = new Array(n).fill(0);
+  for (let ronde = 0; ronde < 40; ronde++) {
+    const G = Array.from({ length: n }, () => new Array(n).fill(0));
+    const I = new Array(n).fill(0);
+    for (let x = 0; x < n; x++) G[x][x] += LEK;
+    const geleider = (a: number, b: number, g: number) => {
+      G[a][a] += g;
+      G[b][b] += g;
+      G[a][b] -= g;
+      G[b][a] -= g;
+    };
+    const bron = (naarKnoop: number, vanKnoop: number, stroom: number) => {
+      I[naarKnoop] += stroom;
+      I[vanKnoop] -= stroom;
+    };
+    for (const d of delen) {
+      if (d.soort === 'draad') {
+        const p = puntenVan(d);
+        for (let i = 0; i + 1 < p.length; i++) geleider(knoop(p[i]), knoop(p[i + 1]), 1 / R_DRAAD);
+      } else if (d.soort === 'batterij') {
+        const [p, m] = kant(d);
+        geleider(p, m, 1 / R_BATTERIJ);
+        bron(p, m, SPANNING / R_BATTERIJ);
+      } else if (isLed(d.soort)) {
+        if (!ledAan.get(plekVan(d))) continue;
+        const [an, ka] = kant(d);
+        geleider(an, ka, 1 / R_LED);
+        // Een spanningsbron van de drempel in serie met R: (Va - Vk - drempel)/R; de bron duwt drempel/R terug naar de anode.
+        bron(an, ka, LED_DREMPEL / R_LED);
+      } else {
+        const r = weerstandVan(d, t);
+        if (r !== null) geleider(knoop(d.van), knoop(d.naar), 1 / r);
+      }
+    }
+    v = losOp(G, I);
+    let veranderd = false;
+    for (const d of leds) {
+      const [an, ka] = kant(d);
+      const over = v[an] - v[ka];
+      const plek = plekVan(d);
+      const aan = ledAan.get(plek)!;
+      if (!aan && over > LED_DREMPEL + 1e-6) {
+        ledAan.set(plek, true);
+        veranderd = true;
+      } else if (aan && over < LED_DREMPEL - 1e-6) {
+        ledAan.set(plek, false);
+        veranderd = true;
+      }
+    }
+    if (!veranderd) break;
+  }
+
+  const per: Record<string, DeelUitkomst> = {};
+  let kortsluiting = false;
+  const ledTeVeel: string[] = [];
+  for (const d of delen) {
+    const plek = plekVan(d);
+    const a = knoop(d.van);
+    const b = knoop(d.naar);
+    if (d.soort === 'draad') {
+      const p = puntenVan(d);
+      const stukken: number[] = [];
+      for (let i = 0; i + 1 < p.length; i++) stukken.push((v[knoop(p[i])] - v[knoop(p[i + 1])]) / R_DRAAD);
+      per[plek] = { stroom: 0, stukken };
+      continue;
+    }
+    if (d.soort === 'batterij') {
+      const [p, m] = kant(d);
+      const uit = SPANNING / R_BATTERIJ - (v[p] - v[m]) / R_BATTERIJ;
+      if (uit > KORTSLUITING) kortsluiting = true;
+      per[plek] = { stroom: p === b ? uit : -uit };
+      continue;
+    }
+    if (isLed(d.soort)) {
+      const [an, ka] = kant(d);
+      const door = ledAan.get(plek) ? Math.max(0, (v[an] - v[ka] - LED_DREMPEL) / R_LED) : 0;
+      const stuk = door > LED_TE_VEEL;
+      if (stuk) ledTeVeel.push(plek);
+      per[plek] = { stroom: an === a ? door : -door, licht: door >= LED_FEL ? 'fel' : door >= LED_AAN ? 'zwak' : 'uit', stuk };
+      if (v[ka] - v[an] > 0.3) per[plek].sper = ka === a ? 'van' : 'naar';
+      continue;
+    }
+    const r = weerstandVan(d, t);
+    const stroom = r === null ? 0 : (v[a] - v[b]) / r;
+    const sterk = Math.abs(stroom);
+    const uit: DeelUitkomst = { stroom };
+    if (d.soort === 'lamp') uit.licht = sterk >= LAMP_FEL ? 'fel' : sterk >= LAMP_ZWAK ? 'zwak' : 'uit';
+    if (d.soort === 'motor') {
+      const [p] = kant(d);
+      const inPlus = p === a ? stroom : -stroom;
+      uit.draait = sterk < MOTOR_DRAAIT ? null : inPlus > 0 ? 'rechts' : 'links';
+    }
+    if (d.soort === 'zoemer') uit.zoemt = sterk >= ZOEMER_ZOEMT;
+    per[plek] = uit;
+  }
+  return { per, kortsluiting, ledTeVeel };
+}
+
+/* ---------------------------------------------------------------------------------------- de doelen -- */
+
+/** Wie een doel bedoelt: één deel (zijn plek, `0222`), of alle delen van een soort (`lampen`, `leds`, `motoren`, `zoemers`). */
+export type Wie = string;
+
+export type Doel =
+  | { soort: 'licht'; wie: Wie; hoe: 'aan' | 'fel' | 'zwak' | 'uit'; bij?: Partial<Toestand> }
+  | { soort: 'draait'; wie: Wie; richting: 'ja' | 'nee' | 'links' | 'rechts'; bij?: Partial<Toestand> }
+  | { soort: 'zoemt'; wie: Wie; aan: boolean; bij?: Partial<Toestand> }
+  /** Nergens kortsluiting of een kapotte LED, hoe je de knoppen ook zet. */
+  | { soort: 'veilig' }
+  | { soort: 'aantal'; delen: Soort; min?: number; max?: number }
+  /** Precies deze delen op precies deze plekken (een schakelaar mag open of dicht staan). */
+  | { soort: 'gelijk'; bord: string };
+
+const WIE_SOORT: Record<string, Soort[]> = { lampen: ['lamp'], leds: ['led', 'ledgroen'], motoren: ['motor'], zoemers: ['zoemer'] };
+
+function wieVan(wie: Wie, delen: Deel[]): Deel[] {
+  const soorten = WIE_SOORT[wie];
+  if (soorten) return delen.filter((d) => soorten.includes(d.soort));
+  return delen.filter((d) => plekVan(d) === wie);
+}
+
+const toestandVan = (bij?: Partial<Toestand>): Toestand => ({ ...GEWOON, ...bij });
+
+/** Alle toestanden van de wereld die ertoe doen voor deze kring. */
+export function alleToestanden(delen: Deel[]): Toestand[] {
+  const heeft = (s: Soort) => delen.some((d) => d.soort === s);
+  let rij: Toestand[] = [GEWOON];
+  const splits = (sleutel: keyof Toestand) => (rij = rij.flatMap((t) => [t, { ...t, [sleutel]: !t[sleutel] }]));
+  if (heeft('knop')) splits('knop');
+  if (heeft('magneet')) splits('magneet');
+  if (heeft('aanraak')) splits('vinger');
+  if (heeft('sensor')) splits('licht');
+  return rij;
+}
+
+const zonderStand = (tekst: string) => tekst.replace(/s[01]/g, 's0');
+
+/** Haalt de kring dit ene doel? Kortsluiting of een kapotte LED in die toestand is nooit goed. */
+export function doelGehaald(doel: Doel, delen: Deel[], breed: number, hoog: number): boolean {
+  if (doel.soort === 'aantal') {
+    const tel = delen.filter((d) => d.soort === doel.delen).length;
+    return tel >= (doel.min ?? 0) && tel <= (doel.max ?? Infinity);
+  }
+  if (doel.soort === 'gelijk') return zonderStand(bordTekst(delen)) === zonderStand(doel.bord.split(',').filter(Boolean).sort().join(','));
+  if (doel.soort === 'veilig') {
+    return alleToestanden(delen).every((t) => {
+      const u = simuleer(breed, hoog, delen, t);
+      return !u.kortsluiting && u.ledTeVeel.length === 0;
+    });
+  }
+  const wie = wieVan(doel.wie, delen);
+  if (wie.length === 0) return false;
+  const u = simuleer(breed, hoog, delen, toestandVan(doel.bij));
+  if (u.kortsluiting || u.ledTeVeel.length > 0) return false;
+  return wie.every((d) => {
+    const x = u.per[plekVan(d)];
+    if (!x) return false;
+    if (doel.soort === 'licht') return doel.hoe === 'aan' ? x.licht === 'fel' || x.licht === 'zwak' : x.licht === doel.hoe;
+    if (doel.soort === 'draait') return doel.richting === 'ja' ? !!x.draait : doel.richting === 'nee' ? !x.draait : x.draait === doel.richting;
+    return !!x.zoemt === doel.aan;
+  });
+}
+
+/** Lees een doel uit een bericht; null als het geen doel is. */
+export function leesDoel(x: unknown): Doel | null {
+  const d = x as Record<string, unknown> | null;
+  if (!d || typeof d !== 'object') return null;
+  const bij = d.bij && typeof d.bij === 'object' ? (Object.fromEntries(Object.entries(d.bij).filter(([k, v]) => k in GEWOON && typeof v === 'boolean')) as Partial<Toestand>) : undefined;
+  const wie = typeof d.wie === 'string' ? d.wie : '';
+  switch (d.soort) {
+    case 'licht':
+      return ['aan', 'fel', 'zwak', 'uit'].includes(d.hoe as string) && wie ? { soort: 'licht', wie, hoe: d.hoe as 'aan', bij } : null;
+    case 'draait':
+      return ['ja', 'nee', 'links', 'rechts'].includes(d.richting as string) && wie ? { soort: 'draait', wie, richting: d.richting as 'ja', bij } : null;
+    case 'zoemt':
+      return wie ? { soort: 'zoemt', wie, aan: d.aan !== false, bij } : null;
+    case 'veilig':
+      return { soort: 'veilig' };
+    case 'aantal':
+      return SOORTEN.includes(d.delen as Soort) ? { soort: 'aantal', delen: d.delen as Soort, min: typeof d.min === 'number' ? d.min : undefined, max: typeof d.max === 'number' ? d.max : undefined } : null;
+    case 'gelijk':
+      return typeof d.bord === 'string' ? { soort: 'gelijk', bord: d.bord } : null;
+    default:
+      return null;
+  }
+}
+
+/** Telt hoeveel er van elk bak-soort ligt. */
+export function telBak(delen: Deel[]): Map<BakSoort, number> {
+  const tel = new Map<BakSoort, number>();
+  for (const d of delen) tel.set(bakSoort(d), (tel.get(bakSoort(d)) ?? 0) + 1);
+  return tel;
+}
+
+/* ------------------------------------------------------------------------------------- de opdracht -- */
+
+/** Een opdracht: een bord met een begin, wat er bij mag, en de doelen. */
+export interface Opdracht {
+  breed: number;
+  hoog: number;
+  /** Wat er al ligt, als tekst. */
+  begin: string;
+  /** Plekken (`0222`) die niet mogen veranderen. */
+  vast?: string[];
+  /** Namen bij delen (plek) of punten (`00`): `{ '0222': 'A' }`. */
+  namen?: Record<string, string>;
+  /** Hoeveel van elk soort er nog bij mag. */
+  bak: Partial<Record<BakSoort, number>>;
+  doelen: Doel[];
+}
+
+/** Mag dit bord bij deze opdracht: de vaste plekken onveranderd, en niet meer delen dan er waren plus de bak. */
+export function bordMag(o: Opdracht, delen: Deel[]): boolean {
+  const begin = leesBord(o.begin, o.breed, o.hoog) ?? [];
+  for (const plek of o.vast ?? []) {
+    const was = begin.find((d) => plekVan(d) === plek);
+    const is = delen.find((d) => plekVan(d) === plek);
+    const gelijk = was && is ? was.soort === is.soort && (was.soort === 'schakelaar' || was.stand === is.stand) : !was && !is;
+    if (!gelijk) return false;
+  }
+  const beginTel = telBak(begin);
+  for (const [soort, n] of telBak(delen)) if (n > (beginTel.get(soort) ?? 0) + (o.bak[soort] ?? 0)) return false;
+  return true;
+}
+
+export function opdrachtGoed(o: Opdracht, antwoord: string): boolean {
+  const delen = leesBord(antwoord, o.breed, o.hoog);
+  if (!delen || delen.length === 0 || !bordMag(o, delen)) return false;
+  return o.doelen.every((d) => doelGehaald(d, delen, o.breed, o.hoog));
+}
+
+/* ------------------------------------------------------------------------------------------ woorden -- */
+
+function toestandTekst(bij?: Partial<Toestand>): string {
+  if (!bij) return '';
+  const w: string[] = [];
+  if (bij.knop !== undefined) w.push(bij.knop ? 'als de knop is ingedrukt' : 'als de knop los is');
+  if (bij.magneet !== undefined) w.push(bij.magneet ? 'als de magneet erbij is' : 'als de magneet weg is');
+  if (bij.vinger !== undefined) w.push(bij.vinger ? 'als je de aanraakschakelaar aanraakt' : 'als je de aanraakschakelaar niet aanraakt');
+  if (bij.licht !== undefined) w.push(bij.licht ? 'in het licht' : 'in het donker');
+  return w.length ? ` ${w.join(' en ')}` : '';
+}
+
+function wieTekst(wie: Wie, namen?: Record<string, string>): [string, boolean] {
+  if (wie === 'lampen') return ['alle lampjes', true];
+  if (wie === 'leds') return ['de LED', false];
+  if (wie === 'motoren') return ['de motor', false];
+  if (wie === 'zoemers') return ['de zoemer', false];
+  return [namen?.[wie] ? `lampje ${namen[wie]}` : 'het lampje', false];
+}
+
+/** Een doel in woorden: "lampje A brandt fel als de knop is ingedrukt". */
+export function doelTekst(d: Doel, namen?: Record<string, string>): string {
+  switch (d.soort) {
+    case 'licht': {
+      const [w, meer] = wieTekst(d.wie, namen);
+      const hoe = d.hoe === 'uit' ? (meer ? 'zijn uit' : 'is uit') : d.hoe === 'aan' ? (meer ? 'branden' : 'brandt') : `${meer ? 'branden' : 'brandt'} ${d.hoe}`;
+      return `${w} ${hoe}${toestandTekst(d.bij)}`;
+    }
+    case 'draait':
+      return `de motor ${d.richting === 'nee' ? 'staat stil' : d.richting === 'ja' ? 'draait' : d.richting === 'rechts' ? 'draait rechtsom' : 'draait linksom'}${toestandTekst(d.bij)}`;
+    case 'zoemt':
+      return `de zoemer ${d.aan ? 'zoemt' : 'is stil'}${toestandTekst(d.bij)}`;
+    case 'veilig':
+      return 'nergens kortsluiting, hoe je de knoppen ook zet';
+    case 'gelijk':
+      return 'elk onderdeel op dezelfde plek als op de kaart';
+    case 'aantal': {
+      const [een, veel] = SOORT_NAAM[d.delen];
+      if (d.min !== undefined && d.max !== undefined && d.min === d.max) return `precies ${d.min} ${d.min === 1 ? een : veel}`;
+      if (d.max !== undefined) return `hooguit ${d.max} ${d.max === 1 ? een : veel}`;
+      return `minstens ${d.min ?? 0} ${(d.min ?? 0) === 1 ? een : veel}`;
+    }
+  }
+}
+
+/** Waarom een kring nog niet goed is, in één zin. Leeg als hij goed is. */
+export function waaromNiet(o: Opdracht, antwoord: string): string {
+  const delen = leesBord(antwoord, o.breed, o.hoog);
+  if (!delen || delen.length === 0) return 'Er ligt nog niets op het bord.';
+  if (!bordMag(o, delen)) return 'Je hebt een vast onderdeel veranderd, of meer onderdelen gebruikt dan er in de bak zaten.';
+  for (const t of alleToestanden(delen)) {
+    const u = simuleer(o.breed, o.hoog, delen, t);
+    if (u.kortsluiting) return 'Kortsluiting: de stroom kan van de plus naar de min zonder door een lampje of iets anders te gaan.';
+    if (u.ledTeVeel.length > 0) return 'De LED krijgt veel te veel stroom en gaat stuk.';
+  }
+  const mis = o.doelen.find((d) => !doelGehaald(d, delen, o.breed, o.hoog));
+  return mis ? `Dit klopt nog niet: ${doelTekst(mis, o.namen)}.` : '';
+}
+
+/** De kring kort in woorden: "1 batterijhouder, 3 verbindingsstukken, 1 lampje, schakelaar dicht". */
+export function kringTekst(delen: Deel[]): string {
+  if (delen.length === 0) return '';
+  const tel = new Map<Soort, number>();
+  for (const d of delen) tel.set(d.soort, (tel.get(d.soort) ?? 0) + 1);
+  const rij = [...tel].map(([s, n]) => `${n} ${n === 1 ? SOORT_NAAM[s][0] : SOORT_NAAM[s][1]}`);
+  for (const d of delen.filter((x) => x.soort === 'schakelaar')) rij.push(d.stand === '1' ? 'schakelaar dicht' : 'schakelaar open');
+  return rij.join(', ');
+}
+
+/* ----------------------------------------------------------------------------------------- symbolen -- */
+
+/**
+ * Het schemasymbool van een onderdeel, als een lijst eenvoudige SVG-vormen in een eigen assenstelsel: het deel loopt
+ * van x = 0 tot x = 2 (de twee uiteinden), y = 0 is de lijn, en de plus ligt bij x = 2. Wie tekent, schaalt dit naar
+ * het bord, draait het voor een staand deel, en spiegelt het als de plus aan het eerste punt ligt (stand `<`).
+ * Een verbindingsstuk is geen symbool: dat is een lijn.
+ */
+export type Vorm =
+  | { t: 'lijn'; x1: number; y1: number; x2: number; y2: number; dik?: boolean }
+  | { t: 'cirkel'; cx: number; cy: number; r: number; vol?: boolean }
+  | { t: 'rect'; x: number; y: number; w: number; h: number; vol?: boolean }
+  | { t: 'pad'; d: string; vol?: boolean }
+  | { t: 'tekst'; x: number; y: number; tekst: string };
+
+const draadjes = (a: number, b: number): Vorm[] => [
+  { t: 'lijn', x1: 0, y1: 0, x2: a, y2: 0 },
+  { t: 'lijn', x1: b, y1: 0, x2: 2, y2: 0 },
+];
+
+export function symbool(soort: Soort, dicht = false): Vorm[] {
+  switch (soort) {
+    case 'draad':
+      return [{ t: 'lijn', x1: 0, y1: 0, x2: 2, y2: 0 }];
+    case 'batterij':
+      // Lange plaat = plus (rechts), korte dikke plaat = min.
+      return [...draadjes(0.88, 1.12), { t: 'lijn', x1: 0.88, y1: -0.16, x2: 0.88, y2: 0.16, dik: true }, { t: 'lijn', x1: 1.12, y1: -0.34, x2: 1.12, y2: 0.34 }, { t: 'tekst', x: 1.4, y: -0.3, tekst: '+' }];
+    case 'lamp':
+      return [...draadjes(0.68, 1.32), { t: 'cirkel', cx: 1, cy: 0, r: 0.32 }, { t: 'lijn', x1: 0.77, y1: -0.23, x2: 1.23, y2: 0.23 }, { t: 'lijn', x1: 0.77, y1: 0.23, x2: 1.23, y2: -0.23 }];
+    case 'led':
+    case 'ledgroen':
+      // Plus (anode) rechts: de driehoek wijst naar links, naar de streep (kathode).
+      return [
+        ...draadjes(0.78, 1.22),
+        { t: 'pad', d: 'M1.22 -0.24 L1.22 0.24 L0.82 0 Z', vol: true },
+        { t: 'lijn', x1: 0.8, y1: -0.24, x2: 0.8, y2: 0.24, dik: true },
+        { t: 'pad', d: 'M0.95 -0.3 L0.8 -0.5 M0.8 -0.5 L0.8 -0.4 M0.8 -0.5 L0.88 -0.46' },
+        { t: 'pad', d: 'M1.1 -0.3 L0.95 -0.5 M0.95 -0.5 L0.95 -0.4 M0.95 -0.5 L1.03 -0.46' },
+      ];
+    case 'weerstand':
+      return [...draadjes(0.62, 1.38), { t: 'rect', x: 0.62, y: -0.15, w: 0.76, h: 0.3 }];
+    case 'sensor':
+      return [
+        ...draadjes(0.62, 1.38),
+        { t: 'rect', x: 0.62, y: -0.15, w: 0.76, h: 0.3 },
+        { t: 'pad', d: 'M0.62 -0.62 L0.86 -0.26 M0.86 -0.26 L0.76 -0.3 M0.86 -0.26 L0.86 -0.36' },
+        { t: 'pad', d: 'M0.86 -0.62 L1.1 -0.26 M1.1 -0.26 L1 -0.3 M1.1 -0.26 L1.1 -0.36' },
+      ];
+    case 'schakelaar':
+      return [
+        ...draadjes(0.66, 1.34),
+        // Twee contactpunten (rondjes) en een hendel: dicht ligt hij op de rand van het rechter rondje, open staat hij omhoog.
+        { t: 'cirkel', cx: 0.66, cy: 0, r: 0.07, vol: true },
+        { t: 'cirkel', cx: 1.34, cy: 0, r: 0.08 },
+        dicht ? { t: 'lijn', x1: 0.66, y1: 0, x2: 1.28, y2: -0.05 } : { t: 'lijn', x1: 0.66, y1: 0, x2: 1.22, y2: -0.4 },
+      ];
+    case 'knop':
+      return [
+        ...draadjes(0.66, 1.34),
+        { t: 'cirkel', cx: 0.66, cy: 0, r: 0.05, vol: true },
+        { t: 'cirkel', cx: 1.34, cy: 0, r: 0.05, vol: true },
+        { t: 'lijn', x1: 0.6, y1: dicht ? -0.04 : -0.2, x2: 1.4, y2: dicht ? -0.04 : -0.2 },
+        { t: 'lijn', x1: 1, y1: dicht ? -0.04 : -0.2, x2: 1, y2: dicht ? -0.32 : -0.48 },
+        { t: 'lijn', x1: 0.88, y1: dicht ? -0.32 : -0.48, x2: 1.12, y2: dicht ? -0.32 : -0.48 },
+      ];
+    case 'magneet':
+      return [
+        ...draadjes(0.6, 1.4),
+        { t: 'rect', x: 0.5, y: -0.24, w: 1, h: 0.48 },
+        dicht ? { t: 'lijn', x1: 0.6, y1: 0, x2: 1.4, y2: 0 } : { t: 'lijn', x1: 0.6, y1: 0, x2: 1.32, y2: -0.16 },
+      ];
+    case 'aanraak':
+      return [...draadjes(0.82, 1.18), { t: 'rect', x: 0.72, y: -0.3, w: 0.1, h: 0.6, vol: true }, { t: 'rect', x: 1.18, y: -0.3, w: 0.1, h: 0.6, vol: true }];
+    case 'motor':
+      return [...draadjes(0.66, 1.34), { t: 'cirkel', cx: 1, cy: 0, r: 0.34 }, { t: 'tekst', x: 1, y: 0.12, tekst: 'M' }, { t: 'tekst', x: 1.5, y: -0.3, tekst: '+' }];
+    case 'zoemer':
+      return [...draadjes(0.7, 1.3), { t: 'pad', d: 'M0.7 0 L0.7 -0.36 A0.3 0.3 0 0 1 1.3 -0.36 L1.3 0 Z' }];
+  }
+}

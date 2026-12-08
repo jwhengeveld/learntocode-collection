@@ -1,0 +1,18 @@
+{
+  "Sound Level": "Geluidsniveau",
+  "Temperature": "Temperatuur",
+  "Unmute simulator": "Opheffen demping simulator",
+  "acceleration.pitch": "versnelling.helling",
+  "acceleration.roll": "versnelling.wenteling",
+  "acceleration.strength": "versnelling.sterkte",
+  "acceleration.x": "versnelling.x",
+  "acceleration.y": "versnelling.y",
+  "acceleration.z": "versnelling.z",
+  "heading": "koers",
+  "lightLevel": "lichtniveau",
+  "logo touch (micro:bit v2 needed)": "logo aanraking (micro:bit v2 nodig)",
+  "micro:bit v2 needed": "micro:bit v2 nodig",
+  "microphone (micro:bit v2 needed)": "microfoon (micro:bit v2 nodig)",
+  "sound level": "geluidsniveau",
+  "temperature": "temperatuur"
+}

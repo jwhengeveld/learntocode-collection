@@ -1,0 +1,24 @@
+{
+  "name": "makecode-editor",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "makecode": {
+    "repo": "https://github.com/microsoft/pxt-microbit.git",
+    "commit": "380b0504b6ff42208d9dedfcad04192982bab0b5",
+    "versie": "9.1.2",
+    "pxt-core": "13.2.17",
+    "pxt-common-packages": "14.2.1"
+  },
+  "scripts": {
+    "bouw": "node scripts/bouw.mjs",
+    "vertalingen": "node scripts/vertalingen.mjs",
+    "serve": "node ../scripts/serve.mjs",
+    "test": "node scripts/test.mjs"
+  },
+  "devDependencies": {
+    "dapjs": "2.3.0",
+    "esbuild": "0.28.2",
+    "puppeteer-core": "26.0.0"
+  }
+}

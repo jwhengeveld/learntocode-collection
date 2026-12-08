@@ -1,0 +1,18 @@
+{
+  "datalogger.createCV|param|column|label": "kolom",
+  "datalogger.createCV|param|value|label": "waarde",
+  "datalogger.logData|param|data|label": "waarde",
+  "datalogger.log|param|data1|label": "gegevens 1",
+  "datalogger.mirrorToSerial|param|on|label": "waarde",
+  "datalogger.setColumnTitles|param|col1|label": "kolom 1",
+  "datalogger.setColumnTitles|param|col2|label": "kolom 2",
+  "datalogger.setColumnTitles|param|col3|label": "kolom 3",
+  "datalogger.setColumnTitles|param|col4|label": "kolom 4",
+  "datalogger.setColumnTitles|param|col5|label": "kolom 5",
+  "datalogger.setColumnTitles|param|col6|label": "kolom 6",
+  "datalogger.setColumnTitles|param|col7|label": "kolom 7",
+  "datalogger.setColumnTitles|param|col8|label": "kolom 8",
+  "datalogger.setColumnTitles|param|col9|label": "kolom 9",
+  "datalogger.setColumns|param|cols|label": "waarde",
+  "{id:group}micro:bit (V2)": "micro:bit (V2)"
+}

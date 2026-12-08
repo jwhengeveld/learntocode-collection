@@ -1,0 +1,10 @@
+{
+  "color": "Kleurenmanipulatie",
+  "color.ColorBuffer": "Een buffer met kleuren",
+  "color.ColorBufferLayout.ARGB": "32bit RGB kleur met alpha",
+  "color.ColorBufferLayout.RGB": "24bit RGB kleur",
+  "color.rgb": "Converteert rode, groene, blauwe kanalen naar een RGB-kleur",
+  "color.rgb|param|blue": "waarde van het blauwe kanaal tussen 0 en 255. bijvoorbeeld: 255",
+  "color.rgb|param|green": "waarde van het groene kanaal tussen 0 en 255. bijvoorbeeld: 255",
+  "color.rgb|param|red": "waarde van het rode kanaal tussen 0 en 255. bijvoorbeeld: 255"
+}

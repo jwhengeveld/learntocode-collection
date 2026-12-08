@@ -9,3 +9,4 @@ rm -rf "$HIER/public/scratch"
 mkdir -p "$HIER/public/scratch"
 cp -R "$SCR/public/." "$HIER/public/scratch/"
 echo "Scratch in $HIER/public/scratch"
+sh "$HIER/scripts/merkbalk.sh" scratch

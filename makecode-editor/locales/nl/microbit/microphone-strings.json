@@ -1,0 +1,12 @@
+{
+  "DetectedSound.Loud|block": "luid",
+  "DetectedSound.Quiet|block": "stil",
+  "SoundThreshold.Loud|block": "luid",
+  "SoundThreshold.Quiet|block": "stil",
+  "input.onSound|block": "bij %sound geluid",
+  "input.setSoundThreshold|block": "drempelwaarde van geluid %sound instellen op %value",
+  "input.soundLevel|block": "geluidsniveau",
+  "input|block": "invoer",
+  "{id:category}Input": "Invoer",
+  "{id:group}micro:bit (V2)": "micro:bit (V2)"
+}

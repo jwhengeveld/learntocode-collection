@@ -11,3 +11,4 @@ rm -rf "$HIER/public/edublocks"
 mkdir -p "$HIER/public/edublocks"
 cp -R "$EDU/public/." "$HIER/public/edublocks/"
 echo "EduBlocks in $HIER/public/edublocks"; du -sh "$HIER/public/edublocks"
+sh "$HIER/scripts/merkbalk.sh" edublocks

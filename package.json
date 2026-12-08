@@ -4,6 +4,7 @@
   "type": "module",
   "scripts": {
     "bouw": "sh scripts/bouw-alles.sh",
-    "serve": "node scripts/serve.mjs"
+    "serve": "node scripts/serve.mjs",
+    "test": "node universal-bridge/test/merkbalk.test.mjs"
   }
 }

@@ -17,3 +17,4 @@ rm -rf "$HIER/public/scratchjr"
 mkdir -p "$HIER/public/scratchjr"
 cp -R "$JR/public/." "$HIER/public/scratchjr/"
 echo "ScratchJr in $HIER/public/scratchjr"; du -sh "$HIER/public/scratchjr"
+sh "$HIER/scripts/merkbalk.sh" scratchjr

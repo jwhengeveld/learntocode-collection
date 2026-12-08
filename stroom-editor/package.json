@@ -1,0 +1,15 @@
+{
+  "name": "stroom-editor",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "license": "MIT",
+  "scripts": {
+    "bouw": "node scripts/bouw.mjs",
+    "serve": "node scripts/serve.mjs",
+    "test": "node scripts/bouw.mjs && node scripts/test.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
+}

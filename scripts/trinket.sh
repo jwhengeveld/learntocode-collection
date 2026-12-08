@@ -11,3 +11,4 @@ rm -rf "$HIER/public/trinket"
 mkdir -p "$HIER/public/trinket"
 cp -R "$TRINKET/public/." "$HIER/public/trinket/"
 echo "Trinket in $HIER/public/trinket"; du -sh "$HIER/public/trinket"
+sh "$HIER/scripts/merkbalk.sh" trinket

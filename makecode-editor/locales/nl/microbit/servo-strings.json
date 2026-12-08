@@ -1,0 +1,16 @@
+{
+  "servos.P0|block": "servo P0",
+  "servos.P1|block": "servo P1",
+  "servos.P2|block": "servo P2",
+  "servos.Servo.setPulse|param|micros|label": "microseconden",
+  "servos.Servo.setRange|block": "stel %servo bereik in van %minAngle tot %maxAngle",
+  "servos.Servo.setRange|param|maxAngle|label": "maximale hoek",
+  "servos.Servo.setRange|param|minAngle|label": "minimum hoek",
+  "servos.Servo.setStopOnNeutral|block": "zet %servo stop op neutraal %enabled",
+  "servos.Servo.setStopOnNeutral|param|enabled|label": "aan",
+  "servos.Servo.stop|block": "stop %servo",
+  "{id:category}Servos": "Servo's",
+  "{id:group}Configuration": "Configuratie",
+  "{id:group}Continuous": "Continu",
+  "{id:group}Positional": "Positioneel"
+}

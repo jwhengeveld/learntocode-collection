@@ -1,0 +1,6 @@
+{
+  "settings.deviceSecrets|block": "apparaat geheimen",
+  "settings.programSecrets|block": "programma geheimen",
+  "settings|block": "instellingen",
+  "{id:category}Settings": "Instellingen"
+}

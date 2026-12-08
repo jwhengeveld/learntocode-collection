@@ -11,3 +11,4 @@ rm -rf "$HIER/public/hedy"
 mkdir -p "$HIER/public/hedy"
 cp -R "$HEDY/public/." "$HIER/public/hedy/"
 echo "Hedy in $HIER/public/hedy"; du -sh "$HIER/public/hedy"
+sh "$HIER/scripts/merkbalk.sh" hedy

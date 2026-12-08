@@ -1,0 +1,114 @@
+/* Stroomkring-editor. MIT. */
+:root { --inkt: #172c49; --lijn: #d6dde7; --zacht: #f4f6fa; --fout: #b3261e; }
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body { font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; color: var(--inkt); background: #fff; }
+#app { display: flex; flex-direction: column; gap: 8px; padding: 10px; min-height: 100%; }
+.balk { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.balk[hidden] { display: none; }
+.slab { min-height: 44px; min-width: 44px; padding: 8px 14px; border-radius: 12px; border: 2px solid var(--lijn); background: #fff; color: var(--inkt); font: inherit; font-weight: 700; cursor: pointer; }
+.slab:focus-visible { outline: 3px solid #5b46bd; outline-offset: 2px; }
+.slab[disabled] { opacity: .45; cursor: default; }
+.slab.hoofd { background: var(--inkt); border-color: var(--inkt); color: #fff; }
+.slab.gekozen { border-color: var(--inkt); box-shadow: inset 0 0 0 2px var(--inkt); }
+.wat { font-weight: 700; }
+.werk { display: flex; gap: 10px; align-items: flex-start; }
+/* De bak als blokkenpalet: links de categorieën, rechts één lijst met kopjes. */
+.bak { display: flex; gap: 0; width: 300px; flex: none; height: 70vh; max-height: 560px; border: 1px solid var(--lijn, #d6dde7); border-radius: 14px; background: #fff; overflow: hidden; }
+.cat-balk { display: flex; flex-direction: column; gap: 2px; width: 74px; flex: none; padding: 6px 2px; border-right: 1px solid #e3e8ef; overflow-y: auto; background: #f7f9fc; }
+.cat { display: flex; flex-direction: column; align-items: center; gap: 3px; min-height: 58px; padding: 5px 2px; border: 0; border-radius: 10px; background: none; font: inherit; color: #172c49; cursor: pointer; }
+.cat:hover { background: #eef2f8; }
+.cat:focus-visible { outline: 3px solid #172c49; outline-offset: 1px; }
+.cat-rond { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: var(--cat); box-shadow: 0 0 0 2px #fff, 0 0 0 3px rgba(23,44,73,.15); }
+.cat.actief .cat-rond { box-shadow: 0 0 0 2px #fff, 0 0 0 4px var(--cat); }
+.cat.actief { background: #eef2f8; }
+.cat-icoon { width: 20px; height: 20px; }
+.cat-naam { font-size: 11px; font-weight: 700; line-height: 1.1; text-align: center; }
+.bak-lijst { position: relative; flex: 1; overflow-y: auto; padding: 0 8px 40vh; display: flex; flex-direction: column; gap: 6px; scroll-behavior: auto; }
+.bak-kop { position: sticky; top: 0; z-index: 1; margin: 0 -8px; padding: 8px 10px 6px; font-weight: 800; font-size: 14px; color: #172c49; background: #fff; border-bottom: 3px solid var(--cat); }
+.bakdeel { display: grid; grid-template-columns: 70px 1fr auto; align-items: center; gap: 8px; min-height: 48px; text-align: left; padding: 4px 8px; font-weight: 600; border-left: 4px solid var(--cat) !important; touch-action: pan-y; }
+.kaart-tekst { display: flex; flex-direction: column; gap: 1px; }
+.geest { position: fixed; z-index: 50; width: 90px; pointer-events: none; transform: translate(-50%, -50%); opacity: .9; filter: drop-shadow(0 4px 6px rgba(23,44,73,.3)); }
+.geest .mini { width: 90px; height: auto; }
+.bakdeel .mini { width: 70px; height: 34px; }
+.bakdeel .naam { font-size: 14px; line-height: 1.15; }
+.bakdeel .tel { font-size: 12px; font-weight: 600; color: #5c6b82; }
+.bakdeel .label { font-size: 12px; border: 1px solid #8a97ab; border-radius: 4px; padding: 0 4px; justify-self: end; }
+.bordvak { flex: 1; min-width: 0; position: relative; }
+.bord { width: 100%; height: auto; max-height: 72vh; display: block; touch-action: manipulation; user-select: none; }
+.plaat { fill: #e9edf3; stroke: #cfd7e2; stroke-width: 2; }
+.plaat-rand { fill: #b7c1cf; }
+.plaat.schema { fill: #fff; stroke: var(--lijn); }
+.punt { fill: #d2d9e3; stroke: #aab5c4; stroke-width: 1.5; }
+.plaat.schema ~ .punt { fill: #c3ccd9; stroke: none; }
+.punt-voet { fill: #9aa6b6; }
+.wissel { display: inline-flex; gap: 0; border-radius: 12px; }
+.wissel[hidden], .slab[hidden] { display: none; }
+.wissel .slab { border-radius: 0; }
+.wissel .slab:first-child { border-radius: 12px 0 0 12px; }
+.wissel .slab:last-child { border-radius: 0 12px 12px 0; margin-left: -2px; }
+.wissel .slab:only-child { border-radius: 12px; margin-left: 0; }
+.bak[hidden] { display: none; }
+.blok-teken { font-size: 16px; font-weight: 900; fill: var(--inkt); text-anchor: middle; }
+.pool { font-size: 12px; font-weight: 800; fill: var(--inkt); }
+.magneetje { cursor: grab; touch-action: none; }
+.magneetje:focus-visible { outline: none; }
+.magneetje:focus-visible path { stroke: #5b46bd; }
+.soort-knop, .soort-aanraak { touch-action: none; }
+/* De stroom: een lint dat vloeit van plus naar min. */
+.stroom { pointer-events: none; }
+.lint { stroke: #3d8bfd; stroke-opacity: .28; stroke-linecap: round; fill: none; }
+.lint-kern { stroke: #2f7cf0; stroke-opacity: .75; stroke-linecap: round; fill: none; }
+.lint-golf { stroke: #d6ebff; stroke-opacity: .95; stroke-linecap: round; fill: none; }
+.lint-pijl { stroke: #e8f3ff; stroke-width: 3; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.droog { stroke: #5c6b82; stroke-opacity: .45; stroke-width: 3; stroke-dasharray: 1 9; stroke-linecap: round; fill: none; }
+.dam { fill: #b3261e; stroke: #fff; stroke-width: 2; }
+.trilt { animation: tril .12s linear infinite; }
+@keyframes tril { 25% { transform: translate(1.5px, 0); } 75% { transform: translate(-1.5px, 0); } }
+.warm { animation: golf 1.6s ease-in-out infinite; }
+.tik { fill: transparent; cursor: pointer; }
+.begin { fill: none; stroke: var(--inkt); stroke-width: 4; }
+.doel { fill: none; stroke: #5b46bd; stroke-width: 3; stroke-dasharray: 6 4; }
+.deel { cursor: pointer; }
+.deel:focus-visible { outline: none; }
+.deel:focus-visible rect { stroke: #5b46bd; stroke-width: 4; }
+.symtekst { font-size: 17px; font-weight: 800; fill: var(--inkt); }
+.label { font-size: 12px; font-weight: 700; fill: var(--inkt); }
+.naamtekst { font-size: 16px; font-weight: 800; fill: #5b46bd; }
+.melding { min-height: 24px; font-weight: 600; }
+.melding.fout { color: var(--fout); }
+.melding.fout::before { content: '! '; font-weight: 900; }
+.verslag { margin: 0; padding-left: 20px; }
+.propeller.rechts { animation: draai .6s linear infinite; }
+.propeller.links { animation: draai .6s linear infinite reverse; }
+@keyframes draai { to { transform: rotate(360deg); } }
+.golf { animation: golf .9s ease-in-out infinite; }
+@keyframes golf { 50% { opacity: .2; } }
+@media (prefers-reduced-motion: reduce) { .propeller.rechts, .propeller.links, .golf, .trilt, .warm { animation: none; } }
+@media (max-width: 640px) {
+  .werk { flex-direction: column; }
+  .bak { flex-direction: column; width: 100%; height: auto; max-height: none; }
+  .cat-balk { flex-direction: row; width: auto; border-right: 0; border-bottom: 1px solid #e3e8ef; overflow-x: auto; padding: 4px; }
+  .cat { width: 76px; flex: none; }
+  .bak-lijst { height: 210px; flex: none; padding-bottom: 150px; }
+}
+/* Het vlakje achter een symbool in het schema: de stroom loopt eronder door, het symbool blijft goed te zien. */
+.sym-achter { fill: #fff; stroke: none; }
+.merk { filter: drop-shadow(0 1px 1px rgba(23, 44, 73, .2)); }
+
+/* Slepen, snappen en de zwevende werkbalk. */
+.bord .deel { touch-action: none; }
+.deel.zweeft { filter: drop-shadow(0 12px 10px rgba(23, 44, 73, .35)); cursor: grabbing; }
+.deel.veert { transition: transform .25s ease-out; }
+.spook { fill: rgba(23, 44, 73, .12); stroke: #172c49; stroke-width: 3; stroke-dasharray: 8 6; }
+.landing { fill: none; stroke: #172c49; stroke-width: 3; }
+.mag-niet .spook { fill: rgba(198, 40, 40, .12); stroke: #c62828; }
+.mag-niet .landing { stroke: #c62828; }
+.deelbalk { position: absolute; z-index: 5; display: flex; gap: 4px; align-items: center; padding: 4px; border-radius: 12px; background: #fff; box-shadow: 0 4px 14px rgba(23, 44, 73, .22); border: 1px solid #d6dde7; }
+.deelbalk[hidden] { display: none; }
+.deelbalk .slab { min-height: 40px; padding: 0 12px; }
+.slab.klein { min-width: 44px; font-size: 20px; padding: 0 8px; }
+.alleen-voorlezen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+@media (prefers-reduced-motion: reduce) { .deel.veert { transition: none; } }
+.deel:focus:not(:focus-visible) { outline: none; }
+.spooklaag { pointer-events: none; }

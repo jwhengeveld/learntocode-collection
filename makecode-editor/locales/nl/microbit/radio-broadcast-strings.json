@@ -1,0 +1,7 @@
+{
+  "radio.onReceivedMessage|param|msg|label": "bericht",
+  "radio.sendMessage|block": "radio verzend $msg",
+  "radio.sendMessage|param|msg|label": "bericht",
+  "radio|block": "Radio",
+  "{id:category}Radio": "Radio"
+}

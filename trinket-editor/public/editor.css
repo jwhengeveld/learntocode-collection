@@ -37,3 +37,6 @@ body.modus-python .web,body.modus-html .py{display:none}
 .nakijk{position:absolute;left:-10000px;top:0;width:800px;height:600px;border:0;visibility:hidden}
 @media (max-width:800px){.werk{flex-direction:column}.code{border-right:0;border-bottom:1px solid #dde2ec}}
 #melding code{font:14px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;background:#fff;border:1px solid #f3c2c2;border-radius:3px;padding:0 3px}
+
+/* Vóór de eerste keer Voer uit (dec 2026): een leeg vak met een lichte zin, zodat je ziet waar de uitvoer komt. */
+.py:not(:has(#tekenveld:not([hidden]), #invoer:not([hidden]))) #tekst:empty::before{content:"Hier komt wat je programma doet";color:#9aa4b5;font-family:system-ui,sans-serif}

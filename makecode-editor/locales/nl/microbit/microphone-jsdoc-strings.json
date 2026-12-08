@@ -1,0 +1,6 @@
+{
+  "input": "Gebeurtenissen en gegevens van sensoren",
+  "input.onSound": "Registreert een gebeurtenis die wordt uitgevoerd wanneer een geluid wordt gedetecteerd",
+  "input.setSoundThreshold": "Bepaalt de drempelwaarde voor een geluidstype.",
+  "input.soundLevel": "Leest via de microfoon het geluidsniveau af, van 0 (stil) tot 255 (luid)"
+}

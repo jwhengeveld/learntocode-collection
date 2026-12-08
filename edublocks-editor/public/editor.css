@@ -53,3 +53,6 @@ pre { margin: 0; padding: 10px; font: 14px/1.45 ui-monospace, Menlo, Consolas, m
 .venster-knoppen button { font: inherit; font-size: 15px; padding: 8px 14px; min-height: 40px; border-radius: 8px; border: 1px solid #d1d5db; background: #fff; cursor: pointer; }
 .venster-knoppen button.hoofd { background: #1e3a5f; color: #fff; border-color: #1e3a5f; }
 .venster-knoppen button[hidden] { display: none; }
+
+/* Vóór de eerste keer Voer uit (dec 2026): een leeg vak met een lichte zin, zodat je ziet waar de uitvoer komt. */
+[data-paneel="uitvoer"]:not(:has(#schildpad:not(:empty), #invoer:not([hidden]))) #uitvoer:empty::before { content: "Hier komt wat je programma doet"; color: #9aa4b5; font-family: system-ui, sans-serif; }

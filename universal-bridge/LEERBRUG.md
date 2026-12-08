@@ -2,12 +2,12 @@
 
 Het gedeelde brugprotocol tussen een leeromgeving (de app op oefenen.app) en een programmeer-editor die in een
 iframe draait. Eén protocol voor alle editors op programmeren.oefenen.app: `/scratch/`, `/hedy/`, `/scratchjr/`,
-`/edublocks/` en `/trinket/`. De editors zijn openbaar; de lessen, nakijkregels en lesprojecten blijven in de app.
+`/edublocks/`, `/trinket/`, `/makecode/` en `/stroom/`. De editors zijn openbaar; de lessen, nakijkregels en lesprojecten blijven in de app.
 De editor weet dus niets van lessen: hij laadt, bewaart, beperkt, licht op, voert uit en vertelt wat hij zag.
 
 - **Kern:** `leerbrug.js` (deze map, MIT, zonder afhankelijkheden). Elke editor-build kopieert hem naast zijn eigen
   `brug.js` (`hedy-editor/scripts/bouw.mjs`, `edublocks-editor/scripts/bouw.mjs`, `trinket-editor/scripts/bouw.mjs`,
-  `scratchjr-editor/scripts/bibliotheek.mjs`, en `scripts/kopieer.sh` voor Scratch). `index.html` laadt eerst
+  `scratchjr-editor/scripts/bibliotheek.mjs`, `makecode-editor/scripts/bouw.mjs`, `stroom-editor/scripts/bouw.mjs`, en `scripts/kopieer.sh` voor Scratch). `index.html` laadt eerst
   `leerbrug.js`, dan `brug.js`; die roept `Leerbrug.maak({...})` aan met alleen zijn eigen handelingen.
 - **App-kant:** `sommie/src/scratch/leerbrug.ts` (één client met versiecheck).
 
@@ -39,13 +39,14 @@ De editor weet dus niets van lessen: hij laadt, bewaart, beperkt, licht op, voer
 | soort | velden | antwoord |
 |---|---|---|
 | `hallo` | | `{versie, editor, kan: [...]}`, plus wat de editor erbij zet |
-| `laad` | `project`, soms `beperk` | `{}` (ScratchJr: `{geladen: true}`, eventueel na een herlaadbeurt) |
+| `laad` | `project`, soms `beperk` (stroom ook `labels`, `namen`, `weergave`, `stand`) | `{}` (ScratchJr: `{geladen: true}`, eventueel na een herlaadbeurt) |
 | `project` | (Scratch: `formaat?: 'sb3' \| 'json'`) | `{project}` |
 | `beperk` | `blokken?: string[] \| null`, `categorieen?: string[] \| null` | `{}` of de categorieën die nu te zien zijn |
 | `markeer` | `regel?: number \| null`, `blok?: string \| null`, `bestand?` | `{gelukt: boolean}` |
 | `voeruit` | | `{ok, fout?}` (zoals de knop) |
 | `stop` | | `{}` |
 | `controleer` | `antwoorden?`, `maxMs?`, `klik?`, `start?`, `duur?`, `toetsen?` | de uitkomst (hieronder) |
+| `flash` | `vraag?` (makecode) | `{gelukt}`, of `{gelukt: false, reden, naam, hex}` (hieronder) |
 
 `hallo` blijft de app herhalen tot er antwoord komt (de editor laadt). Een `soort` die niet in `kan` staat, geeft
 een fout. Een editor mag eigen extra's hebben (Scratch: `plaatje`, `sprite`); die staan dan ook in `kan`.
@@ -63,6 +64,8 @@ een fout. Een editor mag eigen extra's hebben (Scratch: `plaatje`, `sprite`); di
 | scratchjr | `scratchjr` | `{json, media}` (media: eigen tekeningen als base64) |
 | edublocks | `blockly-xml` | `{modus: 'python' \| 'html', xml}` |
 | trinket | `bestanden` | `{modus: 'python' \| 'html', bestanden: {naam: inhoud}}` |
+| makecode | `makecode` | `{naam?, bestanden: {'main.blocks', 'main.ts', 'pxt.json', …}}` (alleen tekst, enkele kB) |
+| stroom | `stroomkring` | `{breed, hoog, delen: [{soort, van: [kolom, rij], naar: [kolom, rij], stand}]}` (hieronder) |
 
 De app bewaart het project zoals het is; hij hoeft de data niet te begrijpen.
 
@@ -75,8 +78,8 @@ Elk veld is optioneel; een editor vult wat hij kan zien.
 | `ok` | het programma liep tot het einde | hedy, edublocks, trinket |
 | `fout` | `{regel: number \| null, tekst, code?, soort?}` | hedy, edublocks, trinket |
 | `waarschuwing` | als `fout` | hedy |
-| `code` | de code (gemaakt door de editor of getypt) | hedy, edublocks |
-| `blokken` | de gebruikte blokken of commando's, op volgorde | hedy (commando's), edublocks (bloktypes) |
+| `code` | de code (gemaakt door de editor of getypt) | hedy, edublocks, makecode (`main.ts`) |
+| `blokken` | de gebruikte blokken of commando's, op volgorde | hedy (commando's), edublocks, makecode (bloktypes) |
 | `uitvoer` | de regels uitvoer (HTML: de tekstregels van de pagina) | hedy, edublocks, trinket |
 | `vragen` | de vragen van `vraag`/`input`, op volgorde | hedy, edublocks, trinket |
 | `getekend` | de tekenrobot tekende iets | hedy, trinket |
@@ -86,6 +89,48 @@ Elk veld is optioneel; een editor vult wat hij kan zien.
 | `paginas` | per pagina de figuren met plek en scripts (blokken als `{op, arg?, binnen?}`) | scratchjr |
 | `sprites`, `zegt`, `toetsen`, `muis` | per sprite een reeks posities, wat ze zeiden, hoe ver ze bewogen per toets, en of ze de muis volgden | scratch |
 | `modus` | `python` of `html` | edublocks, trinket |
+| `bestanden` | alle tekstbestanden van het project (de app kijkt `main.ts` na) | makecode |
+| `kring`, `doelen`, `veilig`, `kortsluiting`, `ledTeVeel`, `onderdelen` | de kring als tekst, per doel `{tekst, gehaald}`, en wat elk onderdeel doet | stroom |
+
+### De stroomkring (stroom)
+
+De editor (`stroom-editor/`, MIT) bouwt een kring op een grondplaat met drukknoppunten. Het model, de oplosser en de
+doelen staan in `stroom-editor/src/kring.ts`, zonder browser; een app die zelf wil nakijken gebruikt precies die code.
+
+- `data.delen[]`: `soort` is `draad`, `batterij`, `lamp`, `led`, `ledgroen`, `weerstand`, `schakelaar`, `knop`,
+  `magneet`, `aanraak`, `sensor`, `motor` of `zoemer`. Een `draad` (verbindingsstuk) ligt 1 tot 5 stappen recht en
+  verbindt elk punt eronder; een onderdeel ligt precies 2 stappen recht en raakt alleen zijn uiteinden. `stand`: `>`
+  de plus aan `naar`, `<` aan `van` (batterij, LED, motor); `1`/`0` een schakelaar dicht/open; anders `.`.
+- `laad.beperk`: `{bak?: {soort: aantal}, vast?: [plek]}`. In de bak heet een verbindingsstuk naar zijn aantal punten
+  (`draad2` … `draad6`). Zonder `bak` is alles onbeperkt. Een `plek` is `kolom rij kolom rij` van de twee uiteinden
+  (`0103`); een vaste plek kan het kind niet draaien of weghalen.
+- `laad.labels`: `{baksoort: tekst}`, hooguit 6 tekens, als klein label op elk onderdeel van dat soort (de editor
+  heeft zelf geen nummers). `laad.namen`: `{plek of punt: tekst}` (`{'6163': 'A'}`).
+- Twee standen: **Bouwen** (de bak is open; leggen, draaien, weghalen; de stroom staat uit) en **Uitproberen** (de
+  opbouw staat vast, de stroom staat aan; een tik bedient een onderdeel: de drukknop zolang je hem vasthoudt, de
+  schuifschakelaar, het magneetje slepen of tikken, een hand voor de lichtsensor, een vinger op de aanraakschakelaar).
+  Terug naar Bouwen zet de stroom uit; de schakelaars blijven staan. `laad.stand`: `'bouwen'` (standaard) of
+  `'uitproberen'`. `laad.beperk.bouwen: false`: alleen uitproberen, zonder knop Bouwen.
+- In Bouwen kan het kind een onderdeel op de plaat verslepen (het snapt naar de nopjes, en veert terug waar het niet
+  mag), draaien (R), spiegelen (F, plus en min om), kopiëren (zolang de bak er nog van heeft), weghalen (Delete) en
+  ongedaan maken (Ctrl/Cmd+Z). Na elke wijziging komt `gewijzigd`, met debounce.
+- De bak is een palet zoals bij Scratch: links de categorieën `stroom` (batterijhouder), `verbinden`
+  (verbindingsstukken), `schakelaars` (schakelaar, drukknop, magneet-, aanraak- en lichtschakelaar), `licht` (lampje,
+  LEDs), `beweging` (motor, zoemer) en `weerstand`; rechts één lijst met een kopje per categorie. Slepen naar de plaat
+  of tik en tik. `laad.beperk.categorieen: ['stroom', 'verbinden', 'licht']` laat alleen die categorieën zien (zoals
+  `categorieen` bij MakeCode); een categorie zonder onderdelen valt weg. Zonder `categorieen`: alle.
+- Twee weergaven: de **Bouwplaat** (schuin van boven, blokjes met een kleur per soort) en het **Schema** (symbolen).
+  `laad.weergave`: `'bouwplaat'` (standaard) of `'schema'`; het kind wisselt zelf. `weergave {weergave?}` wisselt of
+  leest hem (`{weergave}`). In Uitproberen vloeit de stroom in beide weergaven als een lint van plus naar min, zo breed
+  en zo snel als de stroom sterk is (een knop **Laat de stroom zien**, standaard aan); een LED die verkeerd om ligt is
+  een dam. Een zoemer geeft een korte, zachte toon (knop **Geluid**).
+- `voeruit` zet de stand op Uitproberen (`{ok, kortsluiting, ledTeVeel}`); `stop` op Bouwen.
+- `controleer {doelen}`: elk doel is een regel uit `kring.ts` (`Doel`): `{soort: 'licht', wie, hoe: 'aan'|'fel'|'zwak'|'uit',
+  bij?}`, `{soort: 'draait', wie, richting}`, `{soort: 'zoemt', wie, aan}`, `{soort: 'veilig'}`,
+  `{soort: 'aantal', delen, min?, max?}`, `{soort: 'gelijk', bord}`. `wie` is een plek of `lampen`, `leds`,
+  `motoren`, `zoemers`; `bij` zet de knop, magneet, vinger of het licht (`{knop: true}`). `ok` = alle doelen gehaald
+  en nergens kortsluiting.
+- `gewijzigd` stuurt `{project, tekst}` (300 ms na de laatste wijziging).
 
 ## Gebeurtenissen van de editor
 
@@ -93,7 +138,7 @@ Elk veld is optioneel; een editor vult wat hij kan zien.
 |---|---|
 | `gewijzigd` | `project?` (als dat goedkoop is: hedy, edublocks, trinket; anders vraagt de app het zelf op) |
 | `uitgevoerd` | `{ok, fout?}`: het kind klikte zelf op uitvoeren |
-| `gereed` | `{ok, tekst?}`: een zware onderdeel is geladen (hedy: Pyodide) |
+| `gereed` | `{ok, tekst?}`: een zware onderdeel is geladen (hedy: Pyodide; makecode: de editor) |
 
 ## Wat elke editor `kan`
 
@@ -104,6 +149,22 @@ Elk veld is optioneel; een editor vult wat hij kan zien.
 | scratchjr | ja | ja | nee | nee | ja | ja | blokken en plekken | |
 | edublocks | ja | ja | `categorieen` | blok (type of id) | ja | ja | ja | |
 | trinket | ja | ja | nee | regel (en bestand) | ja | ja | ja | |
+| stroom | ja (`beperk`, `labels`, `namen`, `weergave`, `stand` mogen mee) | ja | bij `laad`: `bak`, `vast`, `bouwen`, `categorieen` | nee | Uitproberen | Bouwen | doelregels | `weergave` |
+| makecode | ja (`beperk` mag mee) | ja | `blokken` (blok-id's) of `categorieen` (namespaces: `basic`, `input`, `led`, …) | nee | simulator | simulator | blokken en `main.ts` | flash |
+
+### `flash`: het programma op de micro:bit (makecode)
+
+De editor compileert (de hexcache zit in de bouw; niets gaat naar een server) en zet de hex via WebUSB op de
+micro:bit (DAPLink, met `dapjs`). De app moet het iframe `allow="usb"` geven; `/makecode/` heeft
+`Permissions-Policy: usb=(self)`.
+
+- Een browser vraagt alleen om een apparaat direct na een klik **in dat venster**. Een `flash` van de app (een klik
+  in de app) mag dus alleen een micro:bit gebruiken die al eerder gekozen is. Is die er niet, dan antwoordt de editor
+  `{gelukt: false, reden: 'koppelen', naam, hex}` en toont hij zelf een paneel met **Kies je micro:bit** en **Bewaar
+  als bestand**. De app kan de hex ook zelf als bestand aanbieden.
+- `reden`: `koppelen` (nog geen micro:bit gekozen), `geen-webusb` (de browser kan het niet, bv. Safari of Firefox:
+  bewaar de hex en sleep hem naar het MICROBIT-station), `fout` (met `tekst`).
+- Klikt het kind zelf op **Downloaden** in MakeCode, dan doet de editor hetzelfde, en mag hij wel om een micro:bit vragen.
 
 ## Het oude protocol (tijdelijk)
 

@@ -88,3 +88,9 @@ iframe.stil { position: absolute; width: 1px; height: 1px; border: 0; left: -10p
   .code .cm-editor { font-size: 18px; }
 }
 .code .cm-markeerregel { background: #efebfc; box-shadow: inset 3px 0 0 #9d84ee; }
+
+/* Vóór de eerste keer Voer uit (dec 2026): een leeg vak met een lichte zin, zodat je ziet waar de uitvoer komt. */
+.uit:not(:has(.tekst:not(:empty), #tekenveld:not([hidden]), #melding:not([hidden]), #invoer:not([hidden])))::before {
+  content: "Hier komt wat je programma doet"; color: #9aa4b5; font-size: 16px; padding: 4px 2px;
+}
+@media (max-width: 800px) { .uit { min-height: 30vh; } }

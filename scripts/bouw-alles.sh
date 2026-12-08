@@ -4,5 +4,5 @@ set -e
 HIER="$(cd "$(dirname "$0")/.." && pwd)"
 mkdir -p "$HIER/public"
 cp "$HIER/site/index.html" "$HIER/public/index.html"
-for e in scratch hedy scratchjr edublocks trinket; do sh "$HIER/scripts/$e.sh"; done
+for e in scratch hedy scratchjr edublocks trinket makecode stroom; do sh "$HIER/scripts/$e.sh"; done
 echo "Klaar om te serveren: node scripts/serve.mjs"

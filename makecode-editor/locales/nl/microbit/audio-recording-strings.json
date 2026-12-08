@@ -1,0 +1,12 @@
+{
+  "record.AudioLevels.High|block": "hoog",
+  "record.AudioLevels.Low|block": "laag",
+  "record.AudioRecordingMode.Playing|block": "wordt afgespeeld",
+  "record.AudioRecordingMode.Recording|block": "opname bezig",
+  "record.AudioRecordingMode.Stopped|block": "gestopt",
+  "record.AudioStatus.BufferEmpty|block": "leeg",
+  "record.BlockingState.Blocking|block": "tot het klaar is",
+  "record.setSampleRate|param|hz|label": "sample rate",
+  "record|block": "Opnemen",
+  "{id:category}Record": "Opnemen"
+}
