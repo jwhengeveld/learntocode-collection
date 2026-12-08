@@ -144,8 +144,9 @@ try {
   const pr = await vraag('project');
   assert.equal(pr.project.editor, 'ontwerp');
   assert.equal(pr.project.formaat, 'dabble');
-  assert.ok(pr.project.data.length < 20000, 'project klein: ' + pr.project.data.length);
-  stap('project (' + pr.project.data.length + ' tekens)');
+  const lengte = JSON.stringify(pr.project.data).length;
+  assert.ok(pr.project.data.app === 'DabbleCAD' && Array.isArray(pr.project.data.nodes) && lengte < 20000, 'project klein: ' + lengte);
+  stap('project (' + lengte + ' tekens JSON)');
 
   const pb = await p.evaluate(async () => { const a = await window.vraag('printbestand'); return { soort: a.soort, naam: a.naam, bytes: a.data && a.data.byteLength, kop: a.data && Array.from(new Uint8Array(a.data, 0, 2)) }; });
   assert.equal(pb.soort, 'antwoord');

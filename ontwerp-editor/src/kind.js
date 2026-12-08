@@ -435,7 +435,10 @@
   /* ------------------------------------------------------------------ laden en project */
   function project() {
     var ed = app.editor;
-    return { editor: 'ontwerp', formaat: 'dabble', data: lib.doc.serializeDoc(ed.doc) };
+    /* Als object (de app bewaart JSON); laser, CNC en notities heeft een kind niet. */
+    var d = JSON.parse(lib.doc.serializeDoc(ed.doc));
+    delete d.laser; delete d.cnc; delete d.vcnc;
+    return { editor: 'ontwerp', formaat: 'dabble', data: d };
   }
 
   async function laad(pr) {

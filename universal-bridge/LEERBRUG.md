@@ -66,7 +66,7 @@ een fout. Een editor mag eigen extra's hebben (Scratch: `plaatje`, `sprite`); di
 | trinket | `bestanden` | `{modus: 'python' \| 'html', bestanden: {naam: inhoud}}` |
 | makecode | `makecode` | `{naam?, bestanden: {'main.blocks', 'main.ts', 'pxt.json', …}}` (alleen tekst, enkele kB) |
 | stroom | `stroomkring` | `{breed, hoog, delen: [{soort, van: [kolom, rij], naar: [kolom, rij], stand}]}` (hieronder) |
-| ontwerp | `dabble` | het ontwerp als tekst (JSON van DabbleCAD, enkele kB; hieronder) |
+| ontwerp | `dabble` | het ontwerp van DabbleCAD als object (`{app: 'DabbleCAD', version, name, nodes, workplane, …}`, enkele kB; hieronder) |
 
 De app bewaart het project zoals het is; hij hoeft de data niet te begrijpen.
 
@@ -140,8 +140,8 @@ De editor (`ontwerp-editor/`, Apache-2.0) is DabbleCAD met een kinderlaag (`src/
 een kleine set vormen, Nederlands, één knop **Naar de printer** (eerst een controle in kindertaal, dan een 3MF-bestand).
 Het ontwerp blijft in de browser; zonder app bewaart de editor het in `localStorage`.
 
-- `data`: het ontwerp als tekst (`serializeDoc` van DabbleCAD). Bewaar het zoals het is. `laad` zonder `project` begint
-  een leeg ontwerp ("Mijn ontwerp").
+- `data`: het ontwerp als object (`serializeDoc` van DabbleCAD, zonder laser en CNC). Bewaar het zoals het is. `laad`
+  zonder `project`, of met `nodes: []`, begint een leeg ontwerp ("Mijn ontwerp").
 - Vormen: de catalogus-id's van DabbleCAD. De basis (`hallo.vormen`): `box`, `cylinder`, `sphere`, `cone`, `box-hole`,
   `cylinder-hole`, `text`, `heart`, `star`, `roof`, `pyramid`, `halfsphere`, `tube`, `ring`, `torus`, `wedge`, `polygon`,
   `roundroof`. Alle andere (`hallo.alleVormen`, ruim 100: `gear`, `stairs`, `gen-hinge`, `st-keyring`, `char-A`, …) staan
