@@ -73,6 +73,10 @@ if (!koppeling) {
   fs.symlinkSync(path.join('..', 'deps', 'node_modules'), nm);
 }
 
+/*
+ * Tweetalig (9-12-2026): elke vertaalde tekst wordt `__T("English","Nederlands")`; kind.js zet `window.__T` vóór de app
+ * start en kiest op `window.OntwerpTaal` ('nl' of anders Engels). Eén bundel voor alle talen.
+ */
 // 2. Vite met de kinderlaag.
 const req = createRequire(path.join(bron, 'package.json'));
 const vite = await import(pathToFileURL(req.resolve('vite')).href);
@@ -88,7 +92,7 @@ const NADEN = [
   // Het rechtermuismenu: alleen wat een kind gebruikt (kind.js › menu).
   ['ui/dom.js', 'export function popupMenu(items, at) {', 'export function popupMenu(items, at) {\n  if (window.OntwerpKind) items = window.OntwerpKind.menu(items);'],
   // De kop boven een groep in het vormpaneel ('Group' wordt elders Samenvoegen).
-  ['ui/inspector.js', "this.host.append(this._section('params', 'Group', rows));", "this.host.append(this._section('params', 'Samengevoegd', rows));"],
+  ['ui/inspector.js', "this.host.append(this._section('params', 'Group', rows));", "this.host.append(this._section('params', __T('Group', 'Samengevoegd'), rows));"],
   // Laat de kinderlaag weten dat de app er staat (en wanneer er iets verandert).
   ['main.js', "import * as printtools from './core/printtools.js';", "import * as printtools from './core/printtools.js';\nimport * as printcheck from './core/printcheck.js';"],
   ['main.js', 'window.dabble = app;', 'window.dabble = app;\nif (window.OntwerpKind) window.OntwerpKind.app(app, { printcheck, io, doc, shapes, platform });'],
@@ -98,7 +102,7 @@ const NADEN = [
   ['ui/inspector.js', '    this.host.append(this._edgesSection(nodes));\n    this.host.append(this._transformSection());', '    if (!window.OntwerpKind || window.OntwerpKind.gevorderd()) {\n      this.host.append(this._edgesSection(nodes));\n      this.host.append(this._transformSection());\n    }'],
   // Namen van vormen (paneel, statusbalk) en van een nieuw ontwerp in het Nederlands.
   ['core/shapes.js', 'export function kindName(node) {', 'export function kindName(node) {\n  if (typeof window !== \'undefined\' && window.OntwerpKind) { const k = window.OntwerpKind.soortNaam(node); if (k) return k; }'],
-  ['core/doc.js', 'export function randomName() {', 'export function randomName() {\n  if (typeof window !== \'undefined\' && window.OntwerpKind) return \'Mijn ontwerp\';'],
+  ['core/doc.js', 'export function randomName() {', 'export function randomName() {\n  if (typeof window !== \'undefined\' && window.OntwerpKind) return window.OntwerpTaal === \'nl\' ? \'Mijn ontwerp\' : \'My design\';'],
 ];
 const DIEPTE_LEEG = `export const available = () => false;
 export const status = async () => ({ known: false });
@@ -140,14 +144,14 @@ const kindlaag = {
       nadenGebruikt.add(i);
     });
     // Teksten: alleen hele tekenreeksen tussen '…' of "…", zodat code met dezelfde woorden niet verandert.
-    for (const [en, nl] of teksten ? Object.entries(NL) : []) {
-      for (const q of ["'", '"']) {
-        const van = q + en + q;
-        if (!uit.includes(van)) continue;
-        const naar = q + nl.replaceAll('\\', '\\\\').replaceAll(q, '\\' + q) + q;
-        uit = uit.split(van).join(naar);
+    if (teksten) {
+      /* Eén doorgang over alle tekenreeksen tussen '…' of "…": een vertaalde wordt `__T("English","Nederlands")`. */
+      uit = uit.replace(/(['"])((?:\\.|(?!\1)[^\\\n])*)\1/g, (heel, q, inhoud) => {
+        const en = q === "'" ? inhoud.replace(/\\'/g, "'") : inhoud.replace(/\\"/g, '"');
+        if (!Object.prototype.hasOwnProperty.call(NL, en)) return heel;
         nlGebruikt.add(en);
-      }
+        return `__T(${JSON.stringify(en)},${JSON.stringify(NL[en])})`;
+      });
     }
     // Teksten met een stukje code erin (`Step ${n} of ${m}`): als patroon.
     for (const [re, naar] of teksten ? NL_PATRONEN : []) {

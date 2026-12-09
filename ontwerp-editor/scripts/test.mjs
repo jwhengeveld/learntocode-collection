@@ -222,6 +222,26 @@ try {
   assert.deepEqual((await vraag('beperk', { vormen: null })).vormen.length, hallo.vormen.length);
   stap('beperk opheffen');
 
+  // Engels (9-12-2026): dezelfde bundel, met ?taal=en.
+  const pe = await browser.newPage();
+  await pe.setViewport({ width: 1366, height: 768 });
+  pe.on('pageerror', (e) => fouten.push('en: ' + e.message));
+  await pe.goto(`${ORIGIN}/ontwerp/?taal=en`, { waitUntil: 'networkidle0' });
+  await pe.waitForFunction(() => window.dabble && window.dabble.designId && document.querySelector('.shape-tile'), { timeout: 30000 });
+  const en = await pe.evaluate(() => ({
+    knop: document.querySelector('.kind-printer').textContent,
+    bestand: document.querySelector('.kind-bestand').textContent,
+    tegels: [...document.querySelectorAll('.shape-tile')].slice(0, 3).map((t) => t.getAttribute('aria-label')),
+    cat: document.querySelector('.side-filter option').textContent,
+    lang: document.documentElement.lang,
+    naam: window.dabble.editor.doc.name,
+  }));
+  assert.deepEqual(en, { knop: 'To the printer', bestand: 'File', tegels: ['Box', 'Cylinder', 'Sphere'], cat: 'Basic shapes', lang: 'en', naam: 'My design' });
+  await pe.evaluate(() => { const ed = window.dabble.editor, S = window.dabbleLib.shapes; const n = S.nodeFromCatalog(S.CATALOG.find((e) => e.id === 'box')); ed.addNode(n); ed.select([n.id]); ed.setPosition('z', 10); document.querySelector('.kind-printer').click(); });
+  assert.match(await pe.evaluate(() => document.querySelector('.kind-venster').innerText), /Not ready to print yet[\s\S]*floats above the plate/);
+  await pe.close();
+  stap('Engels: knoppen, vormen, categorieën en de printcontrole');
+
   assert.deepEqual(fouten, [], 'geen fouten in de console');
   stap('geen fouten in de console (met de CSP van vercel.json)');
   console.log(`3D-ontwerpen: ${ok} stappen goed`);

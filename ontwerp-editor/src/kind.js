@@ -22,6 +22,77 @@
   'use strict';
 
   /*
+   * De taal (9-12-2026): `?taal=` (de app geeft hem mee), anders de site waar de bezoeker vandaan komt (`?van=` of de
+   * herkomst, zoals merkbalk.js), anders Nederlands. Alleen 'nl' heeft eigen teksten; elke andere taal krijgt Engels
+   * (DabbleCAD is van zichzelf Engels).
+   */
+  var TAAL = (function () {
+    var SITE_TAAL = { 'oefenen.app': 'nl', 'learnbits.app': 'en', 'xn--ben-goa.app': 'de', 'ueben.app': 'de', 'entrainer.app': 'fr', 'repasar.app': 'es' };
+    var vanHost = function (h) {
+      h = String(h || '').toLowerCase().replace(/^https?:\/\//, '').split('/')[0].split(':')[0].replace(/\.localhost$/, '');
+      for (var d in SITE_TAAL) if (h === d || h.slice(-(d.length + 1)) === '.' + d) return SITE_TAAL[d];
+      return null;
+    };
+    try {
+      var q = new URLSearchParams(location.search);
+      var t = q.get('taal');
+      if (t && /^(nl|en|de|fr|es)$/.test(t)) return t;
+      var v = vanHost(q.get('van')) || vanHost(sessionStorage.getItem('merkbalk-van')) || (document.referrer ? vanHost(new URL(document.referrer).host) : null);
+      if (v) return v;
+    } catch (e) { /* oud */ }
+    return 'nl';
+  })();
+  var NL = TAAL === 'nl';
+  window.OntwerpTaal = NL ? 'nl' : 'en';
+  /* De teksten van DabbleCAD zelf: bij het bouwen `__T("English", "Nederlands")` (scripts/bouw.mjs). */
+  window.__T = function (en, nl) { return NL ? nl : en; };
+  /* Onze eigen teksten: Nederlands in de code, Engels uit deze lijst. */
+  var EN = {
+    'Basisvormen': 'Basic shapes', 'Meer vormen': 'More shapes', 'Symbolen': 'Symbols', 'Bouwen en techniek': 'Building and engineering',
+    'Onderdelen op maat': 'Parts made to measure', 'Letters en cijfers': 'Letters and numbers', 'Voorbeelden': 'Examples', 'Alle vormen': 'All shapes',
+    'Tekst': 'Text', 'Afronding': 'Rounding', 'Punten': 'Points', 'Binnenkant': 'Inside', 'Wanddikte': 'Wall thickness', 'Dikte': 'Thickness',
+    'Hoeken': 'Corners', 'Bovenkant': 'Top', 'Onderkant': 'Base', 'Tanden': 'Teeth', 'Windingen': 'Turns', 'Opening': 'Opening', 'Diepte': 'Depth',
+    'Gat in het midden': 'Hole in the middle', 'Draaiing (°)': 'Twist (°)', 'Bovenkant (%)': 'Top size (%)', 'Draaddikte': 'Wire thickness',
+    'Schuine rand': 'Bevel', 'Straal': 'Radius', 'Lettertype': 'Font', 'Draaihoek (°)': 'Spin angle (°)',
+    'Kopie': 'Copy', 'Weg': 'Delete', 'Neerzetten': 'Drop', 'Samenvoegen': 'Group', 'Uit elkaar': 'Ungroup', 'Uitlijnen': 'Align',
+    'Spiegelen': 'Mirror', 'Overlap': 'Intersect', 'Patroon': 'Pattern', 'Meer': 'More', 'Meten': 'Measure',
+    'Bestand': 'File', 'Naar de printer': 'To the printer', 'Controleer je ontwerp en bewaar het als bestand voor de 3D-printer': 'Check your design and save it as a file for the 3D printer',
+    'De naam van je ontwerp': 'The name of your design', 'Nieuw ontwerp': 'New design', 'Open een ontwerp…': 'Open a design…',
+    'Een bestand dat eindigt op .dabble': 'A file that ends in .dabble', 'Bewaar als bestand': 'Save as a file', 'Om mee te nemen of door te sturen': 'To take with you or send on',
+    'Voeg een 3D-model toe…': 'Add a 3D model…', 'STL, 3MF of OBJ': 'STL, 3MF or OBJ', 'Gevorderd gereedschap': 'Advanced tools',
+    'Schetsen, patronen, afronden, buigen': 'Sketching, patterns, rounding, bending',
+    'Dat bestand lukt niet': 'That file does not work', 'Dit is geen ontwerp van 3D-ontwerpen. Kies een bestand dat eindigt op .dabble.': 'This is not a 3D design file. Choose a file that ends in .dabble.',
+    'Oké': 'OK', 'Te groot': 'Too big', 'Dit model is groter dan 15 MB. Kies een kleiner bestand.': 'This model is bigger than 15 MB. Choose a smaller file.',
+    'Nog niet te printen': 'Not ready to print yet', 'Terug naar mijn ontwerp': 'Back to my design', 'Bijna goed': 'Almost right',
+    'Je ontwerp kan geprint worden': 'Your design can be printed', 'Je krijgt een bestand. Je leerkracht zet het op de 3D-printer.': 'You get a file. Your teacher puts it on the 3D printer.',
+    'Bewaar het bestand': 'Save the file', 'Nog niet': 'Not yet', 'Dat lukte niet': 'That did not work', 'Grootte: ': 'Size: ', 'Printer: ': 'Printer: ',
+    'Elke printer (18 × 18 cm)': 'Any printer (18 × 18 cm)', 'Eigen printer': 'Own printer', 'Mijn ontwerp': 'My design', 'Eigen vorm tekenen': 'Draw your own shape',
+  };
+  var L = function (s) { return NL ? s : (EN[s] || s); };
+  /* De meldingen van de printcontrole, met getallen erin. */
+  var MELDING = {
+    leeg: [function () { return 'Er is nog niets om te printen. Sleep eerst een vorm op het werkvlak.'; }, function () { return 'There is nothing to print yet. First drag a shape onto the workplane.'; }],
+    zweeft: [function () { return 'Je ontwerp zweeft boven de plaat. Kies Neerzetten, dan zakt het naar beneden.'; }, function () { return 'Your design floats above the plate. Choose Drop and it moves down.'; }],
+    onder: [function () { return 'Een stuk zit onder de plaat. Kies Neerzetten, dan staat alles erop.'; }, function () { return 'A part is below the plate. Choose Drop and everything stands on it.'; }],
+    los: [function () { return 'Een deel hangt in de lucht. Zet het op de plaat, of laat het een ander deel raken.'; }, function () { return 'A part is hanging in the air. Put it on the plate, or let it touch another part.'; }],
+    dun: [function (m) { return 'Een stuk is dunner dan ' + m.min + ' mm. Dat breekt snel. Maak het wat dikker.'; }, function (m) { return 'A part is thinner than ' + m.min + ' mm. That breaks easily. Make it a bit thicker.'; }],
+    overhang: [function () { return 'Een stuk hangt schuin naar buiten. De printer heeft daar steun nodig. Vraag je leerkracht.'; }, function () { return 'A part sticks out at an angle. The printer needs support there. Ask your teacher.'; }],
+    teGroot: [
+      function (m) { return 'Je ontwerp is te groot voor de printer. Het mag hooguit ' + m.x + ' bij ' + m.y + ' cm zijn en ' + m.z + ' cm hoog.' + (m.nu ? ' Nu is het ' + m.nu[0] + ' bij ' + m.nu[1] + ' cm en ' + m.nu[2] + ' cm hoog.' : ''); },
+      function (m) { return 'Your design is too big for the printer. It may be at most ' + m.x + ' by ' + m.y + ' cm and ' + m.z + ' cm high.' + (m.nu ? ' Now it is ' + m.nu[0] + ' by ' + m.nu[1] + ' cm and ' + m.nu[2] + ' cm high.' : ''); },
+    ],
+    open: [function () { return 'Een vorm is niet helemaal dicht. Haal hem weg en maak hem opnieuw.'; }, function () { return 'A shape is not completely closed. Delete it and make it again.'; }],
+  };
+  var melding = function (code, m) { return MELDING[code][NL ? 0 : 1](m || {}); };
+  /* De taal op de pagina zelf: <html lang> en het laadscherm. */
+  document.documentElement.lang = TAAL;
+  document.addEventListener('DOMContentLoaded', function () {
+    var logo = document.querySelector('.boot-logo'), sub = document.querySelector('.boot-sub');
+    if (logo) logo.textContent = NL ? '3D-ontwerpen' : '3D design';
+    if (sub) sub.textContent = NL ? 'Even laden…' : 'Loading…';
+  });
+
+  /*
    * Printers die op scholen staan, met de maat van hun bouwplaat in mm (breedte, diepte, hoogte). De standaard is de
    * kleinste gangbare plaat, zodat een ontwerp overal past. `eigen`: de leerkracht geeft zelf de maten.
    */
@@ -147,6 +218,7 @@
     extrusion: 'Eigen vorm', mesh: 'Ingeladen vorm',
   };
   function soortNaam(n) {
+    if (!NL) return null; /* DabbleCAD noemt ze zelf, in het Engels */
     if (n.type === 'group') return 'Groep';
     if (n.hole && (n.kind === 'box' || n.kind === 'cylinder')) return n.kind === 'box' ? 'Gat (blok)' : 'Gat (rond)';
     return SOORT[n.kind] || null;
@@ -170,9 +242,9 @@
     var basis = SOORT[soort] && ['box', 'cylinder', 'sphere', 'cone', 'text', 'heart', 'star', 'roof', 'pyramid', 'halfsphere', 'tube', 'ring', 'torus', 'wedge', 'polygon', 'roundroof'].indexOf(soort) >= 0;
     return defs.map(function (d) {
       var m = PARAMS.filter(function (x) { return x[0] === soort && x[1] === d.key; })[0];
-      if (m) return Object.assign({}, d, { label: m[2] });
-      if ((!basis || gevorderd()) && ALGEMEEN[d.key] && d.type !== 'select' && d.type !== 'font') return Object.assign({}, d, { label: ALGEMEEN[d.key] });
-      if (gevorderd() && GEVORDERD_PARAMS[d.key] && d.type !== 'select') return Object.assign({}, d, { label: GEVORDERD_PARAMS[d.key] });
+      if (m) return Object.assign({}, d, { label: L(m[2]) });
+      if ((!basis || gevorderd()) && ALGEMEEN[d.key] && d.type !== 'select' && d.type !== 'font') return Object.assign({}, d, { label: L(ALGEMEEN[d.key]) });
+      if (gevorderd() && GEVORDERD_PARAMS[d.key] && d.type !== 'select') return Object.assign({}, d, { label: L(GEVORDERD_PARAMS[d.key]) });
       return null;
     }).filter(Boolean);
   }
@@ -182,7 +254,7 @@
    * vallen weg: boetseren, vlakken kiezen, eigen vormen bewaren, details, bundelen, doorzichtig, werkvlak op een vorm,
    * verbergen en hernoemen. Losse scheidingslijnen ruimen we op.
    */
-  var MEER_MAG = ['Plat leggen op een vlak…', 'Buigen, draaien of smaller maken…', 'Hier plakken'];
+  var MEER_MAG = ['Plat leggen op een vlak…', 'Buigen, draaien of smaller maken…', 'Hier plakken', 'Lay flat on a face…', 'Bend, twist or taper…', 'Paste here'];
   var MENU_WEG = { mesh: 1, star: 1, stats: 1, bundle: 1, eyeOff: 1, pencil: 1, workplane: 1, select: 0 };
   function menu(items) {
     var uit = [];
@@ -214,7 +286,7 @@
   var app = null, lib = null, wachtrij = [], wijzigLuisteraars = [];
 
   var catalogus = [];
-  var metNaam = function (e) { return Object.assign({}, e, { name: NAAM[e.id] || e.name }); };
+  var metNaam = function (e) { return NL ? Object.assign({}, e, { name: NAAM[e.id] || e.name }) : e; };
   /** De vormen in het paneel: in een les de vormen van de les, anders die van de gekozen categorie. */
   function vormen(cat, categorie) {
     catalogus = cat;
@@ -242,7 +314,7 @@
   }
 
   function categorieen() {
-    return CATS.map(function (c) { return { id: c[0], name: c[1] }; });
+    return CATS.map(function (c) { return { id: c[0], name: L(c[1]) }; });
   }
 
   /** Instellingen van de leerkracht: {printer: id | {naam, x, y, z}, bestand: '3mf' | 'stl'}. */
@@ -280,14 +352,14 @@
     document.documentElement.classList.add('ontwerp-kind');
     zetModus(modus);
     var namen = { duplicate: 'Kopie', delete: 'Weg', drop: 'Neerzetten', group: 'Samenvoegen', ungroup: 'Uit elkaar', align: 'Uitlijnen', mirror: 'Spiegelen', intersect: 'Overlap', pattern: 'Patroon', more: 'Meer', measure: 'Meten' };
-    Object.keys(namen).forEach(function (id) { labelOp(app.btn[id], namen[id]); });
+    Object.keys(namen).forEach(function (id) { labelOp(app.btn[id], L(namen[id])); });
     // De hoofdknop.
     var bar = document.querySelector('.topbar');
     if (bar && !bar.querySelector('.kind-bestand')) {
       var bk = document.createElement('button');
       bk.type = 'button';
       bk.className = 'kind-bestand';
-      bk.textContent = 'Bestand';
+      bk.textContent = L('Bestand');
       bk.setAttribute('aria-haspopup', 'menu');
       bk.setAttribute('data-qa', 'kind-bestand');
       bk.addEventListener('click', function () { bestandMenu(bk); });
@@ -297,12 +369,13 @@
       var b = document.createElement('button');
       b.type = 'button';
       b.className = 'kind-printer';
-      b.textContent = 'Naar de printer';
-      b.title = 'Controleer je ontwerp en bewaar het als bestand voor de 3D-printer';
+      b.textContent = L('Naar de printer');
+      b.title = L('Controleer je ontwerp en bewaar het als bestand voor de 3D-printer');
       b.addEventListener('click', function () { naarDePrinter(); });
       bar.appendChild(b);
     }
-    if (app.nameInput) app.nameInput.title = 'De naam van je ontwerp';
+    if (app.nameInput) app.nameInput.title = L('De naam van je ontwerp');
+    document.title = NL ? '3D-ontwerpen' : '3D design';
   }
 
   function labelOp(knop, tekst) {
@@ -341,7 +414,7 @@
     if (!f) return;
     try {
       var d = lib.doc.deserializeDoc(await f.text());
-      if (!d.name || d.name === 'Untitled design') d.name = f.name.replace(/\.[^.]+$/, '') || 'Mijn ontwerp';
+      if (!d.name || d.name === 'Untitled design') d.name = f.name.replace(/\.[^.]+$/, '') || L('Mijn ontwerp');
       await app._loadDoc(d, los ? lib.doc.uid('d') : 'les');
       zetWerkvlak();
       app._markDirty();
@@ -377,8 +450,8 @@
       b.type = 'button';
       b.setAttribute('role', extra && extra.vink !== undefined ? 'menuitemcheckbox' : 'menuitem');
       if (extra && extra.vink !== undefined) b.setAttribute('aria-checked', String(extra.vink));
-      b.textContent = (extra && extra.vink ? '✓ ' : '') + tekst;
-      if (extra && extra.uitleg) { var u = document.createElement('small'); u.textContent = extra.uitleg; b.appendChild(u); }
+      b.textContent = (extra && extra.vink ? '✓ ' : '') + L(tekst);
+      if (extra && extra.uitleg) { var u = document.createElement('small'); u.textContent = L(extra.uitleg); b.appendChild(u); }
       b.addEventListener('click', function () { m.remove(); doe(); });
       m.appendChild(b);
     };
@@ -406,7 +479,7 @@
   function controleerPrint() {
     var r = lib.printcheck.analyzePrint(app.editor, { bed: BED, minWall: MIN_WAND });
     var regels = [];
-    var mm = function (x) { return String(Math.round(x * 10) / 10).replace('.', ','); };
+    var mm = function (x) { var s = String(Math.round(x * 10) / 10); return NL ? s.replace('.', ',') : s; };
     var maat = r.summary ? r.summary.size : null;
     var losseDelen = 1;
     r.items.forEach(function (it) {
@@ -414,22 +487,22 @@
       var los = /^(\d+) separate parts?/.exec(t);
       if (los) losseDelen = Number(los[1]);
       if (it.level === 'ok') return;
-      if (/^Nothing to print/.test(t)) regels.push({ niveau: 'fout', code: 'leeg', tekst: 'Er is nog niets om te printen. Sleep eerst een vorm op het werkvlak.' });
-      else if (/floats/.test(t)) regels.push({ niveau: 'fout', code: 'zweeft', tekst: 'Je ontwerp zweeft boven de plaat. Kies Neerzetten, dan zakt het naar beneden.', fix: 'drop' });
-      else if (/below the plate/.test(t)) regels.push({ niveau: 'let-op', code: 'onder', tekst: 'Een stuk zit onder de plaat. Kies Neerzetten, dan staat alles erop.', fix: 'drop' });
-      else if (/not touch the plate/.test(t)) regels.push({ niveau: 'fout', code: 'los', tekst: 'Een deel hangt in de lucht. Zet het op de plaat, of laat het een ander deel raken.' });
-      else if (/^Thin walls/.test(t)) regels.push({ niveau: 'let-op', code: 'dun', tekst: 'Een stuk is dunner dan ' + mm(MIN_WAND) + ' mm. Dat breekt snel. Maak het wat dikker.' });
-      else if (/^Overhangs/.test(t)) regels.push({ niveau: 'let-op', code: 'overhang', tekst: 'Een stuk hangt schuin naar buiten. De printer heeft daar steun nodig. Vraag je leerkracht.' });
-      else if (/^Too big/.test(t) || /^Fits only when turned/.test(t)) regels.push({ niveau: 'fout', code: 'te-groot', tekst: 'Je ontwerp is te groot voor de printer. Het mag hooguit ' + mm(BED.x / 10) + ' bij ' + mm(BED.y / 10) + ' cm zijn en ' + mm(BED.z / 10) + ' cm hoog.' + (maat ? ' Nu is het ' + mm(maat[0] / 10) + ' bij ' + mm(maat[1] / 10) + ' cm en ' + mm(maat[2] / 10) + ' cm hoog.' : '') });
-      else if (/not a closed solid/.test(t)) regels.push({ niveau: 'fout', code: 'open', tekst: 'Een vorm is niet helemaal dicht. Haal hem weg en maak hem opnieuw.' });
+      if (/^Nothing to print/.test(t)) regels.push({ niveau: 'fout', code: 'leeg', tekst: melding('leeg') });
+      else if (/floats/.test(t)) regels.push({ niveau: 'fout', code: 'zweeft', tekst: melding('zweeft'), fix: 'drop' });
+      else if (/below the plate/.test(t)) regels.push({ niveau: 'let-op', code: 'onder', tekst: melding('onder'), fix: 'drop' });
+      else if (/not touch the plate/.test(t)) regels.push({ niveau: 'fout', code: 'los', tekst: melding('los') });
+      else if (/^Thin walls/.test(t)) regels.push({ niveau: 'let-op', code: 'dun', tekst: melding('dun', { min: mm(MIN_WAND) }) });
+      else if (/^Overhangs/.test(t)) regels.push({ niveau: 'let-op', code: 'overhang', tekst: melding('overhang') });
+      else if (/^Too big/.test(t) || /^Fits only when turned/.test(t)) regels.push({ niveau: 'fout', code: 'te-groot', tekst: melding('teGroot', { x: mm(BED.x / 10), y: mm(BED.y / 10), z: mm(BED.z / 10), nu: maat ? [mm(maat[0] / 10), mm(maat[1] / 10), mm(maat[2] / 10)] : null }) });
+      else if (/not a closed solid/.test(t)) regels.push({ niveau: 'fout', code: 'open', tekst: melding('open') });
     });
     return { ok: !regels.some(function (x) { return x.niveau === 'fout'; }), regels: regels, maat: maat, gram: r.summary ? r.summary.grams : null, delen: losseDelen };
   }
 
   function bestandsnaam() {
-    var n = (app.editor.doc.name || 'mijn-ontwerp').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
+    var n = (app.editor.doc.name || (NL ? 'mijn-ontwerp' : 'my-design')).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
       .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);
-    return (n || 'mijn-ontwerp') + '.' + BESTAND;
+    return (n || (NL ? 'mijn-ontwerp' : 'my-design')) + '.' + BESTAND;
   }
 
   /** Het printbestand (3MF of STL, zoals de leerkracht koos): {naam, data: ArrayBuffer, soort}. */
@@ -460,7 +533,7 @@
     var kaart = document.createElement('div');
     kaart.className = 'kind-kaart';
     var h = document.createElement('h2');
-    h.textContent = titel;
+    h.textContent = L(titel);
     kaart.appendChild(h);
     inhoud.forEach(function (el) { kaart.appendChild(el); });
     var rij = document.createElement('div');
@@ -468,7 +541,7 @@
     knoppen.forEach(function (k) {
       var b = document.createElement('button');
       b.type = 'button';
-      b.textContent = k.tekst;
+      b.textContent = L(k.tekst);
       if (k.hoofd) b.className = 'hoofd';
       b.addEventListener('click', function () { v.remove(); if (k.doe) k.doe(); });
       rij.appendChild(b);
@@ -484,7 +557,7 @@
 
   function p(tekst, cls) {
     var el = document.createElement('p');
-    el.textContent = tekst;
+    el.textContent = L(tekst);
     if (cls) el.className = cls;
     return el;
   }
@@ -492,11 +565,11 @@
   /** De printer in het venster: los geopend kiest het kind (of de leerkracht) hem hier; in de app staat hij vast. */
   function printerRegel() {
     var maat = function (x) { return String(Math.round(x) / 10).replace('.', ','); };
-    var tekst = function (q) { return q.naam + (q.id === 'standaard' ? '' : ' (' + maat(q.x) + ' × ' + maat(q.y) + ' cm)'); };
-    if (vastGezet) return p('Printer: ' + tekst(printer));
+    var tekst = function (q) { return L(q.naam) + (q.id === 'standaard' ? '' : ' (' + maat(q.x) + ' × ' + maat(q.y) + ' cm)'); };
+    if (vastGezet) return p(L('Printer: ') + tekst(printer));
     var lab = document.createElement('label');
     lab.className = 'kind-printerkeuze';
-    lab.appendChild(document.createTextNode('Printer: '));
+    lab.appendChild(document.createTextNode(L('Printer: ')));
     var sel = document.createElement('select');
     PRINTERS.forEach(function (q) {
       var o = document.createElement('option');
@@ -526,7 +599,7 @@
       ].filter(Boolean));
       return;
     }
-    var maat = c.maat ? p('Grootte: ' + [c.maat[0], c.maat[1], c.maat[2]].map(function (x) { return String(Math.round(x / 10 * 10) / 10).replace('.', ','); }).join(' × ') + ' cm') : null;
+    var maat = c.maat ? p(L('Grootte: ') + [c.maat[0], c.maat[1], c.maat[2]].map(function (x) { return String(Math.round(x / 10 * 10) / 10).replace('.', ','); }).join(' × ') + ' cm') : null;
     venster(lijst.length ? 'Bijna goed' : 'Je ontwerp kan geprint worden', [maat, printerRegel()].concat(lijst).concat([p('Je krijgt een bestand. Je leerkracht zet het op de 3D-printer.')]).filter(Boolean), [
       { tekst: 'Bewaar het bestand', hoofd: true, doe: async function () {
         try { var b = await printbestand(); bewaar(b); melden('geprint', { naam: b.naam }); } catch (e) { venster('Dat lukte niet', [p(String(e && e.message || e))], [{ tekst: 'Oké', hoofd: true }]); }
@@ -596,8 +669,8 @@
 
   async function laad(pr) {
     var data = pr && pr.data;
-    var d = data ? lib.doc.deserializeDoc(typeof data === 'string' ? data : JSON.stringify(data)) : lib.doc.newDoc('Mijn ontwerp');
-    if (!d.name) d.name = 'Mijn ontwerp';
+    var d = data ? lib.doc.deserializeDoc(typeof data === 'string' ? data : JSON.stringify(data)) : lib.doc.newDoc(L('Mijn ontwerp'));
+    if (!d.name) d.name = L('Mijn ontwerp');
     await app._loadDoc(d, 'les');
     zetWerkvlak();
     app.dirty = false;
@@ -644,6 +717,7 @@
     soortNaam: soortNaam,
     app: koppel,
     gewijzigd: gewijzigd,
+    taal: TAAL,
     api: {
       klaar: klaar,
       laad: laad,

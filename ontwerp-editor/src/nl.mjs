@@ -170,5 +170,5 @@ export const NL = {
 
 // Teksten met een stukje code erin: [patroon (RegExp-bron), vervanging].
 export const NL_PATRONEN = [
-  ['`\\$\\{first\\.children\\.length\\} parts · ', '`${first.children.length} delen · '],
+  ['`\\$\\{first\\.children\\.length\\} parts · ', '`${first.children.length} ${__T("parts","delen")} · '],
 ];
