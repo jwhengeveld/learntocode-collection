@@ -357,6 +357,7 @@ function vensters(): void {
 function vertaalSchil(): void {
   document.documentElement.lang = taal;
   document.title = t('titel');
+  $('uitvoer').dataset.hier = t('hierKomt');
   for (const el of Array.from(document.querySelectorAll<HTMLElement>('[data-t]'))) el.textContent = t(el.dataset.t!);
   for (const el of Array.from(document.querySelectorAll<HTMLElement>('[data-t-title]'))) el.title = t(el.dataset.tTitle!);
   for (const el of Array.from(document.querySelectorAll<HTMLElement>('[data-t-aria]'))) el.setAttribute('aria-label', t(el.dataset.tAria!));

@@ -1207,7 +1207,8 @@
   async function laad(pr) {
     var data = pr && pr.data;
     var d = data ? lib.doc.deserializeDoc(typeof data === 'string' ? data : JSON.stringify(data)) : lib.doc.newDoc(L('Mijn ontwerp'));
-    if (!d.name) d.name = L('Mijn ontwerp');
+    /* De app geeft een leeg ontwerp mee met de Nederlandse standaardnaam: in de taal van het kind. */
+    if (!d.name || d.name === 'Mijn ontwerp') d.name = L('Mijn ontwerp');
     await app._loadDoc(d, 'les');
     zetWerkvlak();
     app.dirty = false;

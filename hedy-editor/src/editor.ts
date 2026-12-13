@@ -50,6 +50,7 @@ for (const [sel, sleutel] of [['#voeruit .label', 'voeruit'], ['#stop .label', '
   const el = document.querySelector(sel);
   if (el) el.textContent = T(sleutel);
 }
+document.querySelector('section.uit')?.setAttribute('data-hier', T('hierKomt'));
 document.getElementById('code')?.setAttribute('aria-label', T('code'));
 document.querySelector('section.uit')?.setAttribute('aria-label', T('uitvoer'));
 const knopUit = $<HTMLButtonElement>('voeruit');

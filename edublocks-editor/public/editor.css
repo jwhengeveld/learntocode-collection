@@ -55,6 +55,6 @@ pre { margin: 0; padding: 10px; font: 14px/1.45 ui-monospace, Menlo, Consolas, m
 .venster-knoppen button[hidden] { display: none; }
 
 /* Vóór de eerste keer Voer uit (dec 2026): een leeg vak met een lichte zin, zodat je ziet waar de uitvoer komt. */
-[data-paneel="uitvoer"]:not(:has(#schildpad:not(:empty), #invoer:not([hidden]))) #uitvoer:empty::before { content: "Hier komt wat je programma doet"; color: #9aa4b5; font-family: system-ui, sans-serif; }
+[data-paneel="uitvoer"]:not(:has(#schildpad:not(:empty), #invoer:not([hidden]))) #uitvoer:empty::before { content: attr(data-hier); color: #9aa4b5; font-family: system-ui, sans-serif; }
 /* Andere taal dan nl: de Nederlandse knoppen en tabs niet laten flitsen tot editor.js ze vertaald heeft (zie laad.js). */
 html.vertaalt .kop, html.vertaalt .tabs { visibility: hidden; }

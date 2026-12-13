@@ -1,6 +1,6 @@
 // Taalronde over alle editors (13-12-2026): opent elke editor met ?taal=en|de|fr|es (MakeCode: ?lang=) in een iframe
 // op een andere oorsprong, zoals de app, en kijkt naar de zichtbare tekst (ook in geneste iframes en in title- en
-// aria-label-attributen). Meldt per editor en taal: Nederlandse woorden die nog zichtbaar zijn, en of de verwachte
+// aria-label-, placeholder- en tooltip-attributen, ingevulde standaardnamen, opties, CSS-tekst en de documenttitel). Meldt per editor en taal: Nederlandse woorden die nog zichtbaar zijn, en of de verwachte
 // blok- of commandowoorden van die taal er staan.
 //
 // Gebruik: eerst de site bouwen (sh scripts/<editor>.sh), dan node scripts/talen-check.mjs [editor ...]
@@ -78,6 +78,7 @@ const NL = [
   'blokken', 'geluid', 'achtergrond', 'figuur', 'schildpad', 'vooruit', 'draai', 'tekenen', 'gelukt', 'lukte', 'opnieuw', 'alleen', 'werkt', 'ontwerp', 'vastzetten', 'samenvoegen', 'breedte', 'hoogte', 'lengte', 'schakelaar', 'lampje', 'batterij',
   'onderdelen', 'stroom', 'variabelen', 'rekenen', 'herhaling', 'invoer', 'tekst', 'kleur', 'groen', 'rood', 'geel',
   'zwart', 'blauw', 'pagina', 'kop', 'alinea', 'voorbeeld', 'gestopt', 'leeg', 'kies',
+  'komt', 'doet', 'mijn', 'naamloos', 'hulp', 'bewaard', 'opgeslagen', 'zet', 'nieuw',
   'toets', 'antwoord', 'vraag', 'typ', 'jij', 'wij', 'jullie', 'zijn', 'wordt', 'heeft', 'hebt', 'kun', 'kunt', 'moet',
 ];
 const NL_RE = new RegExp(`(^|[^\\p{L}])(${[...new Set(NL)].join('|')})(?=[^\\p{L}]|$)`, 'giu');
@@ -101,18 +102,34 @@ const gast = http.createServer((req, res) => {
 });
 await new Promise((r) => gast.listen(8699, r));
 
-/** Alle zichtbare tekst van een frame: innerText plus title, aria-label en placeholder van zichtbare elementen. */
+/**
+ * Alle tekst van een frame die een kind kan zien of horen: innerText; title, aria-label, aria-description, alt,
+ * placeholder en tooltip-attributen (ook van elementen die nu verborgen zijn, want een tooltip is pas bij hover
+ * zichtbaar); de ingevulde waarde van zichtbare tekstvelden (standaardnamen als "Mijn ontwerp"); de opties van
+ * keuzelijsten; de titel van het document; tekst uit CSS (::before/::after met content, de lege-staat-zinnen);
+ * SVG-tekst en <title> in SVG. Elke regel krijgt een voorvoegsel met de herkomst, zodat de melding zegt waar hij staat.
+ */
 async function tekstVan(frame) {
   try {
     return await frame.evaluate(() => {
-      const delen = [document.body ? document.body.innerText : ''];
-      for (const el of document.querySelectorAll('[title],[aria-label],[placeholder]')) {
-        const r = el.getBoundingClientRect();
-        if (!r.width || !r.height) continue;
-        for (const a of ['title', 'aria-label', 'placeholder']) if (el.getAttribute(a)) delen.push(el.getAttribute(a));
+      const delen = [document.body ? document.body.innerText : '', 'titel: ' + document.title];
+      const ATTR = ['title', 'aria-label', 'aria-description', 'aria-placeholder', 'alt', 'placeholder', 'data-tip', 'data-tooltip', 'data-title', 'data-label', 'data-hier', 'data-placeholder', 'label'];
+      const zichtbaar = (el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
+      for (const el of document.querySelectorAll('*')) {
+        for (const a of ATTR) {
+          const w = el.getAttribute && el.getAttribute(a);
+          if (w && w.trim() && !/^[\d\s.,:;+\-*/=%()<>#]*$/.test(w)) delen.push(`${a}: ${w}`);
+        }
+        if ((el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') && el.value && zichtbaar(el) && !['checkbox', 'radio', 'range', 'color', 'hidden', 'file'].includes(el.type)) delen.push('waarde: ' + el.value);
+        if (el.tagName === 'OPTION' && el.textContent.trim()) delen.push('optie: ' + el.textContent.trim());
+        for (const ps of ['::before', '::after']) {
+          const c = getComputedStyle(el, ps).content;
+          if (c && c !== 'none' && c !== 'normal' && c.length > 3 && /^["']/.test(c) && zichtbaar(el)) delen.push('css: ' + c.slice(1, -1));
+        }
       }
-      // SVG-tekst (Blockly, Scratch-blokken)
+      // SVG-tekst (Blockly, Scratch-blokken) en <title> in SVG
       for (const t of document.querySelectorAll('svg text')) if (t.getBoundingClientRect().width) delen.push(t.textContent);
+      for (const t of document.querySelectorAll('svg title')) delen.push('svg-titel: ' + t.textContent);
       return delen.join('\n');
     });
   } catch {

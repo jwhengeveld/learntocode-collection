@@ -43,7 +43,8 @@ type Sleutel =
   | 'lijst'
   | 'zichzelf'
   | 'naam'
-  | 'misLopen';
+  | 'misLopen'
+  | 'hierKomt';
 
 const TEKSTEN: Record<Taal, Record<Sleutel, string>> = {
   nl: {
@@ -69,6 +70,7 @@ const TEKSTEN: Record<Taal, Record<Sleutel, string>> = {
     zichzelf: 'Je programma roept zichzelf te vaak aan.',
     naam: 'Je gebruikt een naam die nog geen waarde heeft.',
     misLopen: 'Er ging iets mis tijdens het uitvoeren van je programma.',
+    hierKomt: 'Hier komt wat je programma doet',
   },
   en: {
     voeruit: 'Run',
@@ -93,6 +95,7 @@ const TEKSTEN: Record<Taal, Record<Sleutel, string>> = {
     zichzelf: 'Your program calls itself too often.',
     naam: 'You use a name that does not have a value yet.',
     misLopen: 'Something went wrong while running your program.',
+    hierKomt: 'This is where you will see what your program does',
   },
   de: {
     voeruit: 'Ausführen',
@@ -117,6 +120,7 @@ const TEKSTEN: Record<Taal, Record<Sleutel, string>> = {
     zichzelf: 'Dein Programm ruft sich selbst zu oft auf.',
     naam: 'Du benutzt einen Namen, der noch keinen Wert hat.',
     misLopen: 'Beim Ausführen deines Programms ist etwas schiefgegangen.',
+    hierKomt: 'Hier siehst du, was dein Programm macht',
   },
   fr: {
     voeruit: 'Exécuter',
@@ -141,6 +145,7 @@ const TEKSTEN: Record<Taal, Record<Sleutel, string>> = {
     zichzelf: 'Ton programme s’appelle lui-même trop souvent.',
     naam: 'Tu utilises un nom qui n’a pas encore de valeur.',
     misLopen: 'Quelque chose s’est mal passé pendant l’exécution de ton programme.',
+    hierKomt: 'Ici tu verras ce que fait ton programme',
   },
   es: {
     voeruit: 'Ejecutar',
@@ -165,6 +170,7 @@ const TEKSTEN: Record<Taal, Record<Sleutel, string>> = {
     zichzelf: 'Tu programa se llama a sí mismo demasiadas veces.',
     naam: 'Usas un nombre que todavía no tiene valor.',
     misLopen: 'Algo ha salido mal al ejecutar tu programa.',
+    hierKomt: 'Aquí verás lo que hace tu programa',
   },
 };
 

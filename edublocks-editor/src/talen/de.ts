@@ -4,6 +4,7 @@ import type { Teksten } from './index';
 const de: Teksten = {
   ui: {
     titel: 'Blöcke zu Python und HTML',
+    hierKomt: 'Hier siehst du, was dein Programm macht',
     voeruit: '▶ Ausführen',
     stop: '■ Stopp',
     bron: 'Quelle und Lizenz',

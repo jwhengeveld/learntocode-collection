@@ -113,7 +113,7 @@ try {
   for (let i = 0; i < 60 && (!hallo || hallo.soort !== 'antwoord'); i++) { hallo = await vraag('hallo'); if (hallo.soort !== 'antwoord') await new Promise((r) => setTimeout(r, 500)); }
   assert.equal(hallo.soort, 'antwoord');
   assert.equal(hallo.editor, 'ontwerp');
-  assert.deepEqual(hallo.kan, ['hallo', 'laad', 'project', 'beperk', 'instellingen', 'controleer', 'printbestand', 'plaatje']);
+  assert.deepEqual(hallo.kan, ['hallo', 'laad', 'project', 'beperk', 'instellingen', 'controleer', 'printbestand', 'plaatje', 'markeer']);
   assert.equal(hallo.printen, 'zelf', 'standaard print het kind zelf (openbare editor)');
   assert.ok(hallo.alleVormen.length > 80 && hallo.alleVormen.includes('gear') && hallo.alleVormen.includes('char-A'), 'alle vormen');
   assert.ok(!hallo.alleVormen.includes('scribble') && !hallo.alleVormen.includes('relief'));
@@ -468,6 +468,8 @@ try {
         naam: window.dabble.editor.doc.name, lang: document.documentElement.lang, titel: document.title, taal: window.OntwerpTaal,
       }));
       assert.deepEqual(kop, { printer: v.printer, bestand: v.bestand, cat: v.cat, tegels: v.tegels, naam: v.naam, lang: taal, titel: v.titel, taal }, taal);
+      /* De app geeft een leeg ontwerp mee met de standaardnaam "Mijn ontwerp": in de taal van het kind (13-12-2026). */
+      assert.equal(await pt.evaluate(async () => { await window.OntwerpKind.api.laad({ data: { app: 'DabbleCAD', version: 1, name: 'Mijn ontwerp', nodes: [], workplane: { width: 180, length: 180, snap: 1, units: 'mm' } } }); return window.dabble.editor.doc.name; }), v.naam, taal + ': standaardnaam uit de app');
 
       /* Alles wat zichtbaar is, na elke handeling: tekst, title, aria-label en placeholder van zichtbare elementen. */
       const gezien = new Map();
