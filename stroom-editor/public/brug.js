@@ -15,6 +15,8 @@
  *   stop                           → stand Bouwen (de stroom staat uit); {}
  *   weergave {weergave?}           → wissel (of lees) de weergave; {weergave}
  *   controleer {doelen?}           → {ok, kring, doelen: [{tekst, gehaald}], veilig, kortsluiting, ledTeVeel, onderdelen}
+ *   markeer {palet, hier?}         → "laat zien waar": de categorie in de bak gaat open en het onderdeel (bak-soort,
+ *                                    `lamp`, `draad3`) gloeit met het label `hier`; {gelukt, categorie}
  * Gebeurtenissen: gewijzigd {project, tekst}, uitgevoerd {ok, fout?}.
  */
 (function () {
@@ -30,7 +32,7 @@
 
   var brug = L.maak({
     editor: 'stroom',
-    kan: ['laad', 'project', 'voeruit', 'stop', 'controleer', 'weergave'],
+    kan: ['laad', 'project', 'voeruit', 'stop', 'controleer', 'weergave', 'markeer'],
     hallo: function () {
       return { soorten: E.soorten(), taal: E.taal() };
     },
@@ -57,6 +59,23 @@
       },
       controleer: function (b) {
         return E.controleer(b.doelen);
+      },
+      markeer: function (b) {
+        var id = typeof b.palet === 'string' ? b.palet : null;
+        if (!id) return { gelukt: false };
+        var kaart = document.querySelector('.bakdeel[data-bak="' + id.replace(/[^\w-]/g, '') + '"]');
+        if (!kaart) return { gelukt: false };
+        /* De categorie: het kopje boven het kaartje in de lijst; een tik op zijn knop scrolt erheen. */
+        var kop = null;
+        for (var x = kaart.previousElementSibling; x; x = x.previousElementSibling) if (x.classList.contains('bak-kop')) { kop = x; break; }
+        var knop = kop && document.querySelector('.cat[data-cat="' + kop.getAttribute('data-kop') + '"]');
+        if (knop) knop.click();
+        kaart.scrollIntoView({ block: 'nearest' });
+        return new Promise(function (goed) {
+          setTimeout(function () {
+            goed({ gelukt: L.wijs(kaart, b.hier), categorie: kop ? kop.textContent : null });
+          }, 350);
+        });
       },
     },
   });

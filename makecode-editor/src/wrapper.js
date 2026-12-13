@@ -165,6 +165,8 @@
 
   var laatsteTekst = null;
   var meldTimer = 0;
+  var verlaten = {}; // id's van projecten die de editor niet meer open heeft (een vorige les)
+  var open = null; // het id van het project dat de editor het laatst bewaarde
   function meldGewijzigd() {
     clearTimeout(meldTimer);
     meldTimer = setTimeout(function () {
@@ -194,7 +196,15 @@
         laatsteTekst = JSON.stringify(bestandenVan(huidig.text));
         stuur({ type: 'pxthost', id: m.id, success: true, projects: [huidig], editor: { filters: filters || undefined } });
       } else if (m.action === 'workspacesave' && m.project) {
-        if (!huidig || !m.project.header || m.project.header.id === huidig.header.id) {
+        /*
+         * MakeCode houdt één project open, maar geeft het soms een eigen id (na `importproject`, of als hij bij het openen
+         * zijn eigen nieuwe project maakte): neem elke bewaring aan, behalve van een project dat we net verlieten (een
+         * late bewaring van de vorige les). Anders bleef `project()` het startproject en zag de app nooit een wijziging
+         * (13-12-2026).
+         */
+        var id = m.project.header && m.project.header.id;
+        if (!id || !verlaten[id]) {
+          open = id || open;
           huidig = { header: m.project.header || (huidig && huidig.header), text: m.project.text };
           meldGewijzigd();
         }
@@ -224,6 +234,8 @@
     var t = huidig && huidig.text;
     // Ook een leeg project (vrij bouwen) begint in Blokken: zonder main.blocks kiest MakeCode anders JavaScript.
     var alleenCode = t && !String(t['main.blocks'] || '').trim();
+    /* Het project dat nu openstaat, verlaten we: een late bewaring daarvan hoort niet bij het nieuwe project. */
+    if (open && open !== (huidig && huidig.header && huidig.header.id)) verlaten[open] = true;
     return vraag('importproject', { project: huidig, filters: filters || undefined }).then(function () {
       laatsteTekst = JSON.stringify(bestandenVan(huidig.text));
       if (alleenCode) return vraag('switchblocks').catch(function () {});

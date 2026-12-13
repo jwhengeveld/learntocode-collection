@@ -203,5 +203,69 @@
       : undefined;
   }
 
-  window.Leerbrug = { VERSIE: VERSIE, LATER: LATER, maak: maak, toegestaan: toegestaan, tekstLijst: tekstLijst };
+  /*
+   * "Laat zien waar" (markeer {palet}): een gloeiende rand om een element in het palet, met een label erbij ("Hier", in
+   * de taal van de app). Een laag boven de editor die niets opvangt (pointer-events: none) en na `ms` weer weg is; een
+   * nieuwe wijs haalt de vorige weg. Geen beweging als de gebruiker dat niet wil (prefers-reduced-motion).
+   */
+  var wijsLaag = null;
+  var wijsKlok = null;
+  function wijs(el, tekst, ms) {
+    if (wijsLaag) wijsLaag.remove();
+    clearTimeout(wijsKlok);
+    wijsLaag = null;
+    if (!el || !el.getBoundingClientRect) return false;
+    var r = el.getBoundingClientRect();
+    if (!r.width || !r.height) return false;
+    if (!document.getElementById('lb-wijs-stijl')) {
+      var st = document.createElement('style');
+      st.id = 'lb-wijs-stijl';
+      st.textContent =
+        '@keyframes lb-gloei{0%,100%{box-shadow:0 0 0 3px #fff,0 0 0 6px #9d84ee}50%{box-shadow:0 0 0 3px #fff,0 0 0 11px rgba(157,132,238,.55)}}' +
+        '.lb-wijs{position:fixed;z-index:2147483646;pointer-events:none;border-radius:10px;animation:lb-gloei 1.1s ease-in-out infinite}' +
+        '.lb-wijs-label{position:absolute;left:100%;top:50%;transform:translate(10px,-50%);background:#6b52c9;color:#fff;font:700 14px/1.2 system-ui,sans-serif;padding:5px 10px;border-radius:999px;white-space:nowrap}' +
+        '@media (prefers-reduced-motion:reduce){.lb-wijs{animation:none;box-shadow:0 0 0 3px #fff,0 0 0 7px #9d84ee}}';
+      document.head.appendChild(st);
+    }
+    var laag = document.createElement('div');
+    laag.className = 'lb-wijs';
+    laag.setAttribute('aria-hidden', 'true');
+    var zet = function (q) {
+      laag.style.left = q.left - 3 + 'px';
+      laag.style.top = q.top - 3 + 'px';
+      laag.style.width = q.width + 6 + 'px';
+      laag.style.height = q.height + 6 + 'px';
+    };
+    zet(r);
+    if (tekst) {
+      var l = document.createElement('span');
+      l.className = 'lb-wijs-label';
+      l.textContent = String(tekst).slice(0, 24);
+      /* Past het label rechts niet, dan links ervan. */
+      if (r.right + 90 > window.innerWidth) {
+        l.style.left = 'auto';
+        l.style.right = '100%';
+        l.style.transform = 'translate(-10px,-50%)';
+      }
+      laag.appendChild(l);
+    }
+    document.body.appendChild(laag);
+    wijsLaag = laag;
+    /* Meeschuiven: het palet scrolt (een categorie kiezen) of zoomt; elke frame opnieuw de plek van het blok. */
+    (function volg() {
+      if (wijsLaag !== laag) return;
+      var q = el.getBoundingClientRect();
+      if (q.width && q.height) zet(q);
+      requestAnimationFrame(volg);
+    })();
+    wijsKlok = setTimeout(function () {
+      if (wijsLaag === laag) {
+        laag.remove();
+        wijsLaag = null;
+      }
+    }, ms || 4500);
+    return true;
+  }
+
+  window.Leerbrug = { VERSIE: VERSIE, LATER: LATER, maak: maak, toegestaan: toegestaan, tekstLijst: tekstLijst, wijs: wijs };
 })();

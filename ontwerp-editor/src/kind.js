@@ -1245,6 +1245,24 @@
     });
   }
 
+  /**
+   * "Laat zien waar" (markeer {palet}): de tegel van een vorm in het vormpaneel (catalogus-id, `cylinder-hole`) of een
+   * knop (`knop.duplicate`) gloeit met een label. Geeft het element terug, of null als het niet in beeld te krijgen is.
+   */
+  function wijsElement(id) {
+    if (!app || typeof id !== 'string') return null;
+    if (id.indexOf('knop.') === 0) {
+      var k = app.btn && app.btn[id.slice(5)];
+      return k && !k.classList.contains('kind-weg') ? k : null;
+    }
+    var naam = vormNaam(NAAM[id]) || (catalogus.filter(function (e) { return e.id === id; })[0] || {}).name;
+    if (!naam) return null;
+    var tegels = Array.prototype.slice.call(document.querySelectorAll('.shape-tile'));
+    var t = tegels.filter(function (x) { return x.getAttribute('aria-label') === naam; })[0];
+    if (t) t.scrollIntoView({ block: 'nearest' });
+    return t || null;
+  }
+
   window.OntwerpKind = {
     vormen: vormen,
     gevorderd: gevorderd,
@@ -1271,6 +1289,7 @@
       bewaarOntwerp: bewaarOntwerp,
       printbestand: printbestand,
       plaatje: plaatje,
+      wijsElement: wijsElement,
       printen: function () { return PRINTEN; },
       opWijziging: function (f) { wijzigLuisteraars.push(f); },
       melder: function (f) { melder = f; },

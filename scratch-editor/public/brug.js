@@ -17,6 +17,8 @@
  *                                    formaat 'json' {project: {editor, formaat: 'json', data: project.json als tekst}}
  *   beperk {blokken: string[] | null} → alleen deze blokken (opcodes) in het palet (null = alles)
  *   markeer {blok}                 → het eerste blok met deze opcode (of dit id) gloeit 1,5 s; {gelukt}
+ *   markeer {palet, hier?}         → "laat zien waar": de categorie met deze opcode gaat open (zoals een klik op de
+ *                                    bol) en het blok in het palet gloeit met het label `hier`; {gelukt, categorie}
  *   controleer {start, duur, toetsen?} → laat het project kort draaien: {zegt, sprites: [{naam, reeks}], toetsen?, muis?}
  *   voeruit / stop                 → groene vlag / alles stoppen
  *   plaatje                        → {plaatje: jpeg als data-URL, 240 x 180}
@@ -411,6 +413,51 @@
     return { gelukt: true };
   }
 
+  /* "Laat zien waar": de categorie van een opcode openen via het categoriemenu, en het blok in het palet laten gloeien. */
+  function wijsInPalet(opcode, hier) {
+    /* Het palet zoals het nu is (zonder `beperk` heeft de brug het nog niet gezien: dan uit de store). */
+    var st = store.getState();
+    var xml = gefilterd || origineel || (st && st.scratchGui && st.scratchGui.toolbox && st.scratchGui.toolbox.toolboxXML);
+    if (!xml || !opcode) return { gelukt: false };
+    var doc = new DOMParser().parseFromString(xml, 'text/xml');
+    var cats = Array.prototype.slice.call(doc.getElementsByTagName('category'));
+    var cat = cats.filter(function (c) {
+      return Array.prototype.some.call(c.getElementsByTagName('block'), function (b) { return b.getAttribute('type') === opcode; });
+    })[0];
+    if (!cat) return { gelukt: false };
+    var catId = cat.getAttribute('id') || cat.getAttribute('toolboxitemid');
+    var naam = cat.getAttribute('name');
+    var schoon = catId ? catId.replace(/[^\w-]/g, '') : '';
+    /* scratch-blocks op Blockly (2025): `.blocklyToolboxCategory` met de id van de categorie; ouder: `.scratchCategoryId-<id>`. */
+    var item = schoon && (document.querySelector('.blocklyToolboxCategory[id="' + schoon + '"]') || document.querySelector('[id="' + schoon + '"] .blocklyToolboxCategory') || document.querySelector('.scratchCategoryMenuItem.scratchCategoryId-' + schoon));
+    /* Blockly kiest een categorie op pointerdown (een gewone klik doet niets). */
+    /* Zonder id in het palet: de categorie aan haar naam. */
+    if (!item && naam) {
+      var labels = Array.prototype.slice.call(document.querySelectorAll('.blocklyToolboxCategoryLabel'));
+      var l = labels.filter(function (x) { return (x.textContent || '').trim() === String(naam).trim(); })[0];
+      item = l ? l.closest('.blocklyToolboxCategory') || l : null;
+    }
+    if (item) {
+      ['pointerdown', 'pointerup'].forEach(function (t) {
+        item.dispatchEvent(new PointerEvent(t, { bubbles: true, isPrimary: true }));
+      });
+    }
+    return new Promise(function (goed) {
+      /* Het palet scrolt even naar de categorie: kijk een paar keer tot het blok in beeld staat (hooguit 1,8 s). */
+      var op = opcode.replace(/[^\w-]/g, '');
+      var keer = 0;
+      (function kijk() {
+        var el = document.querySelector('.blocklyFlyout .blocklyBlockCanvas > g.' + op) || document.querySelector('.blocklyFlyout g[data-id="' + op + '"]');
+        var fl = el && el.closest('.blocklyFlyout');
+        var r = el && el.getBoundingClientRect();
+        var f = fl && fl.getBoundingClientRect();
+        var zichtbaar = !!(r && f && r.top >= f.top - 4 && r.bottom <= f.bottom + 4);
+        if (!zichtbaar && ++keer < 12) return void setTimeout(kijk, 150);
+        goed({ gelukt: zichtbaar && window.Leerbrug.wijs(el, hier), categorie: naam });
+      })();
+    });
+  }
+
   brug = window.Leerbrug.maak({
     editor: 'scratch',
     oud: 'blokkenlab',
@@ -449,6 +496,7 @@
         return zetBlokken(b.blokken);
       }),
       markeer: opVm(function (b) {
+        if (typeof b.palet === 'string') return wijsInPalet(b.palet.split('.')[0], b.hier);
         return markeer(typeof b.blok === 'string' ? b.blok : null);
       }),
       controleer: opVm(function (b, c) {

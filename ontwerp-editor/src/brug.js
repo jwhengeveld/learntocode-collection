@@ -13,7 +13,7 @@
     opEerste: function () {
       if (gereed) brug.meld('gereed', { ok: true });
     },
-    kan: ['laad', 'project', 'beperk', 'instellingen', 'controleer', 'printbestand', 'plaatje'],
+    kan: ['laad', 'project', 'beperk', 'instellingen', 'controleer', 'printbestand', 'plaatje', 'markeer'],
     hallo: function () {
       return { printen: k.printen(), vormen: k.VORMEN.slice(), alleVormen: k.alleVormen(), printers: k.PRINTERS.map(function (p) { return { id: p.id, naam: p.naam, x: p.x, y: p.y, z: p.z }; }) };
     },
@@ -45,6 +45,13 @@
       controleer: function () {
         return k.klaar().then(function () {
           return k.uitkomst();
+        });
+      },
+      /* "Laat zien waar": {palet: vorm-id of knop.<id>, hier?} → de tegel of knop gloeit; {gelukt}. */
+      markeer: function (b) {
+        return k.klaar().then(function () {
+          var el = k.wijsElement(b.palet);
+          return { gelukt: !!el && window.Leerbrug.wijs(el, b.hier) };
         });
       },
       /* Een klein beeld voor de galerij: {breed?, hoog?, kwaliteit?} → {plaatje: data-URL ≤ 4000 tekens}. */

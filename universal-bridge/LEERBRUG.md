@@ -42,7 +42,7 @@ De editor weet dus niets van lessen: hij laadt, bewaart, beperkt, licht op, voer
 | `laad` | `project`, soms `beperk` (stroom ook `labels`, `namen`, `weergave`, `stand`) | `{}` (ScratchJr: `{geladen: true}`, eventueel na een herlaadbeurt) |
 | `project` | (Scratch: `formaat?: 'sb3' \| 'json'`) | `{project}` |
 | `beperk` | `blokken?: string[] \| null`, `categorieen?: string[] \| null` | `{}` of de categorieën die nu te zien zijn |
-| `markeer` | `regel?: number \| null`, `blok?: string \| null`, `bestand?` | `{gelukt: boolean}` |
+| `markeer` | `regel?: number \| null`, `blok?: string \| null`, `bestand?`; of `palet: string`, `hier?: string`, `categorie?: string` (hieronder) | `{gelukt: boolean}`; bij `palet` ook `categorie?` |
 | `voeruit` | | `{ok, fout?}` (zoals de knop) |
 | `stop` | | `{}` |
 | `controleer` | `antwoorden?`, `maxMs?`, `klik?`, `start?`, `duur?`, `toetsen?` | de uitkomst (hieronder) |
@@ -59,6 +59,29 @@ ScratchJr maken het zelf zo klein: `plaatje {breed?, hoog?, kwaliteit?}` → `{p
 of `image/jpeg` als de browser geen webp maakt) van **hooguit 4000 tekens**. Standaard 160 × 120; past het niet, dan
 gaat eerst de kwaliteit omlaag en daarna de maat (steeds × 0,8). Dus: vraag gerust groter, je krijgt nooit meer dan
 4000 tekens, maar wel soms een kleiner beeld. Scratch geeft een jpeg van 240 × 180 (zonder grens).
+
+### `markeer {palet}`: laat zien waar een blok staat
+
+Voor "Laat zien waar" in de stappen van een les (sommie: `docs/digitaal-ronde-2/stappen-voorstel.md`, variant 3a): de
+editor opent de categorie van een blok, zoals een klik op de bol of de lade, en laat het blok **in het palet** gloeien
+met een label (`hier`, in de taal van de app, hooguit 24 tekens). `palet` is het id van het blok zoals in het manifest
+van de app: een opcode (Scratch; een variant als `event_whenkeypressed.right-arrow` wijst het basisblok aan), een
+bloktype (EduBlocks), een onderdeel uit de bak (Stroom: `lamp`, `draad3`), een vorm of knop (3D: `cylinder-hole`,
+`knop.duplicate`). Antwoord `{gelukt, categorie?}`: `gelukt` is true als het blok gloeit; `categorie` is de naam van de
+categorie in de taal van de editor, ook als het blok zelf niet te vinden was (de app zegt dan "zoek dit blok bij …").
+
+- De gloed is een laag boven de editor die niets opvangt (`Leerbrug.wijs` in `leerbrug.js`), 4,5 s, zonder beweging bij
+  `prefers-reduced-motion`. Een nieuwe `markeer` haalt de vorige weg.
+- Scratch: de categorie via het categoriemenu van scratch-blocks (`.scratchCategoryId-<id>`), het blok in de flyout aan
+  zijn `data-id` (= de opcode); alleen wat het palet van de les toont (`beperk`).
+- Stroom: de knop van de categorie in de bak, het kaartje `[data-bak]`.
+- 3D: de tegel in het vormpaneel (naam van de vorm) of de knop in de werkbalk; geen categorie (een les beperkt de vormen).
+- MakeCode: de editor staat in een eigen iframe (`app/index.html`); de brug klikt daar de rij van de categorie in de
+  werkbalk aan en laat het blok in de flyout gloeien (het bloktype staat als klasse op het blok). De naam van de
+  categorie geeft de app mee (`categorie`, zoals in de werkbalk: "Basis"), want pxt zegt niet bij welke lade een blok hoort.
+- EduBlocks opent de laden één voor één tot het blok in de flyout staat (Blockly van EduBlocks).
+- ScratchJr kan het niet (eigen palet, geen ingang; `markeer` staat niet in `kan`); de app toont dan het blok met
+  "zoek dit blok bij <categorie>".
 
 ### Het project: één vorm
 
@@ -236,14 +259,14 @@ als er in één kleur geprint wordt), `hallo.printers[].wisselaar` zegt welke wi
 
 | editor | laad | project | beperk | markeer | voeruit | stop | controleer | extra |
 |---|---|---|---|---|---|---|---|---|
-| scratch | ja | ja (sb3, json) | `blokken` (opcodes) | blok (opcode of id) gloeit | ja | ja | gedrag | plaatje, sprite |
+| scratch | ja | ja (sb3, json) | `blokken` (opcodes) | blok (opcode of id) gloeit; `palet` | ja | ja | gedrag | plaatje, sprite |
 | hedy | ja | ja | nee (het level beperkt) | regel | ja | ja | ja | |
 | scratchjr | ja | ja | nee | nee | ja | ja | blokken en plekken | plaatje |
-| edublocks | ja | ja | `categorieen` | blok (type of id) | ja | ja | ja | |
+| edublocks | ja | ja | `categorieen` | blok (type of id); `palet` | ja | ja | ja | |
 | trinket | ja | ja | nee | regel (en bestand) | ja | ja | ja | |
-| stroom | ja (`beperk`, `labels`, `namen`, `weergave`, `stand` mogen mee) | ja | bij `laad`: `bak`, `vast`, `bouwen`, `categorieen` | nee | Uitproberen | Bouwen | doelregels | `weergave` |
-| ontwerp | ja (`beperk`, `instellingen` mogen mee) | ja | `vormen` | nee | nee | nee | vormen, gaten, tekst, print | instellingen (`printen`), printbestand, plaatje |
-| makecode | ja (`beperk` mag mee) | ja | `blokken` (blok-id's) of `categorieen` (namespaces: `basic`, `input`, `led`, …) | nee | simulator | simulator | blokken en `main.ts` | flash |
+| stroom | ja (`beperk`, `labels`, `namen`, `weergave`, `stand` mogen mee) | ja | bij `laad`: `bak`, `vast`, `bouwen`, `categorieen` | `palet` | Uitproberen | Bouwen | doelregels | `weergave` |
+| ontwerp | ja (`beperk`, `instellingen` mogen mee) | ja | `vormen` | `palet` | nee | nee | vormen, gaten, tekst, print | instellingen (`printen`), printbestand, plaatje |
+| makecode | ja (`beperk` mag mee) | ja | `blokken` (blok-id's) of `categorieen` (namespaces: `basic`, `input`, `led`, …) | `palet` (met `categorie`) | simulator | simulator | blokken en `main.ts` | flash |
 
 ### `flash`: het programma op de micro:bit (makecode)
 

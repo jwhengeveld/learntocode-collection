@@ -16,6 +16,8 @@
  *                               → Python: {modus, code, blokken, uitvoer, vragen, ok, fout?: {regel, tekst, soort}}
  *                                 HTML:   {modus, code, blokken, uitvoer, html, titel, elementen: [{tag, tekst, attr}]}
  *   markeer {blok}              → het eerste blok van dit type (of id) licht op; {gelukt}
+ *   markeer {palet, hier?}      → "laat zien waar": de categorie met dit bloktype gaat open en het blok in het palet
+ *                                 gloeit met het label `hier`; {gelukt, categorie}
  *   voeruit / stop              → zoals de knoppen
  * Foutmeldingen bij een opdracht staan in de taal van de editor (src/talen/, vak ui).
  * Gebeurtenissen: gewijzigd {project, code} (800 ms na de laatste wijziging, niet na laad), uitgevoerd {ok, fout?}.
@@ -79,6 +81,7 @@
         });
       },
       markeer: function (b) {
+        if (typeof b.palet === 'string') return wijsInPalet(b.palet, b.hier);
         return { gelukt: E.markeer(typeof b.blok === 'string' ? b.blok : null) };
       },
       voeruit: function () {
@@ -94,6 +97,60 @@
       },
     },
   });
+
+  /*
+   * "Laat zien waar": de categorie met dit bloktype openen en het blok in het palet laten gloeien. pxt-blockly zet het
+   * bloktype als klasse op het blok in de flyout; we openen de categorieën één voor één (een klik op de rij) tot het
+   * blok erin staat.
+   */
+  function wijsInPalet(type, hier) {
+    var op = String(type).replace(/[^\w-]/g, '');
+    var rijen = Array.prototype.slice.call(document.querySelectorAll('.blocklyTreeRow'));
+    var vast = window.Blockly && window.Blockly.getMainWorkspace && window.Blockly.getMainWorkspace();
+    if (!vast) return { gelukt: false };
+    if (!op || !rijen.length) return { gelukt: false };
+    var zoek = function () {
+      var el = document.querySelector('.blocklyFlyout g.blocklyDraggable.' + op);
+      if (!el) {
+        /* Zonder klasse: via Blockly, de flyout van de werkbalk. */
+        try {
+          var ws = window.Blockly.getMainWorkspace();
+          var tb = ws.getToolbox && ws.getToolbox();
+          var fl0 = (tb && (tb.getFlyout ? tb.getFlyout() : tb.flyout_)) || (ws.getFlyout && ws.getFlyout());
+          var fws = fl0 && (fl0.getWorkspace ? fl0.getWorkspace() : fl0.workspace_);
+          var b = fws && fws.getTopBlocks(false).filter(function (x) { return x.type === type; })[0];
+          el = b && b.getSvgRoot ? b.getSvgRoot() : null;
+        } catch (e) {
+          el = null;
+        }
+      }
+      if (!el) return null;
+      var fl = el.closest('.blocklyFlyout');
+      var r = el.getBoundingClientRect();
+      var f = fl && fl.getBoundingClientRect();
+      return f && r.width && r.top >= f.top - 4 && r.bottom <= f.bottom + 4 && f.width > 0 ? el : null;
+    };
+    var kies = function (rij) {
+      ['pointerdown', 'pointerup'].forEach(function (t) { rij.dispatchEvent(new PointerEvent(t, { bubbles: true, isPrimary: true })); });
+      rij.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+      rij.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
+      rij.click();
+    };
+    return new Promise(function (goed) {
+      var i = 0;
+      (function volgende() {
+        if (i >= rijen.length) return goed({ gelukt: false });
+        var rij = rijen[i++];
+        kies(rij);
+        setTimeout(function () {
+          var el = zoek();
+          if (!el) return volgende();
+          var naam = ((rij.querySelector('.blocklyTreeLabel') || rij).textContent || '').trim();
+          goed({ gelukt: L.wijs(el, hier), categorie: naam || null });
+        }, 220);
+      })();
+    });
+  }
 
   E.opGewijzigd(function (p) {
     brug.meld('gewijzigd', { project: envelop(p), code: p.code }, { modus: p.modus, project: p.project, code: p.code });
