@@ -113,7 +113,8 @@ try {
   for (let i = 0; i < 60 && (!hallo || hallo.soort !== 'antwoord'); i++) { hallo = await vraag('hallo'); if (hallo.soort !== 'antwoord') await new Promise((r) => setTimeout(r, 500)); }
   assert.equal(hallo.soort, 'antwoord');
   assert.equal(hallo.editor, 'ontwerp');
-  assert.deepEqual(hallo.kan, ['hallo', 'laad', 'project', 'beperk', 'instellingen', 'controleer', 'printbestand']);
+  assert.deepEqual(hallo.kan, ['hallo', 'laad', 'project', 'beperk', 'instellingen', 'controleer', 'printbestand', 'plaatje']);
+  assert.equal(hallo.printen, 'zelf', 'standaard print het kind zelf (openbare editor)');
   assert.ok(hallo.alleVormen.length > 80 && hallo.alleVormen.includes('gear') && hallo.alleVormen.includes('char-A'), 'alle vormen');
   assert.ok(!hallo.alleVormen.includes('scribble') && !hallo.alleVormen.includes('relief'));
   assert.ok(hallo.printers.some((q) => q.id === 'bambu-a1-mini' && q.x === 180));
@@ -198,6 +199,30 @@ try {
   assert.equal(pb.naam, 'mijn-ontwerp.3mf');
   assert.deepEqual(pb.kop, [0x50, 0x4b], '3MF is een zip');
   stap('printbestand (' + pb.bytes + ' bytes)');
+
+  // Plaatje voor de galerij (13-12-2026): twee vormen (plaat met gat, tekst) → data-URL ≤ 4000 tekens, een echt beeld.
+  {
+    const pl = await vraag('plaatje');
+    assert.equal(pl.soort, 'antwoord', JSON.stringify(pl));
+    assert.match(pl.plaatje, /^data:image\/(webp|jpeg);base64,/);
+    assert.ok(pl.plaatje.length <= 4000, 'plaatje te groot: ' + pl.plaatje.length);
+    const beeld = await p.evaluate(async (url) => {
+      const img = new Image(); img.src = url; await img.decode();
+      const c = document.createElement('canvas'); c.width = img.naturalWidth; c.height = img.naturalHeight;
+      const ctx = c.getContext('2d'); ctx.drawImage(img, 0, 0);
+      const d = ctx.getImageData(0, 0, c.width, c.height).data; const kleuren = new Set(); let donker = 0;
+      for (let i = 0; i < d.length; i += 4) { kleuren.add((d[i] >> 4) + ',' + (d[i + 1] >> 4) + ',' + (d[i + 2] >> 4)); if (d[i] + d[i + 1] + d[i + 2] < 600) donker++; }
+      return { w: c.width, h: c.height, kleuren: kleuren.size, donker: donker / (d.length / 4) };
+    }, pl.plaatje);
+    assert.ok(beeld.w >= 100 && beeld.h >= 75, JSON.stringify(beeld));
+    assert.ok(beeld.kleuren > 8 && beeld.donker > 0.05, 'plaatje is één kleur: ' + JSON.stringify(beeld));
+    if (SHOTS) fs.writeFileSync(path.join(SHOTS, 'ontwerp-plaatje.' + (pl.plaatje.startsWith('data:image/webp') ? 'webp' : 'jpg')), Buffer.from(pl.plaatje.split(',')[1], 'base64'));
+    const klein = await vraag('plaatje', { breed: 80, hoog: 60 });
+    assert.ok(klein.plaatje.length <= 4000 && klein.plaatje.length < pl.plaatje.length);
+    const groot = await vraag('plaatje', { breed: 640, hoog: 480, kwaliteit: 0.95 });
+    assert.ok(groot.plaatje.length <= 4000, 'groot gevraagd, toch ≤ 4000: ' + groot.plaatje.length);
+    stap(`plaatje: ${pl.plaatje.slice(5, pl.plaatje.indexOf(';'))} ${beeld.w}×${beeld.h}, ${pl.plaatje.length} tekens, ${beeld.kleuren} kleuren (80×60: ${klein.plaatje.length}, 640×480 gevraagd: ${groot.plaatje.length})`);
+  }
 
   const gewijzigd = await p.evaluate(() => window.log.filter((b) => b.soort === 'gewijzigd').length);
   assert.ok(gewijzigd >= 1, 'gewijzigd gemeld');
@@ -334,6 +359,39 @@ try {
   const menuB = await fr.evaluate(() => { document.querySelector('.kind-bestand').click(); const m = [...document.querySelectorAll('.kind-menu button')].map((b) => b.firstChild.textContent); document.querySelector('.kind-menu').remove(); return m; });
   assert.deepEqual(menuB, ['Open een ontwerp…', 'Bewaar als bestand', 'Voeg een 3D-model toe…']);
   stap('menu Bestand');
+
+  // In de klas print alleen de leerkracht (13-12-2026): geen printbestand voor het kind, wel "Stuur naar je leerkracht".
+  {
+    assert.equal((await vraag('instellingen', { printen: 'leerkracht' })).printen, 'leerkracht');
+    assert.equal((await vraag('hallo')).printen, 'leerkracht');
+    await fr.evaluate(() => {
+      window.__downloads = [];
+      const oud = HTMLAnchorElement.prototype.click;
+      HTMLAnchorElement.prototype.click = function () { if (this.download) { window.__downloads.push(this.download); return; } return oud.call(this); };
+    });
+    await fr.evaluate(() => document.querySelector('.kind-printer').click());
+    const v = await fr.evaluate(() => ({ knoppen: [...document.querySelectorAll('.kind-venster button')].map((b) => b.textContent), tekst: document.querySelector('.kind-venster').innerText, titel: document.querySelector('.kind-printer').title }));
+    assert.ok(!v.knoppen.includes('Bewaar het bestand') && v.knoppen.includes('Stuur naar je leerkracht'), v.knoppen.join());
+    assert.ok(!/Je krijgt een bestand/.test(v.tekst), v.tekst);
+    assert.match(v.titel, /stuur het naar je leerkracht/);
+    const voor = await p.evaluate(() => window.log.length);
+    await fr.evaluate(() => document.querySelector('[data-qa="kind-insturen"]').click());
+    await new Promise((r) => setTimeout(r, 300));
+    const ins = await p.evaluate((n) => window.log.slice(n).filter((b) => b.soort === 'insturen'), voor);
+    assert.equal(ins.length, 1);
+    assert.equal(ins[0].naam, 'Mijn ontwerp');
+    assert.equal(await fr.evaluate(() => !!document.querySelector('.kind-venster')), false, 'venster dicht na insturen');
+    // menu Bestand: alleen het ontwerpbestand, geen printbestand
+    const mb = await fr.evaluate(() => { document.querySelector('.kind-bestand').click(); const m = [...document.querySelectorAll('.kind-menu button')].map((b) => b.firstChild.textContent); document.querySelector('.kind-menu').remove(); return m; });
+    assert.ok(!mb.some((x) => /3MF|STL|printer/i.test(x)), mb.join());
+    assert.deepEqual(await fr.evaluate(() => window.__downloads), [], 'geen download');
+    // terug naar zelf: dan wel weer het printbestand
+    await vraag('instellingen', { printen: 'zelf' });
+    await fr.evaluate(() => document.querySelector('.kind-printer').click());
+    assert.ok(await fr.evaluate(() => [...document.querySelectorAll('.kind-venster button')].some((b) => b.textContent === 'Bewaar het bestand')));
+    await fr.evaluate(() => document.querySelector('.kind-venster').remove());
+    stap('printen leerkracht: geen downloadknop, "Stuur naar je leerkracht" stuurt insturen {naam}; zelf: weer Bewaar het bestand');
+  }
 
   // Printcontrole: zwevend, en te groot.
   await fr.evaluate(() => { const ed = window.dabble.editor; ed.select(ed.doc.nodes.map((n) => n.id)); ed.setPosition('z', 10); });

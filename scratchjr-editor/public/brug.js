@@ -15,7 +15,11 @@
  *   project                     → {project: {editor, formaat: 'scratchjr', data: {json, media}}}
  *   controleer                  → {paginas: [...]} met de figuren, hun plek en hun blokken
  *   voeruit / stop              → groene vlag / alles stoppen
- * Gebeurtenissen: gewijzigd (na een wijziging, 800 ms rust). Geen `beperk` en geen `markeer`: ScratchJr kan dat niet.
+ *   plaatje {breed?, hoog?, kwaliteit?} → {plaatje}: het podium van de huidige pagina als webp/jpeg-data-URL van
+ *                                 hooguit 4000 tekens (standaard 160×120), voor de galerij van de app
+ * Gebeurtenissen: gewijzigd {project} (na een wijziging, 800 ms rust, met het project erbij als dat klein genoeg is;
+ * hooguit één keer per 2 s, zodat de app het niet zelf hoeft op te vragen). Geen `beperk` en geen `markeer`: ScratchJr
+ * kan dat niet.
  * Tijdelijk ook het oude protocol ({scratchjr: 1, ...}: laad {project: {json, media}}, project → {project: {json, media}},
  * start in plaats van voeruit).
  */
@@ -179,7 +183,54 @@
     });
   }
 
+  /* ---------- 'plaatje': het podium van de huidige pagina als klein beeld ---------- */
+  /*
+   * ScratchJr tekent het podium zelf op een canvas (Page.renderStageToCanvas: achtergrond en zichtbare figuren, zonder
+   * knoppen of raster). Wij verkleinen dat en pakken het in tot het in `max` tekens past: eerst de kwaliteit omlaag,
+   * dan kleiner. Webp waar de browser dat kan, anders jpeg.
+   */
+  var PLAATJE_MAX = 4000;
+  function plaatje(opt) {
+    opt = opt || {};
+    var breed = Math.max(32, Math.min(480, Math.round(Number(opt.breed) || 160)));
+    var hoog = Math.max(24, Math.min(360, Math.round(Number(opt.hoog) || 120)));
+    var kwaliteit = Math.max(0.1, Math.min(0.95, Number(opt.kwaliteit) || 0.72));
+    var bron = sj().stage.currentPage.renderStageToCanvas(1); // 480 × 360
+    var c = document.createElement('canvas');
+    var w = breed, h = hoog, uit = null;
+    for (var ronde = 0; ronde < 8 && !uit; ronde++) {
+      c.width = w; c.height = h;
+      var ctx = c.getContext('2d');
+      ctx.imageSmoothingQuality = 'high';
+      /* zelfde verhouding als het podium (4:3): bijsnijden in het midden als er een andere maat gevraagd is */
+      var s = Math.max(w / bron.width, h / bron.height), dw = bron.width * s, dh = bron.height * s;
+      ctx.drawImage(bron, (w - dw) / 2, (h - dh) / 2, dw, dh);
+      var mime = c.toDataURL('image/webp', 0.5).indexOf('data:image/webp') === 0 ? 'image/webp' : 'image/jpeg';
+      for (var q = kwaliteit; q >= 0.2 && !uit; q -= 0.1) {
+        var d = c.toDataURL(mime, q);
+        if (d.length <= PLAATJE_MAX) uit = d;
+      }
+      w = Math.max(24, Math.round(w * 0.8)); h = Math.max(18, Math.round(h * 0.8));
+    }
+    return uit;
+  }
+
   /* ---------- 'gewijzigd': ScratchJr zet ScratchJr.changed = true bij elke wijziging ---------- */
+  /* Het project gaat mee als het klein is (eigen tekeningen en geluiden tellen mee); anders vraagt de app het op. */
+  var MEE_MAX = 1500000; // tekens
+  var laatsteMelding = 0;
+  function meldGewijzigd() {
+    if (!brug || !geladen()) return;
+    laatsteMelding = Date.now();
+    var extra = {};
+    try {
+      var p = leesProject();
+      var maat = JSON.stringify(p.json).length;
+      Object.keys(p.media).forEach(function (k) { maat += String(p.media[k]).length; });
+      if (maat <= MEE_MAX) extra.project = envelop(p);
+    } catch (e) { /* dan zonder project */ }
+    brug.meld('gewijzigd', extra);
+  }
   function koppelWijzigingen() {
     var S = sj();
     var d = Object.getOwnPropertyDescriptor(S, 'changed');
@@ -191,7 +242,14 @@
       get: d.get,
       set: function (v) {
         d.set.call(S, v);
-        if (v && geladen()) { clearTimeout(t); t = setTimeout(function () { if (brug) brug.meld('gewijzigd', {}); }, 800); }
+        if (v && geladen()) {
+          clearTimeout(t);
+          /* 800 ms rust, en hooguit één melding per 2 s */
+          t = setTimeout(function wacht() {
+            var nog = laatsteMelding + 2000 - Date.now();
+            if (nog > 0) t = setTimeout(wacht, nog); else meldGewijzigd();
+          }, 800);
+        }
       },
     });
   }
@@ -204,7 +262,7 @@
   brug = window.Leerbrug.maak({
     editor: 'scratchjr',
     oud: 'scratchjr',
-    kan: ['laad', 'project', 'controleer', 'voeruit', 'stop'],
+    kan: ['laad', 'project', 'controleer', 'voeruit', 'stop', 'plaatje'],
     ouder: overdracht ? overdracht.ouder : null,
     protocol: overdracht && overdracht.protocol === 'leerbrug' ? 'leerbrug' : overdracht ? 'oud' : undefined,
     hallo: function (oud) {
@@ -238,6 +296,9 @@
       stop: function () {
         return wachtTotGeladen().then(function () { sj().stopStrips(); return {}; });
       },
+      plaatje: function (m) {
+        return wachtTotGeladen().then(function () { return { plaatje: plaatje(m) }; });
+      },
     },
   });
   if (overdracht && overdracht.id != null) {
@@ -245,5 +306,5 @@
   }
 
   /* Alleen om te testen (puppeteer, console); de app gebruikt dit niet. */
-  window.__jrBrug = { leesProject: function () { return leesProject(); }, controleer: controleer, geladen: geladen, zetProject: zetProject, geheugen: geheugen };
+  window.__jrBrug = { plaatje: plaatje, leesProject: function () { return leesProject(); }, controleer: controleer, geladen: geladen, zetProject: zetProject, geheugen: geheugen };
 })();

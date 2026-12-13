@@ -119,7 +119,7 @@ const NADEN = [
   ...Object.keys(NL_KERN).map((en) => ['core/expr.js', `'${en}'`, meertalig(en, NL_KERN[en])]),
   // Laat de kinderlaag weten dat de app er staat (en wanneer er iets verandert).
   ['main.js', "import * as printtools from './core/printtools.js';", "import * as printtools from './core/printtools.js';\nimport * as printcheck from './core/printcheck.js';"],
-  ['main.js', 'window.dabble = app;', 'window.dabble = app;\nif (window.OntwerpKind) window.OntwerpKind.app(app, { printcheck, io, doc, shapes, platform, geometry });'],
+  ['main.js', 'window.dabble = app;', 'window.dabble = app;\nif (window.OntwerpKind) window.OntwerpKind.app(app, { printcheck, io, doc, shapes, platform, geometry, THREE });'],
   ['app.js', '  _markDirty() {\n    this.dirty = true;', '  _markDirty() {\n    this.dirty = true;\n    if (window.OntwerpKind) window.OntwerpKind.gewijzigd();'],
   // Het vormpaneel: alleen de instellingen die een kind snapt (kind.js › params), zonder randen en exacte plek.
   ['ui/inspector.js', 'const defs = KINDS[first.kind].params;', 'const defs = window.OntwerpKind ? window.OntwerpKind.params(first.kind, KINDS[first.kind].params) : KINDS[first.kind].params;'],

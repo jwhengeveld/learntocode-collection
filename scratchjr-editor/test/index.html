@@ -12,11 +12,12 @@
   jr.src = EDITOR + '/?taal=nl';
   var volgnr = 0, wacht = {};
   window.gebeurtenissen = [];
+  window.berichten = []; // de hele gebeurtenissen (gewijzigd met project)
   window.addEventListener('message', function (e) {
     if (e.source !== jr.contentWindow || !e.data || e.data.scratchjr !== 1) return;
     var m = e.data;
     if ((m.soort === 'antwoord' || m.soort === 'fout') && wacht[m.id]) { wacht[m.id](m); delete wacht[m.id]; }
-    else window.gebeurtenissen.push(m.soort);
+    else { window.gebeurtenissen.push(m.soort); window.berichten.push(Object.assign({ tijd: Date.now() }, m)); }
   });
   window.vraag = function (soort, extra) {
     var id = ++volgnr;

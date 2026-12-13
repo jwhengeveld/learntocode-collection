@@ -18,7 +18,9 @@
  *   (STL, 3MF, OBJ).
  * - Los geopend staat de paarse balk van Digitaal met het merk van de site erboven (merkbalk.js, `data-merkbalk="boven"`).
  * - Verbergt wat een kind niet nodig heeft (laser, CNC, versies, zoeken, instellingen, de meeste gereedschappen).
- * - Eén hoofdknop "Naar de printer": eerst een controle in kindertaal, dan een 3MF- of STL-bestand.
+ * - Eén hoofdknop "Naar de printer": eerst een controle in kindertaal, dan een 3MF- of STL-bestand. In de klas
+ *   (`instellingen.printen = 'leerkracht'`) geen printbestand voor het kind maar "Stuur naar je leerkracht" (`insturen`).
+ * - `plaatje()`: een klein beeld (≤ 4000 tekens) voor de galerij van de app.
  * - Kleuren (13-12-2026): een kind kiest per vorm een kleur uit de filamenten van de klas (`instellingen.filamenten`,
  *   standaard wit, zwart, rood, blauw; hooguit 16). Een nieuwe vorm krijgt de dichtstbijzijnde klaskleur, Samenvoegen
  *   houdt per deel de kleur, een gat heeft geen kleur. Het 3MF-printbestand (maak3MF) heeft per onderdeel zijn filament,
@@ -144,6 +146,9 @@
     'Bijna goed': ['Almost right', 'Fast richtig', 'Presque bon', 'Casi bien'],
     'Je ontwerp kan geprint worden': ['Your design can be printed', 'Dein Design kann gedruckt werden', 'Ta création peut être imprimée', 'Tu diseño se puede imprimir'],
     'Je krijgt een bestand. Je leerkracht zet het op de 3D-printer.': ['You get a file. Your teacher puts it on the 3D printer.', 'Du bekommst eine Datei. Deine Lehrkraft gibt sie an den 3D-Drucker.', 'Tu reçois un fichier. Ton enseignant le lance sur l’imprimante 3D.', 'Recibes un archivo. Tu profe lo pone en la impresora 3D.'],
+    'Stuur naar je leerkracht': ['Send to your teacher', 'An deine Lehrkraft schicken', 'Envoyer à ton enseignant', 'Enviar a tu profe'],
+    'Stuur je ontwerp naar je leerkracht. Je leerkracht zet het op de 3D-printer.': ['Send your design to your teacher. Your teacher puts it on the 3D printer.', 'Schick dein Design an deine Lehrkraft. Deine Lehrkraft gibt es an den 3D-Drucker.', 'Envoie ta création à ton enseignant. Ton enseignant la lance sur l’imprimante 3D.', 'Envía tu diseño a tu profe. Tu profe lo pone en la impresora 3D.'],
+    'Controleer je ontwerp en stuur het naar je leerkracht': ['Check your design and send it to your teacher', 'Prüfe dein Design und schick es an deine Lehrkraft', 'Vérifie ta création et envoie-la à ton enseignant', 'Revisa tu diseño y envíaselo a tu profe'],
     'Bewaar het bestand': ['Save the file', 'Datei speichern', 'Enregistrer le fichier', 'Guardar el archivo'],
     'Nog niet': ['Not yet', 'Noch nicht', 'Pas encore', 'Todavía no'],
     'Dat lukte niet': ['That did not work', 'Das hat nicht geklappt', 'Ça n’a pas marché', 'No ha funcionado'],
@@ -369,6 +374,12 @@
   var BED = { x: printer.x, y: printer.y, z: printer.z };
   var MIN_WAND = 1.2; // mm: drie banen van een 0,4-mondstuk; dunner breekt bij kinderen
   var BESTAND = '3mf'; // of 'stl': sommige printerprogramma's lezen alleen STL
+  /*
+   * Wie het printbestand maakt (13-12-2026, besluit eigenaar): 'zelf' (los geopend, de openbare editor: het kind bewaart
+   * het 3MF/STL) of 'leerkracht' (in de klas: het kind stuurt het ontwerp naar de leerkracht, gebeurtenis `insturen`).
+   * Het ontwerpbestand (.dabble) bewaren mag altijd.
+   */
+  var PRINTEN = 'zelf';
 
   /*
    * De kleuren van de klas: de filamenten die de leerkracht heeft (in de AMS, CFS of MMU, of op de plank). In het
@@ -608,14 +619,15 @@
     return CATS.map(function (c) { return { id: c[0], name: L(c[1]) }; });
   }
 
-  /** Instellingen van de leerkracht: {printer: id | {naam, x, y, z}, bestand: '3mf' | 'stl', modus, filamenten: [{naam, kleur}]}. */
+  /** Instellingen van de leerkracht: {printer: id | {naam, x, y, z}, bestand: '3mf' | 'stl', modus, filamenten: [{naam, kleur}], printen: 'leerkracht' | 'zelf'}. */
   function instellingen(i) {
     i = i || {};
     if (i.filamenten) zetFilamenten(i.filamenten);
     if (i.printer) { kiesPrinter(i.printer); vastGezet = true; }
     if (i.bestand === 'stl' || i.bestand === '3mf') BESTAND = i.bestand;
     if (i.modus === 'basis' || i.modus === 'gevorderd') zetModus(i.modus, true);
-    return { printer: Object.assign({}, printer), bestand: BESTAND, modus: modus, printers: PRINTERS.map(function (p) { return Object.assign({}, p); }), filamenten: FILAMENTEN.map(function (f) { return Object.assign({}, f); }) };
+    if (i.printen === 'leerkracht' || i.printen === 'zelf') { PRINTEN = i.printen; zetPrinterTitel(); }
+    return { printer: Object.assign({}, printer), bestand: BESTAND, modus: modus, printen: PRINTEN, printers: PRINTERS.map(function (p) { return Object.assign({}, p); }), filamenten: FILAMENTEN.map(function (f) { return Object.assign({}, f); }) };
   }
 
   /* ------------------------------------------------------------------ wat weg mag */
@@ -662,12 +674,17 @@
       b.type = 'button';
       b.className = 'kind-printer';
       b.textContent = L('Naar de printer');
-      b.title = L('Controleer je ontwerp en bewaar het als bestand voor de 3D-printer');
       b.addEventListener('click', function () { naarDePrinter(); });
       bar.appendChild(b);
     }
+    zetPrinterTitel();
     if (app.nameInput) app.nameInput.title = L('De naam van je ontwerp');
     document.title = L('3D-ontwerpen');
+  }
+
+  function zetPrinterTitel() {
+    var b = document.querySelector('.kind-printer');
+    if (b) b.title = PRINTEN === 'leerkracht' ? L('Controleer je ontwerp en stuur het naar je leerkracht') : L('Controleer je ontwerp en bewaar het als bestand voor de 3D-printer');
   }
 
   function labelOp(knop, tekst) {
@@ -931,6 +948,86 @@
     return Object.keys(nrs).map(Number).sort(function (a, b) { return a - b; }).map(function (i) { return { nr: i + 1, naam: FILAMENTEN[i].naam, kleur: FILAMENTEN[i].kleur }; });
   }
 
+  /* ------------------------------------------------------------------ plaatje voor de galerij */
+  /*
+   * Een klein beeld van het ontwerp (13-12-2026) voor de galerij van de app: brugbericht `plaatje`. Een eigen
+   * renderer, los van het werkvlak: alleen de massieve vormen (geen raster, plaat, gaten of knoppen), in een vaste
+   * schuine kijkhoek (zoals de tegels in het vormpaneel), op een lichte achtergrond. Het resultaat is een data-URL
+   * (webp, anders jpeg) van hooguit `max` tekens: eerst de kwaliteit omlaag, dan kleiner.
+   */
+  var PLAATJE_MAX = 4000;
+  var plaatjeR = null;
+  function plaatje(opt) {
+    opt = opt || {};
+    var T = lib.THREE;
+    var breed = Math.max(32, Math.min(640, Math.round(Number(opt.breed) || 160)));
+    var hoog = Math.max(24, Math.min(480, Math.round(Number(opt.hoog) || 120)));
+    var max = Math.max(500, Math.min(PLAATJE_MAX, Number(opt.max) || PLAATJE_MAX));
+    var kwaliteit = Math.max(0.1, Math.min(0.95, Number(opt.kwaliteit) || 0.72));
+    var R = 2; // twee keer zo groot renderen en verkleinen: zachte randen
+    if (!plaatjeR) {
+      plaatjeR = new T.WebGLRenderer({ antialias: true, alpha: false, preserveDrawingBuffer: true });
+      plaatjeR.setPixelRatio(1);
+    }
+    plaatjeR.setSize(breed * R, hoog * R, false);
+    plaatjeR.setClearColor(0xe9eef4, 1);
+    var scene = new T.Scene();
+    scene.add(new T.HemisphereLight(0xffffff, 0x8a8f99, 1.35));
+    var licht = new T.DirectionalLight(0xffffff, 1.7);
+    licht.position.set(-0.6, -1, 1.6);
+    scene.add(licht);
+    var mat = new T.MeshStandardMaterial({ roughness: 0.6, metalness: 0.03, vertexColors: true, color: 0xffffff });
+    var doos = new T.Box3(), geos = [];
+    lijstVan(app.editor).forEach(function (n) {
+      var g = lib.geometry.bakedWorldGeometry(n, true);
+      geos.push(g);
+      g.computeBoundingBox();
+      doos.union(g.boundingBox);
+      scene.add(new T.Mesh(g, mat));
+    });
+    if (doos.isEmpty()) doos.set(new T.Vector3(-20, -20, 0), new T.Vector3(20, 20, 20));
+    var bol = doos.getBoundingSphere(new T.Sphere());
+    var asp = breed / hoog;
+    var cam = new T.OrthographicCamera(-1, 1, 1, -1, 0.1, bol.radius * 8 + 50);
+    cam.up.set(0, 0, 1);
+    var richting = new T.Vector3(0.55, -0.95, 0.62).normalize();
+    cam.position.copy(bol.center).addScaledVector(richting, bol.radius * 4 + 20);
+    cam.lookAt(bol.center);
+    cam.updateMatrixWorld(true);
+    /* strak om de hoeken van de doos (in beeld), met een rand van 8% */
+    var inv = cam.matrixWorldInverse, x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+    [doos.min, doos.max].forEach(function (a) { [doos.min, doos.max].forEach(function (b) { [doos.min, doos.max].forEach(function (c) {
+      var v = new T.Vector3(a.x, b.y, c.z).applyMatrix4(inv);
+      x0 = Math.min(x0, v.x); x1 = Math.max(x1, v.x); y0 = Math.min(y0, v.y); y1 = Math.max(y1, v.y);
+    }); }); });
+    var mx = (x0 + x1) / 2, my = (y0 + y1) / 2, hw = Math.max((x1 - x0) / 2, ((y1 - y0) / 2) * asp, 1) * 1.08;
+    cam.left = mx - hw; cam.right = mx + hw; cam.top = my + hw / asp; cam.bottom = my - hw / asp;
+    cam.updateProjectionMatrix();
+    plaatjeR.render(scene, cam);
+    geos.forEach(function (g) { g.dispose(); });
+    mat.dispose();
+    /* verkleinen naar een 2D-canvas en inpakken tot het past */
+    var c = document.createElement('canvas');
+    var teken = function (w, h) {
+      c.width = w; c.height = h;
+      var ctx = c.getContext('2d');
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(plaatjeR.domElement, 0, 0, w, h);
+    };
+    var w = breed, h = hoog, uit = null;
+    for (var ronde = 0; ronde < 8 && !uit; ronde++) {
+      teken(w, h);
+      var webp = c.toDataURL('image/webp', 0.5).indexOf('data:image/webp') === 0;
+      var mime = webp ? 'image/webp' : 'image/jpeg';
+      for (var q = kwaliteit; q >= 0.2 && !uit; q -= 0.1) {
+        var d = c.toDataURL(mime, q);
+        if (d.length <= max) uit = d;
+      }
+      w = Math.max(24, Math.round(w * 0.8)); h = Math.max(18, Math.round(h * 0.8));
+    }
+    return { plaatje: uit, breed: c.width, hoog: c.height };
+  }
+
   function bewaar(b) {
     var a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([b.data], { type: b.soort === 'stl' ? 'model/stl' : 'model/3mf' }));
@@ -961,6 +1058,7 @@
       b.type = 'button';
       b.textContent = L(k.tekst);
       if (k.hoofd) b.className = 'hoofd';
+      if (k.qa) b.setAttribute('data-qa', k.qa);
       b.addEventListener('click', function () { v.remove(); if (k.doe) k.doe(); });
       rij.appendChild(b);
     });
@@ -1026,7 +1124,17 @@
       kl.forEach(function (k) { var v = document.createElement('span'); v.className = 'kind-stip'; v.style.background = k.kleur; v.title = k.naam; kleurRegel.appendChild(v); });
     }
     var maat = c.maat ? p(L('Grootte: ') + [c.maat[0], c.maat[1], c.maat[2]].map(function (x) { return getal(x / 10); }).join(' × ') + ' cm', null, true) : null;
-    venster(lijst.length ? 'Bijna goed' : 'Je ontwerp kan geprint worden', [maat, kleurRegel, printerRegel()].concat(lijst).concat([p('Je krijgt een bestand. Je leerkracht zet het op de 3D-printer.')]).filter(Boolean), [
+    var titel = lijst.length ? 'Bijna goed' : 'Je ontwerp kan geprint worden';
+    var regels = [maat, kleurRegel, printerRegel()].concat(lijst);
+    if (PRINTEN === 'leerkracht') {
+      /* In de klas print alleen de leerkracht: het kind stuurt het ontwerp, de app doet het echte insturen. */
+      venster(titel, regels.concat([p('Stuur je ontwerp naar je leerkracht. Je leerkracht zet het op de 3D-printer.')]).filter(Boolean), [
+        { tekst: 'Stuur naar je leerkracht', hoofd: true, qa: 'kind-insturen', doe: function () { melden('insturen', { naam: app.editor.doc.name || L('Mijn ontwerp') }); } },
+        { tekst: 'Nog niet' },
+      ]);
+      return;
+    }
+    venster(titel, regels.concat([p('Je krijgt een bestand. Je leerkracht zet het op de 3D-printer.')]).filter(Boolean), [
       { tekst: 'Bewaar het bestand', hoofd: true, doe: async function () {
         try { var b = await printbestand(); bewaar(b); melden('geprint', { naam: b.naam }); } catch (e) { venster('Dat lukte niet', [p(String(e && e.message || e), null, true)], [{ tekst: 'Oké', hoofd: true }]); }
       } },
@@ -1162,6 +1270,8 @@
       uitkomst: uitkomst,
       bewaarOntwerp: bewaarOntwerp,
       printbestand: printbestand,
+      plaatje: plaatje,
+      printen: function () { return PRINTEN; },
       opWijziging: function (f) { wijzigLuisteraars.push(f); },
       melder: function (f) { melder = f; },
       VORMEN: VORMEN.map(function (v) { return v[0]; }),

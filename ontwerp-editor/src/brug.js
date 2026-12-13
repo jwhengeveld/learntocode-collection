@@ -13,9 +13,9 @@
     opEerste: function () {
       if (gereed) brug.meld('gereed', { ok: true });
     },
-    kan: ['laad', 'project', 'beperk', 'instellingen', 'controleer', 'printbestand'],
+    kan: ['laad', 'project', 'beperk', 'instellingen', 'controleer', 'printbestand', 'plaatje'],
     hallo: function () {
-      return { vormen: k.VORMEN.slice(), alleVormen: k.alleVormen(), printers: k.PRINTERS.map(function (p) { return { id: p.id, naam: p.naam, x: p.x, y: p.y, z: p.z }; }) };
+      return { printen: k.printen(), vormen: k.VORMEN.slice(), alleVormen: k.alleVormen(), printers: k.PRINTERS.map(function (p) { return { id: p.id, naam: p.naam, x: p.x, y: p.y, z: p.z }; }) };
     },
     bij: {
       laad: function (b) {
@@ -45,6 +45,12 @@
       controleer: function () {
         return k.klaar().then(function () {
           return k.uitkomst();
+        });
+      },
+      /* Een klein beeld voor de galerij: {breed?, hoog?, kwaliteit?} → {plaatje: data-URL ≤ 4000 tekens}. */
+      plaatje: function (b) {
+        return k.klaar().then(function () {
+          return { plaatje: k.plaatje(b).plaatje };
         });
       },
       printbestand: function () {

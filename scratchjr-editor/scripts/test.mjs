@@ -75,6 +75,23 @@ async function ronde(naam, viewport, aanraak) {
   check('laad (leeg project) → geladen', leeg.geladen === true, (Date.now() - t0) + ' ms vanaf openen');
   await p.screenshot({ path: SHOTS + naam + '-1-leeg.png' });
 
+  // Plaatje (13-12-2026): het podium met de figuur (het standaarddier) als data-URL ≤ 4000 tekens, een echt beeld.
+  const pl = await vraag('plaatje');
+  const beeld = typeof pl.plaatje === 'string' ? await p.evaluate(async (url) => {
+    const img = new Image(); img.src = url; await img.decode();
+    const c = document.createElement('canvas'); c.width = img.naturalWidth; c.height = img.naturalHeight;
+    const ctx = c.getContext('2d'); ctx.drawImage(img, 0, 0);
+    const d = ctx.getImageData(0, 0, c.width, c.height).data; const kleuren = new Set(); let anders = 0;
+    for (let i = 0; i < d.length; i += 4) { kleuren.add((d[i] >> 4) + ',' + (d[i + 1] >> 4) + ',' + (d[i + 2] >> 4)); if (Math.abs(d[i] - d[0]) + Math.abs(d[i + 1] - d[1]) + Math.abs(d[i + 2] - d[2]) > 60) anders++; }
+    return { w: c.width, h: c.height, kleuren: kleuren.size, anders: anders / (d.length / 4) };
+  }, pl.plaatje) : null;
+  check('plaatje → data-URL ≤ 4000 tekens, een echt beeld met de figuur',
+    !!beeld && /^data:image\/(webp|jpeg);base64,/.test(pl.plaatje) && pl.plaatje.length <= 4000 && beeld.w >= 100 && beeld.kleuren > 8 && beeld.anders > 0.01,
+    pl.plaatje ? `${pl.plaatje.slice(5, pl.plaatje.indexOf(';'))} ${beeld && beeld.w}×${beeld && beeld.h}, ${pl.plaatje.length} tekens, ${beeld && beeld.kleuren} kleuren, ${beeld && Math.round(beeld.anders * 100)}% niet achtergrond` : JSON.stringify(pl));
+  if (pl.plaatje) fs.writeFileSync(SHOTS + naam + '-plaatje.' + (pl.plaatje.startsWith('data:image/webp') ? 'webp' : 'jpg'), Buffer.from(pl.plaatje.split(',')[1], 'base64'));
+  const pg = await vraag('plaatje', { breed: 480, hoog: 360, kwaliteit: 0.95 });
+  check('plaatje groot gevraagd → toch ≤ 4000 tekens', typeof pg.plaatje === 'string' && pg.plaatje.length <= 4000, String(pg.plaatje && pg.plaatje.length));
+
   // Gele categorie (triggers), groene vlag-blok naar het script
   await tik(p, await midden(frame(), categorie(0)), aanraak);
   const vlag = await midden(frame(), paletBlok('onflag'));
@@ -123,6 +140,16 @@ async function ronde(naam, viewport, aanraak) {
   await wacht(1200);
   const gb = await p.evaluate(() => window.gebeurtenissen.slice());
   check("gebeurtenis 'gewijzigd'", gb.includes('gewijzigd'), JSON.stringify(gb));
+  const gw = await p.evaluate(() => window.berichten.filter((m) => m.soort === 'gewijzigd'));
+  const meeOps = (gw.at(-1)?.project?.data?.json?.['page 1']?.sprites || []).length;
+  check("'gewijzigd' stuurt het project mee", !!gw.at(-1)?.project?.data?.json?.pages && gw.at(-1).project.editor === 'scratchjr' && meeOps >= 1, JSON.stringify(gw.at(-1)?.project || {}).length + ' tekens');
+  // hooguit één keer per 2 s: vijf wijzigingen, elk na 900 ms (dus steeds na de rust van 800 ms)
+  await p.evaluate(() => { window.berichten.length = 0; });
+  for (let i = 0; i < 5; i++) { await frame().evaluate(() => { window.ScratchJr.changed = true; }); await wacht(900); }
+  await wacht(2500);
+  const tijden = await p.evaluate(() => window.berichten.filter((m) => m.soort === 'gewijzigd').map((m) => m.tijd));
+  const gaten = tijden.slice(1).map((t, i) => t - tijden[i]);
+  check("'gewijzigd' hooguit één keer per 2 s", tijden.length >= 2 && tijden.length <= 3 && gaten.every((g) => g >= 1900), `${tijden.length} meldingen, tussenpozen ${gaten.join(', ')} ms`);
   const c3 = await vraag('controleer');
   fs.writeFileSync(SHOTS + naam + '-controleer.json', JSON.stringify(c3.paginas, null, 1));
   await p.screenshot({ path: SHOTS + naam + '-4-eind.png' });

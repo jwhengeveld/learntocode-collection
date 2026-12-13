@@ -47,9 +47,18 @@ De editor weet dus niets van lessen: hij laadt, bewaart, beperkt, licht op, voer
 | `stop` | | `{}` |
 | `controleer` | `antwoorden?`, `maxMs?`, `klik?`, `start?`, `duur?`, `toetsen?` | de uitkomst (hieronder) |
 | `flash` | `vraag?` (makecode) | `{gelukt}`, of `{gelukt: false, reden, naam, hex}` (hieronder) |
+| `plaatje` | `breed?`, `hoog?`, `kwaliteit?` (ontwerp, scratchjr) | `{plaatje}`: een klein beeld als data-URL, voor de galerij (hieronder) |
 
 `hallo` blijft de app herhalen tot er antwoord komt (de editor laadt). Een `soort` die niet in `kan` staat, geeft
 een fout. Een editor mag eigen extra's hebben (Scratch: `plaatje`, `sprite`); die staan dan ook in `kan`.
+
+### `plaatje`: een klein beeld voor de galerij
+
+De app bewaart bij elk werk een plaatje van hooguit 4 kB (sommie: `docs/digitaal-ronde-2/galerij-spec.md`). Ontwerp en
+ScratchJr maken het zelf zo klein: `plaatje {breed?, hoog?, kwaliteit?}` → `{plaatje}`, een data-URL (`image/webp`,
+of `image/jpeg` als de browser geen webp maakt) van **hooguit 4000 tekens**. Standaard 160 × 120; past het niet, dan
+gaat eerst de kwaliteit omlaag en daarna de maat (steeds × 0,8). Dus: vraag gerust groter, je krijgt nooit meer dan
+4000 tekens, maar wel soms een kleiner beeld. Scratch geeft een jpeg van 240 × 180 (zonder grens).
 
 ### Het project: één vorm
 
@@ -137,8 +146,9 @@ doelen staan in `stroom-editor/src/kring.ts`, zonder browser; een app die zelf w
 ### 3D-ontwerpen (ontwerp)
 
 De editor (`ontwerp-editor/`, Apache-2.0) is DabbleCAD met een kinderlaag (`src/kind.js`): alleen de 3D-werkplaats,
-een kleine set vormen, Nederlands, één knop **Naar de printer** (eerst een controle in kindertaal, dan een 3MF-bestand).
-Het ontwerp blijft in de browser; zonder app bewaart de editor het in `localStorage`.
+een kleine set vormen, Nederlands, één knop **Naar de printer** (eerst een controle in kindertaal, dan een 3MF-bestand;
+in de klas: **Stuur naar je leerkracht**, zie `printen`). Het ontwerp blijft in de browser; zonder app bewaart de editor
+het in `localStorage`.
 
 - `data`: het ontwerp als object (`serializeDoc` van DabbleCAD, zonder laser en CNC). Bewaar het zoals het is. `laad`
   zonder `project`, of met `nodes: []`, begint een leeg ontwerp ("Mijn ontwerp").
@@ -148,7 +158,7 @@ Het ontwerp blijft in de browser; zonder app bewaart de editor het in `localStor
   in categorieën die het kind zelf kiest. Niet: `scribble`, `sketch`, `relief` (tekenvensters).
 - `beperk {vormen}` (of `laad.beperk.vormen`): alleen die vormen in het paneel, in die volgorde, ook van buiten de basis;
   de categoriekeuze verdwijnt dan. `null` of leeg = alle. Antwoord `{vormen}`.
-- `instellingen {printer?, bestand?, modus?, filamenten?}` (of `laad.instellingen`), van de leerkracht: `printer` is een id uit
+- `instellingen {printer?, bestand?, modus?, filamenten?, printen?}` (of `laad.instellingen`), van de leerkracht: `printer` is een id uit
   `hallo.printers` (`bambu-a1-mini`, `prusa-mk4`, `ender-3`, …, standaard `standaard` = 18 × 18 × 18 cm) of eigen maten
   `{naam, x, y, z}` in mm (50 tot 1000). Het werkvlak krijgt de maat van de plaat en de controle kijkt of het past; het
   kind kan de printer dan niet zelf wisselen (los geopend wel, of met `?printer=<id>`). `bestand`: `3mf` (standaard) of
@@ -156,7 +166,12 @@ Het ontwerp blijft in de browser; zonder app bewaart de editor het in `localStor
   een AMS of CFS heeft er 4, de MMU3 5); standaard wit, zwart, rood, blauw; een lege lijst = de standaard. Het kind kiest
   per vorm een kleur uit dit palet (met naam, geen eigen kleur); een nieuwe vorm krijgt de dichtstbijzijnde klaskleur;
   Samenvoegen houdt per deel zijn kleur ("Elk deel zijn eigen kleur" staat aan); een gat heeft geen kleur. Filament `n`
-  is de `n`-de kleur van de lijst. Antwoord `{printer, bestand, modus, printers, filamenten}`.
+  is de `n`-de kleur van de lijst. `printen` (13-12-2026, besluit eigenaar: alleen de leerkracht exporteert of print een
+  3D-ontwerp): `'zelf'` (standaard, ook los geopend: de openbare editor) of `'leerkracht'`. Bij `'leerkracht'` maakt het
+  kind geen printbestand: **Naar de printer** doet de controle in kindertaal en eindigt met **Stuur naar je leerkracht**,
+  dat de gebeurtenis `insturen {naam}` stuurt (de app doet het echte insturen). Het ontwerpbestand (`.dabble`) bewaren
+  via het menu Bestand mag wel; `printbestand` via de brug blijft werken (voor de leerkracht en de slicer). Antwoord
+  `{printer, bestand, modus, printen, printers, filamenten}`; `hallo` heeft ook `printen`.
 - `controleer` → `{ok, vormen, aantal, soorten, gaten, gatGemaakt, teksten, maat, print, printer, kleuren}`:
   - `vormen`: per vorm bovenaan `{soort, naam, gat, kleur, filament, maat: [x, y, z] mm, onder: mm boven de plaat, tekst?,
     delen?}` (`soort` is de soort van DabbleCAD, of `groep` met `delen`; `filament`: nummer van de klaskleur, `null` bij
@@ -173,9 +188,31 @@ Het ontwerp blijft in de browser; zonder app bewaart de editor het in `localStor
   `Metadata/model_settings.config` met per onderdeel het filament (`extruder`, zoals Bambu Studio en OrcaSlicer lezen)
   en `Metadata/filamenten.json` (`[{nr, naam, kleur}]`). Wie geen kleuren leest, krijgt gewoon de vorm. STL heeft geen
   kleuren.
+- `plaatje {breed?, hoog?, kwaliteit?}` → `{plaatje}` (zie boven): de massieve vormen in een vaste schuine kijkhoek (zoals
+  de tegels in het vormpaneel), strak ingekaderd op een lichte achtergrond, zonder raster, plaat, gaten of knoppen. Een
+  eigen renderer, los van het werkvlak: de kijkhoek van het kind verandert niets. Leeg ontwerp: alleen de achtergrond.
 - Het rechtermuismenu heeft alleen wat een kind gebruikt (kopiëren, plakken, samenvoegen, gat maken, uitlijnen, …).
 - Gebeurtenissen: `gereed` (de editor staat), `gewijzigd {project}` (600 ms na de laatste wijziging), `geprint {naam}`
-  (het kind bewaarde zelf het bestand via Naar de printer).
+  (het kind bewaarde zelf het bestand via Naar de printer, bij `printen: 'zelf'`), `insturen {naam}` (het kind koos
+  Stuur naar je leerkracht, bij `printen: 'leerkracht'`; `naam` is de naam van het ontwerp).
+
+### ScratchJr (scratchjr)
+
+De editor (`scratchjr-editor/`, BSD-3-Clause) is ScratchJr Desktop Reborn met een eigen host (`public/brug.js`): alles
+in het geheugen, geen opnemen, camera, delen, importeren of exporteren; de taal uit `?taal=`.
+
+- `laad {project}` → `{geladen: true}` zodra de editor klaar is; stond er al een project open, dan herlaadt de editor
+  zichzelf eerst (ScratchJr opent maar één project per keer) en antwoordt daarna.
+- `project` → `{project: {editor: 'scratchjr', formaat: 'scratchjr', data: {json, media}}}`; `media` heeft alleen eigen
+  tekeningen en geluiden (base64), niet wat uit de bibliotheek komt.
+- `controleer` → `{paginas}`: per pagina de figuren met naam, soort, kostuum, plek, thuisplek en scripts.
+- `voeruit` / `stop`: de groene vlag / alles stoppen.
+- `plaatje {breed?, hoog?, kwaliteit?}` → `{plaatje}` (zie boven): het podium van de huidige pagina (achtergrond en
+  zichtbare figuren, getekend door ScratchJr zelf, `Page.renderStageToCanvas`), zonder knoppen of raster. Een andere
+  verhouding dan 4:3 wordt in het midden bijgesneden.
+- Gebeurtenissen: `gewijzigd {project?}`: 800 ms na de laatste wijziging, **hooguit één keer per 2 s**, met het project
+  erbij (dezelfde envelop als `project`) zolang dat kleiner is dan 1,5 miljoen tekens; anders zonder, en vraagt de app
+  het zelf op.
 
 ### Slicer (slicer)
 
@@ -190,7 +227,8 @@ als er in één kleur geprint wordt), `hallo.printers[].wisselaar` zegt welke wi
 
 | soort | velden |
 |---|---|
-| `gewijzigd` | `project?` (als dat goedkoop is: hedy, edublocks, trinket; anders vraagt de app het zelf op) |
+| `gewijzigd` | `project?` (als dat goedkoop is: hedy, edublocks, trinket, ontwerp, scratchjr (hooguit 1× per 2 s); anders vraagt de app het zelf op) |
+| `insturen` | `{naam}`: het kind stuurt zijn werk naar de leerkracht (ontwerp, bij `printen: 'leerkracht'`); de app doet het insturen |
 | `uitgevoerd` | `{ok, fout?}`: het kind klikte zelf op uitvoeren |
 | `gereed` | `{ok, tekst?}`: een zware onderdeel is geladen (hedy: Pyodide; makecode: de editor) |
 
@@ -200,11 +238,11 @@ als er in één kleur geprint wordt), `hallo.printers[].wisselaar` zegt welke wi
 |---|---|---|---|---|---|---|---|---|
 | scratch | ja | ja (sb3, json) | `blokken` (opcodes) | blok (opcode of id) gloeit | ja | ja | gedrag | plaatje, sprite |
 | hedy | ja | ja | nee (het level beperkt) | regel | ja | ja | ja | |
-| scratchjr | ja | ja | nee | nee | ja | ja | blokken en plekken | |
+| scratchjr | ja | ja | nee | nee | ja | ja | blokken en plekken | plaatje |
 | edublocks | ja | ja | `categorieen` | blok (type of id) | ja | ja | ja | |
 | trinket | ja | ja | nee | regel (en bestand) | ja | ja | ja | |
 | stroom | ja (`beperk`, `labels`, `namen`, `weergave`, `stand` mogen mee) | ja | bij `laad`: `bak`, `vast`, `bouwen`, `categorieen` | nee | Uitproberen | Bouwen | doelregels | `weergave` |
-| ontwerp | ja (`beperk`, `instellingen` mogen mee) | ja | `vormen` | nee | nee | nee | vormen, gaten, tekst, print | instellingen, printbestand |
+| ontwerp | ja (`beperk`, `instellingen` mogen mee) | ja | `vormen` | nee | nee | nee | vormen, gaten, tekst, print | instellingen (`printen`), printbestand, plaatje |
 | makecode | ja (`beperk` mag mee) | ja | `blokken` (blok-id's) of `categorieen` (namespaces: `basic`, `input`, `led`, …) | nee | simulator | simulator | blokken en `main.ts` | flash |
 
 ### `flash`: het programma op de micro:bit (makecode)
