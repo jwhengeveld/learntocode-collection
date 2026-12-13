@@ -21,7 +21,7 @@ const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
  *   instellingen  object voor project_settings.config
  *   plaatjes   {plate_1.png?, plate_1_small.png?} als Uint8Array (PNG)
  *   objecten   [{id, naam, bbox: [x0,y0,x1,y1], oppervlak}] voor plate_1.json
- *   laaghoogte, spuitkop, bedType, kleur
+ *   laaghoogte, spuitkop, bedType, kleur, eersteFilament (0-based: het eerste filament in de G-code)
  */
 export function maakGcode3mf(a) {
   const si = a.info || {};
@@ -50,7 +50,7 @@ export function maakGcode3mf(a) {
     <metadata key="support_material_on_wipe_tower" value="false"/>
     <metadata key="filament_maps" value="${esc((si.filament_maps || [1]).join(' '))}"/>
 ${(si.objects || []).map((o) => `    <object identify_id="${esc(o.identify_id)}" name="${esc(o.name)}" skipped="${o.skipped ? 'true' : 'false'}" />`).join('\n')}
-${(si.filaments || []).map((x) => `    <filament id="${esc(x.id)}" tray_info_idx="${esc(x.tray_info_idx ?? '')}" type="${esc(x.type ?? 'PLA')}" color="${esc(x.color ?? '#FFFFFF')}" used_m="${Number(x.used_m ?? 0).toFixed(2)}" used_g="${Number(x.used_g ?? 0).toFixed(2)}" />`).join('\n')}
+${(si.filaments || []).map((x) => `    <filament id="${esc(x.id)}" tray_info_idx="${esc(x.tray_info_idx ?? '')}" type="${esc(x.type ?? 'PLA')}" color="${esc(x.color ?? '#FFFFFF')}" used_m="${Number(x.used_m ?? 0).toFixed(2)}" used_g="${Number(x.used_g ?? 0).toFixed(2)}" used_for_object="${x.used_for_object === false ? 'false' : 'true'}" used_for_support="${x.used_for_support ? 'true' : 'false'}" total_load_time="${Number(x.total_load_time ?? 0)}" total_unload_time="${Number(x.total_unload_time ?? 0)}" />`).join('\n')}
 ${(si.warnings || []).map((w) => `    <warning msg="${esc(w.msg)}" level="${esc(w.level)}" error_code ="${esc(w.error_code)}"  />`).join('\n')}
   </plate>
 </config>
@@ -73,9 +73,10 @@ ${plaatMeta.map(([k, v]) => `    <metadata key="${k}" value="${esc(v)}"/>`).join
     bbox_all: alles,
     bbox_objects: objecten.map((o, i) => ({ area: o.oppervlak ?? 0, bbox: o.bbox, id: (si.objects?.[i]?.identify_id) ?? i + 1, layer_height: a.laaghoogte ?? 0.2, name: o.naam })),
     bed_type: a.bedType ?? 'textured_plate',
-    filament_colors: [f.color ?? a.kleur ?? '#F2F2F2'],
-    filament_ids: [0],
-    first_extruder: 0,
+    // zoals Bambu Studio: de gebruikte filamenten (id vanaf 0) met hun kleur, en het eerste filament
+    filament_colors: si.filaments?.length ? si.filaments.map((x) => x.color ?? '#FFFFFF') : [f.color ?? a.kleur ?? '#F2F2F2'],
+    filament_ids: si.filaments?.length ? si.filaments.map((x) => Number(x.id) - 1) : [0],
+    first_extruder: a.eersteFilament ?? (si.filaments?.length ? Number(si.filaments[0].id) - 1 : 0),
     is_seq_print: false,
     nozzle_diameter: Number(si.nozzle_diameters ?? a.spuitkop ?? 0.4),
     version: 2,

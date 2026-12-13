@@ -268,6 +268,80 @@ try {
   assert.deepEqual(maat, [30, 20, 24]);
   ok('3MF met twee delen: één ontwerp van 30 × 20 × 24 mm');
 
+  /* ---- 3b. kleuren (filamentwisselaar) ---- */
+  console.log('3b. kleuren');
+  {
+    const emma = M.sleutelhangerNaam3MF().toString('base64');
+    // een tweede ontwerp met hetzelfde rood: blauw plaatje, rode letters
+    const sam = M.ontwerp3MF([{ tris: M.sleutelhangerDriehoeken({ L: 50, B: 24, D: 3, r: 3, n: 48 }), filament: 4 }, { tris: M.balk(20, 6, 3, 34, 18, 5), filament: 3 }], { naam: 'sam' }).toString('base64');
+    const laadKleur = (instellingen) => ouder.evaluate(async (emma, sam, instellingen) => {
+      const b = (x) => Uint8Array.from(atob(x), (c) => c.charCodeAt(0)).buffer;
+      const bestanden = [{ id: 'emma', naam: 'Emma', data: b(emma), soort: '3mf' }, { id: 'sam', naam: 'Sam', data: b(sam), soort: '3mf' }];
+      return window.vraag('laad', { bestanden, opPlaat: ['emma', 'sam'], instellingen });
+    }, emma, sam, instellingen);
+    // zonder wisselaar: kleuren zichtbaar, de slicer zegt dat het in één kleur wordt
+    let r = await laadKleur({ printer: 'bambu-a1', kwaliteit: 'standaard', steun: false, rand: false, wisselaar: 0 });
+    assert.deepEqual(r.ontwerpen.find((o) => o.id === 'emma').kleuren.map((k) => k.naam), ['wit', 'rood', 'blauw']);
+    assert.match(await frame.$eval('#kleuren-hulp', (e) => e.textContent), /in één kleur geprint/);
+    assert.deepEqual(await frame.$$eval('#wisselaar option', (o) => o.map((x) => x.textContent)), ['Geen (één kleur)', 'AMS lite (4 sloten)']);
+    let s1 = await ouder.evaluate(() => window.vraag('slice'));
+    assert.equal(s1.kleuren, null);
+    ok('A1 zonder AMS lite: kleuren in de ontwerpen, melding "in één kleur", slice zonder wissels');
+    // met AMS lite: drie sloten, hetzelfde rood deelt een slot, toren op de plaat
+    r = await laadKleur({ printer: 'bambu-a1', wisselaar: 4 });
+    const slot = (id, naam) => r.ontwerpen.find((o) => o.id === id).kleuren.find((k) => k.naam === naam)?.slot;
+    assert.equal(slot('emma', 'rood'), slot('sam', 'rood'), JSON.stringify(r.ontwerpen));
+    assert.equal(new Set([slot('emma', 'wit'), slot('emma', 'rood'), slot('emma', 'blauw')]).size, 3);
+    assert.equal(slot('emma', 'blauw'), slot('sam', 'blauw'));
+    assert.equal(await frame.$$eval('#sloten li', (l) => l.length), 4);
+    assert.equal(await frame.$$eval('#sloten li.gebruikt', (l) => l.length), 3);
+    const ok3 = await frame.evaluate(() => Object.values(window.__slicer.staat.controle).every((c) => c.ok) && window.__slicer.staat.profiel && document.getElementById('vulling-rij').hidden === false);
+    assert.ok(ok3, 'ontwerpen naast de toren, keuze spoelen in de vulling zichtbaar');
+    await ouder.screenshot({ path: path.join(uitMap, 'scherm-kleuren-plaat.png') });
+    s1 = await ouder.evaluate(() => window.vraag('slice'));
+    assert.ok(s1.kleuren && s1.kleuren.wissels > 0 && s1.kleuren.spoelGram > 0, JSON.stringify(s1.kleuren));
+    assert.equal(s1.kleuren.sloten.length, 3);
+    assert.match(await frame.$eval('#kleur-uitkomst', (e) => e.textContent), /3 kleuren, \d+ wissels\. Extra voor het wisselen/);
+    await ouder.screenshot({ path: path.join(uitMap, 'scherm-kleuren-lagen.png') });
+    const b3 = await ouder.evaluate(async () => {
+      const a = await window.vraag('bestand');
+      const u8 = new Uint8Array(a.data);
+      let s = '';
+      for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000));
+      return btoa(s);
+    });
+    const z3 = unzipSync(new Uint8Array(Buffer.from(b3, 'base64')));
+    fs.writeFileSync(path.join(uitMap, 'kleuren-a1.gcode.3mf'), Buffer.from(b3, 'base64'));
+    const si3 = strFromU8(z3['Metadata/slice_info.config']);
+    const fl3 = [...si3.matchAll(/<filament id="(\d+)" [^>]*color="([^"]+)" used_m="[\d.]+" used_g="([\d.]+)"/g)];
+    assert.equal(fl3.length, 3);
+    assert.deepEqual(fl3.map((x) => x[2]).sort(), ['#1E88E5', '#E53935', '#FFFFFF']);
+    assert.ok(fl3.every((x) => Number(x[3]) > 0));
+    const pj3 = JSON.parse(strFromU8(z3['Metadata/plate_1.json']));
+    assert.equal(pj3.filament_colors.length, 3);
+    assert.deepEqual(JSON.parse(strFromU8(z3['Metadata/project_settings.config'])).filament_colour.length, 3);
+    const g3 = strFromU8(z3['Metadata/plate_1.gcode']);
+    assert.ok(/^M620 S1A/m.test(g3) && /^M620 S2A/m.test(g3));
+    ok(`A1 + AMS lite: Emma en Sam delen het rode slot, toren vrij, ${s1.kleuren.wissels} wissels, +${s1.kleuren.spoelGram} g; .gcode.3mf met 3 filamenten (kleur, gram) in slice_info en plate_1.json`);
+    // heel Sam in één slot, en sloten van de leerkracht op een P1S met 2 AMS
+    await laadKleur({ printer: 'bambu-p1s', wisselaar: 8, sloten: [{ kleur: '#FFFFFF', naam: 'wit' }, { kleur: '#1A1A1A', naam: 'zwart' }, { kleur: '#E53935', naam: 'rood' }, { kleur: '#1E88E5', naam: 'blauw' }], koppel: { sam: 2 } });
+    const st3 = await frame.evaluate(() => window.__slicer.staat.ontwerpen.map((o) => ({ id: o.id, eenSlot: o.eenSlot, koppel: Object.values(o.koppel) })));
+    assert.deepEqual(st3.find((o) => o.id === 'emma').koppel.sort(), [1, 3, 4]);
+    assert.equal(st3.find((o) => o.id === 'sam').eenSlot, 2);
+    assert.equal(await frame.$$eval('#sloten li', (l) => l.length), 8);
+    const s2 = await ouder.evaluate(() => window.vraag('slice'));
+    assert.deepEqual(s2.kleuren.sloten.map((x) => x.slot).sort(), [1, 2, 3, 4]);
+    ok('P1S met 2 × AMS (8 sloten), sloten van de leerkracht: wit 1, rood 3, blauw 4; Sam helemaal in slot 2 (zwart)');
+    // MK4S + MMU3: standaard aan (5 sloten)
+    await laadKleur({ printer: 'prusa-mk4s-mmu3' });
+    assert.equal(await frame.$eval('#wisselaar', (e) => e.value), '5');
+    const s4 = await ouder.evaluate(() => window.vraag('slice'));
+    assert.ok(s4.kleuren.wissels > 0);
+    ok(`Prusa MK4S + MMU3: wisselaar staat aan (5 sloten), ${s4.kleuren.wissels} wissels`);
+    // terug naar de A1 mini zonder wisselaar (de pagina's hieronder lezen dezelfde opslag)
+    await laadKleur({ printer: 'bambu-a1-mini', wisselaar: 0 });
+  }
+
   /* ---- 4. Bambuddy ---- */
   console.log('4. Bambuddy (nagebootst)');
   const vulBambuddy = async (pg) => {
@@ -325,7 +399,9 @@ function controleerGcode(tekst, profiel, id) {
   const verwacht = {
     'bambu-a1-mini': /;===== machine: A1 mini/, 'bambu-a1': /;===== machine: A1 =/, 'bambu-p1s': /;===== machine: P1S|M1002 gcode_claim_action/, 'bambu-x1c': /M1002 gcode_claim_action/, 'bambu-p1p': /M1002 gcode_claim_action/, 'bambu-p2s': /M1002|G28/, 'bambu-h2s': /M1002|G28/,
     'prusa-mk4': /M862\.3 P "MK4"/, 'prusa-mk4s': /M862\.3 P "MK4S"/, 'prusa-mini': /M862\.3 P "MINI"/,
+    'prusa-mk4s-mmu3': /M862\.3 P "MK4S"[\s\S]*M862\.6 P "MMU3"/, 'prusa-mk4-mmu3': /M862\.3 P "MK4"[\s\S]*M862\.6 P "MMU3"/,
     'creality-ender-3-v3': /START_PRINT EXTRUDER_TEMP=\d+ BED_TEMP=\d+/, 'creality-k1': /START_PRINT|print_start|G28/i,
+    'creality-k1-cfs': /START_PRINT EXTRUDER_TEMP=\d+ BED_TEMP=\d+/, 'creality-k2': /START_PRINT|G28/,
     'flashforge-ad5m': /G28|M190/, 'ultimaker-s5': /^;START_OF_HEADER/,
   };
   const sleutel = id.replace(/ \(.*/, '');

@@ -128,3 +128,14 @@ function controleerEen(kand, anderen, bed, r, gat) {
   for (const a of anderen) if (!uitElkaar(v, vormOpPlaat(a), gat + 2 * r)) return false;
   return true;
 }
+
+/**
+ * De plek van de prime tower bij meer kleuren: achteraan links, zoals Bambu Studio hem zet (de uitgesloten hoek van
+ * X1/P1 ligt vooraan links). Geeft {x, y} (linksonder van de toren, voor wipe_tower_x/y) en `vak`: wat de plaat ervoor
+ * vrijhoudt [x0, y0, x1, y1], met de rand van de toren (3 mm) en wat speling, want de toren wordt dieper bij meer spoelen.
+ */
+export function torenPlek(bed, breed = 35) {
+  const diep = breed + 10;
+  const x = bed.min[0] + 15, y = bed.max[1] - 12 - diep;
+  return { x, y, breed, vak: [x - 5, y - 5, x + breed + 5, y + diep + 5] };
+}

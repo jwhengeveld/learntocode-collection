@@ -16,6 +16,10 @@
  * - Los geopend staat de paarse balk van Digitaal met het merk van de site erboven (merkbalk.js, `data-merkbalk="boven"`).
  * - Verbergt wat een kind niet nodig heeft (laser, CNC, versies, zoeken, instellingen, de meeste gereedschappen).
  * - Eén hoofdknop "Naar de printer": eerst een controle in kindertaal, dan een 3MF- of STL-bestand.
+ * - Kleuren (13-12-2026): een kind kiest per vorm een kleur uit de filamenten van de klas (`instellingen.filamenten`,
+ *   standaard wit, zwart, rood, blauw; hooguit 16). Een nieuwe vorm krijgt de dichtstbijzijnde klaskleur, Samenvoegen
+ *   houdt per deel de kleur, een gat heeft geen kleur. Het 3MF-printbestand (maak3MF) heeft per onderdeel zijn filament,
+ *   zo dat Bambu Studio, OrcaSlicer en de slicer van de site het lezen.
  * - window.OntwerpKind.api voor brug.js: laden, project, beperken en nakijken.
  */
 (function () {
@@ -67,6 +71,8 @@
     'Je ontwerp kan geprint worden': 'Your design can be printed', 'Je krijgt een bestand. Je leerkracht zet het op de 3D-printer.': 'You get a file. Your teacher puts it on the 3D printer.',
     'Bewaar het bestand': 'Save the file', 'Nog niet': 'Not yet', 'Dat lukte niet': 'That did not work', 'Grootte: ': 'Size: ', 'Printer: ': 'Printer: ',
     'Elke printer (18 × 18 cm)': 'Any printer (18 × 18 cm)', 'Eigen printer': 'Own printer', 'Mijn ontwerp': 'My design', 'Eigen vorm tekenen': 'Draw your own shape',
+    'Kies een kleur': 'Choose a colour', 'Kleuren: ': 'Colours: ', 'Er staat nog niets om te printen': 'There is nothing to print yet',
+    'De printer print in de kleuren van je ontwerp.': 'The printer prints in the colours of your design.',
   };
   var L = function (s) { return NL ? s : (EN[s] || s); };
   /* De meldingen van de printcontrole, met getallen erin. */
@@ -118,6 +124,42 @@
   var BED = { x: printer.x, y: printer.y, z: printer.z };
   var MIN_WAND = 1.2; // mm: drie banen van een 0,4-mondstuk; dunner breekt bij kinderen
   var BESTAND = '3mf'; // of 'stl': sommige printerprogramma's lezen alleen STL
+
+  /*
+   * De kleuren van de klas: de filamenten die de leerkracht heeft (in de AMS, CFS of MMU, of op de plank). In het
+   * printbestand is filament n = de n-de kleur van deze lijst (Bambu Studio: extruder n).
+   */
+  var STANDAARD_FILAMENTEN = NL
+    ? [{ naam: 'wit', kleur: '#FFFFFF' }, { naam: 'zwart', kleur: '#1A1A1A' }, { naam: 'rood', kleur: '#E53935' }, { naam: 'blauw', kleur: '#1E88E5' }]
+    : [{ naam: 'white', kleur: '#FFFFFF' }, { naam: 'black', kleur: '#1A1A1A' }, { naam: 'red', kleur: '#E53935' }, { naam: 'blue', kleur: '#1E88E5' }];
+  var MAX_FILAMENTEN = 16;
+  var FILAMENTEN = STANDAARD_FILAMENTEN.slice();
+  function zetFilamenten(lijst) {
+    var goed = (Array.isArray(lijst) ? lijst : []).filter(function (f) { return f && /^#?[0-9a-f]{6}$/i.test(String(f.kleur || '')); }).slice(0, MAX_FILAMENTEN)
+      .map(function (f, i) { var k = String(f.kleur); return { naam: String(f.naam || (NL ? 'kleur ' : 'colour ') + (i + 1)).slice(0, 24), kleur: '#' + k.replace('#', '').toUpperCase() }; });
+    FILAMENTEN = goed.length ? goed : STANDAARD_FILAMENTEN.slice();
+  }
+  var rgb = function (h) { h = String(h || '#cccccc').replace('#', ''); if (h.length === 3) h = h.replace(/./g, function (x) { return x + x; }); return [0, 2, 4].map(function (i) { return parseInt(h.slice(i, i + 2), 16) || 0; }); };
+  /** Hoe ver twee kleuren uit elkaar liggen (gewogen RGB, zoals de slicer). */
+  function afstand(a, b) {
+    var p = rgb(a), q = rgb(b), r = (p[0] + q[0]) / 2;
+    return Math.sqrt((2 + r / 256) * Math.pow(p[0] - q[0], 2) + 4 * Math.pow(p[1] - q[1], 2) + (2 + (255 - r) / 256) * Math.pow(p[2] - q[2], 2));
+  }
+  /** Het filament (index in FILAMENTEN) dat het dichtst bij een kleur ligt. */
+  function filamentVan(kleur) {
+    var beste = 0, d = Infinity;
+    FILAMENTEN.forEach(function (f, i) { var x = afstand(f.kleur, kleur); if (x < d) { d = x; beste = i; } });
+    return beste;
+  }
+  /** Een nieuwe vorm (of voorbeeld met delen): elk deel de dichtstbijzijnde klaskleur; een gat houdt zijn grijs. */
+  function kleurNieuw(n) {
+    (function loop(x) {
+      if (!x) return;
+      if (!x.hole && x.color) x.color = FILAMENTEN[filamentVan(x.color)].kleur.toLowerCase();
+      (x.children || []).forEach(loop);
+    })(n);
+    return n;
+  }
   var vastGezet = false; // true als de app (de leerkracht) de printer kiest: dan kiest het kind niet zelf
   var los = window.top === window; // niet in een iframe van de site
   var modus = 'basis';
@@ -317,13 +359,14 @@
     return CATS.map(function (c) { return { id: c[0], name: L(c[1]) }; });
   }
 
-  /** Instellingen van de leerkracht: {printer: id | {naam, x, y, z}, bestand: '3mf' | 'stl'}. */
+  /** Instellingen van de leerkracht: {printer: id | {naam, x, y, z}, bestand: '3mf' | 'stl', modus, filamenten: [{naam, kleur}]}. */
   function instellingen(i) {
     i = i || {};
+    if (i.filamenten) zetFilamenten(i.filamenten);
     if (i.printer) { kiesPrinter(i.printer); vastGezet = true; }
     if (i.bestand === 'stl' || i.bestand === '3mf') BESTAND = i.bestand;
     if (i.modus === 'basis' || i.modus === 'gevorderd') zetModus(i.modus, true);
-    return { printer: Object.assign({}, printer), bestand: BESTAND, modus: modus, printers: PRINTERS.map(function (p) { return Object.assign({}, p); }) };
+    return { printer: Object.assign({}, printer), bestand: BESTAND, modus: modus, printers: PRINTERS.map(function (p) { return Object.assign({}, p); }), filamenten: FILAMENTEN.map(function (f) { return Object.assign({}, f); }) };
   }
 
   /* ------------------------------------------------------------------ wat weg mag */
@@ -507,10 +550,136 @@
 
   /** Het printbestand (3MF of STL, zoals de leerkracht koos): {naam, data: ArrayBuffer, soort}. */
   async function printbestand() {
+    if (BESTAND === '3mf') return { naam: bestandsnaam(), data: maak3MF().buffer, soort: '3mf' };
     var out = await lib.io.exportModel(app.editor, BESTAND, {});
     var data = out.data;
     var buf = data instanceof ArrayBuffer ? data : data.buffer ? data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength) : new TextEncoder().encode(String(data)).buffer;
     return { naam: bestandsnaam(), data: buf, soort: BESTAND };
+  }
+
+  /* ------------------------------------------------------------------ 3MF met kleuren */
+  var lin2srgb = function (c) { return c <= 0.0031308 ? 12.92 * c : 1.055 * Math.pow(c, 1 / 2.4) - 0.055; };
+  var hex2 = function (v) { return ('0' + Math.max(0, Math.min(255, Math.round(v * 255))).toString(16)).slice(-2); };
+  var xml = function (t) { return String(t).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
+  var lijstVan = function (ed) { return ed.doc.nodes.filter(function (n) { return !n.hidden && !n.hole && lib.geometry.getGeometry(n).attributes.position.count > 0; }); };
+  /** De kleuren van de massieve delen in een (samengevoegde) vorm, als hex. */
+  function deelKleuren(n) {
+    var uit = [];
+    // een groep zonder "elk deel zijn eigen kleur" heeft één kleur (die van de groep)
+    (function loop(x, top) { if (x.hole) return; if (x.children && x.children.length && (top || x.multicolor)) x.children.forEach(function (c) { loop(c, false); }); else if (x.color) uit.push(x.color); })(n, true);
+    return uit;
+  }
+  /**
+   * De onderdelen van het ontwerp: elke vorm op het werkvlak (een samengevoegde vorm telt als één) met zijn
+   * driehoeken (wereldcoördinaten, mm) en zijn filament; een samengevoegde vorm met "elk deel zijn eigen kleur" heeft
+   * per driehoek een filament (de kleur van het deel waar de driehoek bij hoort; een snijvlak van een gat krijgt de
+   * kleur van de buren, want een gat heeft geen kleur).
+   */
+  function onderdelen() {
+    var ed = app.editor, doc = lib.doc;
+    return lijstVan(ed).map(function (n, i) {
+      var g = lib.geometry.bakedWorldGeometry(n, true);
+      var pos = g.attributes.position, col = g.attributes.color;
+      var tri = new Float32Array(pos.count * 3);
+      for (var k = 0; k < pos.count; k++) { tri[k * 3] = pos.getX(k); tri[k * 3 + 1] = pos.getY(k); tri[k * 3 + 2] = pos.getZ(k); }
+      var nt = Math.floor(pos.count / 3);
+      var eigen = doc.ownColors && doc.ownColors(n) && col;
+      var per = null, filament = filamentVan(n.color);
+      if (eigen) {
+        // de kleuren van de delen (in de kleurruimte van de geometrie: lineair) en per driehoek de dichtstbijzijnde
+        var delen = deelKleuren(n);
+        per = new Int16Array(nt);
+        var kleurPer = new Array(nt);
+        for (var t = 0; t < nt; t++) {
+          var j = t * 3;
+          // de kleurruimte van de geometrie is lineair (three.js met kleurbeheer); voor de zekerheid beide proberen
+          var h = '#' + hex2(lin2srgb(col.getX(j))) + hex2(lin2srgb(col.getY(j))) + hex2(lin2srgb(col.getZ(j)));
+          var hr = '#' + hex2(col.getX(j)) + hex2(col.getY(j)) + hex2(col.getZ(j));
+          var beste = null, d = 40;
+          delen.forEach(function (c) { var x = Math.min(afstand(c, h), afstand(c, hr)); if (x < d) { d = x; beste = c; } });
+          kleurPer[t] = beste;
+          per[t] = beste ? filamentVan(beste) : -1;
+        }
+        vulBuren(tri, per);
+        var tel = {};
+        for (var u = 0; u < nt; u++) tel[per[u]] = (tel[per[u]] || 0) + 1;
+        var soorten = Object.keys(tel).filter(function (x) { return x !== '-1'; });
+        if (!soorten.length) per = null;
+        else {
+          filament = Number(soorten.sort(function (a, b) { return tel[b] - tel[a]; })[0]);
+          for (var v = 0; v < nt; v++) if (per[v] < 0) per[v] = filament;
+          if (soorten.length === 1) per = null;
+        }
+      }
+      return { naam: (n.name || soortNaam(n) || n.kind || 'deel') + ' ' + (i + 1), tri: tri, filament: filament, per: per };
+    });
+  }
+  /** Driehoeken zonder kleur (-1) krijgen die van een buur (gedeeld hoekpunt), tot alles een kleur heeft. */
+  function vulBuren(tri, per) {
+    var sleutel = function (k) { return Math.round(tri[k * 3] * 1000) + ',' + Math.round(tri[k * 3 + 1] * 1000) + ',' + Math.round(tri[k * 3 + 2] * 1000); };
+    var bij = new Map();
+    for (var t = 0; t < per.length; t++) for (var c = 0; c < 3; c++) { var s = sleutel(t * 3 + c); if (!bij.has(s)) bij.set(s, []); bij.get(s).push(t); }
+    var rij = [];
+    for (var a = 0; a < per.length; a++) if (per[a] >= 0) rij.push(a);
+    for (var q = 0; q < rij.length; q++) {
+      var x = rij[q];
+      for (var cc = 0; cc < 3; cc++) bij.get(sleutel(x * 3 + cc)).forEach(function (y) { if (per[y] < 0) { per[y] = per[x]; rij.push(y); } });
+    }
+  }
+  /**
+   * Het 3MF-printbestand met kleuren:
+   *   3D/3dmodel.model     m:colorgroup (3MF-materialen) met de klaskleuren, elke vorm een mesh-object met pid/pindex
+   *                        (per driehoek p1 bij een samengevoegde vorm met meer kleuren), samen één object (components)
+   *   Metadata/model_settings.config   per onderdeel het filament (extruder), zoals Bambu Studio en OrcaSlicer lezen
+   *   Metadata/filamenten.json         de klaskleuren met naam: [{nr, naam, kleur}]
+   * Bambu Studio leest model_settings.config ook uit een 3MF van een ander programma (bbs_3mf.cpp, v02.08.02.61:
+   * "config data has been found") en de kleurgroep (m:colorgroup, per driehoek) voor zijn kleurenvenster.
+   */
+  function maak3MF() {
+    var delen = onderdelen();
+    if (!delen.length) throw new Error(L('Er staat nog niets om te printen'));
+    var objs = [], comps = [], parts = [];
+    delen.forEach(function (d, i) {
+      var id = i + 2, v = [], t = [], kaart = new Map();
+      var idx = new Uint32Array(d.tri.length / 3);
+      for (var k = 0; k < idx.length; k++) {
+        var x = d.tri[k * 3], y = d.tri[k * 3 + 1], z = d.tri[k * 3 + 2];
+        var s = Math.round(x * 1e4) + ',' + Math.round(y * 1e4) + ',' + Math.round(z * 1e4);
+        var n = kaart.get(s);
+        if (n === undefined) { n = kaart.size; kaart.set(s, n); v.push('<vertex x="' + +x.toFixed(5) + '" y="' + +y.toFixed(5) + '" z="' + +z.toFixed(5) + '"/>'); }
+        idx[k] = n;
+      }
+      for (var j = 0; j < idx.length; j += 3) {
+        var a = idx[j], b = idx[j + 1], c = idx[j + 2];
+        if (a === b || b === c || a === c) continue;
+        var p1 = d.per && d.per[j / 3] !== d.filament ? ' p1="' + d.per[j / 3] + '"' : '';
+        t.push('<triangle v1="' + a + '" v2="' + b + '" v3="' + c + '"' + p1 + '/>');
+      }
+      objs.push('<object id="' + id + '" name="' + xml(d.naam) + '" type="model" pid="1" pindex="' + d.filament + '"><mesh><vertices>' + v.join('') + '</vertices><triangles>' + t.join('') + '</triangles></mesh></object>');
+      comps.push('<component objectid="' + id + '"/>');
+      parts.push('  <part id="' + id + '" subtype="normal_part">\n   <metadata key="name" value="' + xml(d.naam) + '"/>\n   <metadata key="extruder" value="' + (d.filament + 1) + '"/>\n  </part>');
+    });
+    var hoofd = delen.length + 2, naam = app.editor.doc.name || L('Mijn ontwerp');
+    var groep = '<m:colorgroup id="1">' + FILAMENTEN.map(function (f) { return '<m:color color="' + f.kleur + 'FF"/>'; }).join('') + '</m:colorgroup>';
+    var model = '<?xml version="1.0" encoding="UTF-8"?>\n<model unit="millimeter" xml:lang="en-US" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02" xmlns:m="http://schemas.microsoft.com/3dmanufacturing/material/2015/02"><metadata name="Application">DabbleCAD</metadata><metadata name="Title">' + xml(naam) + '</metadata><resources>' + groep + objs.join('') +
+      '<object id="' + hoofd + '" name="' + xml(naam) + '" type="model"><components>' + comps.join('') + '</components></object></resources><build><item objectid="' + hoofd + '"/></build></model>';
+    var ms = '<?xml version="1.0" encoding="UTF-8"?>\n<config>\n <object id="' + hoofd + '">\n  <metadata key="name" value="' + xml(naam) + '"/>\n  <metadata key="extruder" value="' + (delen[0].filament + 1) + '"/>\n' + parts.join('\n') + '\n </object>\n</config>\n';
+    var T = lib.io.kindTekst;
+    return lib.io.kindZip({
+      '[Content_Types].xml': T('<?xml version="1.0" encoding="UTF-8"?>\n<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="model" ContentType="application/vnd.ms-package.3dmanufacturing-3dmodel+xml"/><Default Extension="config" ContentType="text/xml"/><Default Extension="json" ContentType="application/json"/></Types>'),
+      '_rels/.rels': T('<?xml version="1.0" encoding="UTF-8"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Target="/3D/3dmodel.model" Id="rel0" Type="http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel"/></Relationships>'),
+      '3D/3dmodel.model': T(model),
+      'Metadata/model_settings.config': T(ms),
+      'Metadata/filamenten.json': T(JSON.stringify(FILAMENTEN.map(function (f, i) { return { nr: i + 1, naam: f.naam, kleur: f.kleur }; }))),
+    }, { level: 6 });
+  }
+  /** Welke klaskleuren het ontwerp gebruikt: [{nr, naam, kleur}] (op volgorde van nummer). */
+  function gebruikteKleuren() {
+    var nrs = {};
+    try {
+      onderdelen().forEach(function (d) { nrs[d.filament] = 1; if (d.per) for (var i = 0; i < d.per.length; i++) nrs[d.per[i]] = 1; });
+    } catch (e) { /* zonder geometrie: geen kleuren */ }
+    return Object.keys(nrs).map(Number).sort(function (a, b) { return a - b; }).map(function (i) { return { nr: i + 1, naam: FILAMENTEN[i].naam, kleur: FILAMENTEN[i].kleur }; });
   }
 
   function bewaar(b) {
@@ -599,8 +768,14 @@
       ].filter(Boolean));
       return;
     }
+    var kl = gebruikteKleuren();
+    var kleurRegel = kl.length ? p(L('Kleuren: ') + kl.map(function (k) { return k.naam; }).join(', ')) : null;
+    if (kleurRegel) {
+      kleurRegel.className = 'kind-kleurregel';
+      kl.forEach(function (k) { var v = document.createElement('span'); v.className = 'kind-stip'; v.style.background = k.kleur; v.title = k.naam; kleurRegel.appendChild(v); });
+    }
     var maat = c.maat ? p(L('Grootte: ') + [c.maat[0], c.maat[1], c.maat[2]].map(function (x) { return String(Math.round(x / 10 * 10) / 10).replace('.', ','); }).join(' × ') + ' cm') : null;
-    venster(lijst.length ? 'Bijna goed' : 'Je ontwerp kan geprint worden', [maat, printerRegel()].concat(lijst).concat([p('Je krijgt een bestand. Je leerkracht zet het op de 3D-printer.')]).filter(Boolean), [
+    venster(lijst.length ? 'Bijna goed' : 'Je ontwerp kan geprint worden', [maat, kleurRegel, printerRegel()].concat(lijst).concat([p('Je krijgt een bestand. Je leerkracht zet het op de 3D-printer.')]).filter(Boolean), [
       { tekst: 'Bewaar het bestand', hoofd: true, doe: async function () {
         try { var b = await printbestand(); bewaar(b); melden('geprint', { naam: b.naam }); } catch (e) { venster('Dat lukte niet', [p(String(e && e.message || e))], [{ tekst: 'Oké', hoofd: true }]); }
       } },
@@ -615,10 +790,12 @@
   function uitkomst() {
     var ed = app.editor;
     var soortVan = function (n) { return n.type === 'group' ? 'groep' : n.kind; };
-    var vorm = function (n) {
+    var vorm = function (n, ouderKleur) {
       var b = ed.bounds([n], true);
+      var eigen = ouderKleur || n.color;
       var o = {
         soort: soortVan(n), naam: n.name || soortNaam(n) || n.kind, gat: !!n.hole, kleur: n.color || null,
+        filament: n.hole || !eigen ? null : filamentVan(eigen) + 1,
         maat: b.isEmpty() ? [0, 0, 0] : [rond(b.max.x - b.min.x), rond(b.max.y - b.min.y), rond(b.max.z - b.min.z)],
         onder: b.isEmpty() ? 0 : rond(b.min.z),
       };
@@ -633,7 +810,7 @@
       }
       if ((n.round || 0) > 0 || (n.fillet || 0) > 0) o.afgerond = true;
       if (n.kind === 'extrusion') o.geschetst = n.params && n.params.mode === 'revolve' ? 'gedraaid' : 'getrokken';
-      if (n.type === 'group') o.delen = (n.children || []).map(vorm);
+      if (n.type === 'group') o.delen = (n.children || []).map(function (c) { return vorm(c, n.multicolor ? ouderKleur : eigen); });
       return o;
     };
     var top = ed.doc.nodes.filter(function (n) { return !n.hidden; });
@@ -646,7 +823,7 @@
     try { c = controleerPrint(); } catch (e) { /* zonder vaste-stofkern alleen de vormen */ }
     return {
       ok: !!(c && c.ok),
-      vormen: top.map(vorm),
+      vormen: top.map(function (n) { return vorm(n, null); }),
       aantal: top.length,
       soorten: alle.filter(function (n) { return n.type !== 'group'; }).map(function (n) { return n.kind; }),
       gaten: gaten,
@@ -654,6 +831,7 @@
       teksten: teksten,
       maat: c && c.maat ? c.maat.map(rond) : null,
       printer: { id: printer.id, naam: printer.naam, x: printer.x, y: printer.y, z: printer.z },
+      kleuren: gebruikteKleuren(),
       print: c ? { ok: c.ok, problemen: c.regels.map(function (r) { return r.code; }), gram: c.gram == null ? null : rond(c.gram), delen: c.delen } : null,
     };
   }
@@ -717,6 +895,9 @@
     soortNaam: soortNaam,
     app: koppel,
     gewijzigd: gewijzigd,
+    kleuren: function () { return FILAMENTEN.map(function (f) { return { naam: f.naam, kleur: f.kleur.toLowerCase() }; }); },
+    kleurKop: function () { return L('Kies een kleur'); },
+    kleurNieuw: kleurNieuw,
     taal: TAAL,
     api: {
       klaar: klaar,

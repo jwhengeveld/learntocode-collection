@@ -148,24 +148,43 @@ Het ontwerp blijft in de browser; zonder app bewaart de editor het in `localStor
   in categorieën die het kind zelf kiest. Niet: `scribble`, `sketch`, `relief` (tekenvensters).
 - `beperk {vormen}` (of `laad.beperk.vormen`): alleen die vormen in het paneel, in die volgorde, ook van buiten de basis;
   de categoriekeuze verdwijnt dan. `null` of leeg = alle. Antwoord `{vormen}`.
-- `instellingen {printer?, bestand?}` (of `laad.instellingen`), van de leerkracht: `printer` is een id uit
+- `instellingen {printer?, bestand?, modus?, filamenten?}` (of `laad.instellingen`), van de leerkracht: `printer` is een id uit
   `hallo.printers` (`bambu-a1-mini`, `prusa-mk4`, `ender-3`, …, standaard `standaard` = 18 × 18 × 18 cm) of eigen maten
   `{naam, x, y, z}` in mm (50 tot 1000). Het werkvlak krijgt de maat van de plaat en de controle kijkt of het past; het
   kind kan de printer dan niet zelf wisselen (los geopend wel, of met `?printer=<id>`). `bestand`: `3mf` (standaard) of
-  `stl`. Antwoord `{printer, bestand, printers}`.
-- `controleer` → `{ok, vormen, aantal, soorten, gaten, gatGemaakt, teksten, maat, print}`:
-  - `vormen`: per vorm bovenaan `{soort, naam, gat, kleur, maat: [x, y, z] mm, onder: mm boven de plaat, tekst?, delen?}`
-    (`soort` is de soort van DabbleCAD, of `groep` met `delen`);
+  `stl`. `filamenten`: de kleuren die de klas heeft, `[{naam, kleur: '#RRGGBB'}]`, hooguit 16 (Bambu AMS met 4 units;
+  een AMS of CFS heeft er 4, de MMU3 5); standaard wit, zwart, rood, blauw; een lege lijst = de standaard. Het kind kiest
+  per vorm een kleur uit dit palet (met naam, geen eigen kleur); een nieuwe vorm krijgt de dichtstbijzijnde klaskleur;
+  Samenvoegen houdt per deel zijn kleur ("Elk deel zijn eigen kleur" staat aan); een gat heeft geen kleur. Filament `n`
+  is de `n`-de kleur van de lijst. Antwoord `{printer, bestand, modus, printers, filamenten}`.
+- `controleer` → `{ok, vormen, aantal, soorten, gaten, gatGemaakt, teksten, maat, print, printer, kleuren}`:
+  - `vormen`: per vorm bovenaan `{soort, naam, gat, kleur, filament, maat: [x, y, z] mm, onder: mm boven de plaat, tekst?,
+    delen?}` (`soort` is de soort van DabbleCAD, of `groep` met `delen`; `filament`: nummer van de klaskleur, `null` bij
+    een gat);
+  - `kleuren`: de klaskleuren die het ontwerp gebruikt, `[{nr, naam, kleur}]`;
   - `soorten`: alle soorten, ook binnen groepen; `gaten`: hoeveel gaten; `gatGemaakt`: een gat zit samengevoegd in een vorm;
   - `teksten`: de tekst van elke tekstvorm; `maat`: het hele ontwerp in mm;
   - `print`: `{ok, problemen, gram}`, met `problemen` uit `leeg`, `zweeft`, `onder`, `los`, `dun` (onder 1,2 mm),
     `overhang`, `te-groot` (groter dan de plaat van de printer) en `open`. `ok` = niets wat het printen tegenhoudt;
   - `printer`: `{id, naam, x, y, z}` waarop gecontroleerd is.
 - `printbestand` → `{naam, data, soort}`: het 3MF- of STL-bestand als `ArrayBuffer` (overgedragen), naam uit de naam
-  van het ontwerp.
+  van het ontwerp. Het 3MF heeft de kleuren: één object met per vorm een onderdeel, `m:colorgroup` (3MF-materialen) met
+  de klaskleuren en per onderdeel `pid`/`pindex` (per driehoek `p1` bij een samengevoegde vorm met meer kleuren),
+  `Metadata/model_settings.config` met per onderdeel het filament (`extruder`, zoals Bambu Studio en OrcaSlicer lezen)
+  en `Metadata/filamenten.json` (`[{nr, naam, kleur}]`). Wie geen kleuren leest, krijgt gewoon de vorm. STL heeft geen
+  kleuren.
 - Het rechtermuismenu heeft alleen wat een kind gebruikt (kopiëren, plakken, samenvoegen, gat maken, uitlijnen, …).
 - Gebeurtenissen: `gereed` (de editor staat), `gewijzigd {project}` (600 ms na de laatste wijziging), `geprint {naam}`
   (het kind bewaarde zelf het bestand via Naar de printer).
+
+### Slicer (slicer)
+
+De slicer (`slicer-editor/`, AGPL-3.0) is voor de leerkracht; de berichten staan in `slicer-editor/README.md`. Voor
+meerkleurig printen (13-12-2026): `laad.instellingen` en `slice.instellingen` mogen `wisselaar` (aantal sloten van de
+AMS/CFS/MMU3, 0 = geen), `sloten` (`[{kleur, naam}]`, wat in slot 1, 2, … zit) en `koppel` (`{ontwerpId: {'#RRGGBB':
+slot} | slot}`: een kleur van een ontwerp in een slot, of het hele ontwerp in één slot) bevatten. `laad` geeft per
+ontwerp `kleuren: [{kleur, naam, slot}]`, `slice` geeft `kleuren: {wissels, spoelGram, spoelTijd_s, sloten}` (of `null`
+als er in één kleur geprint wordt), `hallo.printers[].wisselaar` zegt welke wisselaar er kan (`{naam, sloten: [4, 8, …]}`).
 
 ## Gebeurtenissen van de editor
 

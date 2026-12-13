@@ -1,8 +1,8 @@
 // De slicerpagina: ontwerpen links, de printplaat in het midden, printer en printen rechts.
 // Alles blijft in de browser: de rekenkern (Bambu Studio's, als WebAssembly) draait in een worker, er gaat niets naar
 // een server. Eigen code, AGPL-3.0 (zie bron.html).
-import { leesModel, centreer, omhullende, volume } from './model.js';
-import { controleer, schik, vormOpPlaat, draai, marges } from './plaat.js';
+import { leesModel, centreer, omhullende, volume, gebruikteKleuren, delenVoorSlots } from './model.js';
+import { controleer, schik, vormOpPlaat, draai, marges, torenPlek } from './plaat.js';
 import { maakProject, projectInstellingen } from './project.js';
 import { leesGcode } from './gcode.js';
 import { maakGcode3mf } from './gcode3mf.js';
@@ -14,7 +14,10 @@ const $ = (id) => document.getElementById(id);
 const OPSLAG = 'slicer.instellingen.v1';
 
 const staat = {
-  ontwerpen: [], // {id, naam, titel, model, hull, hoog, silhouet, opPlaat, x, y, rot, mm3}
+  ontwerpen: [], // {id, naam, titel, model, hull, hoog, silhouet, opPlaat, x, y, rot, mm3, kleuren, koppel, eenSlot}
+  // Meerkleurig: hoeveel sloten de filamentwisselaar heeft (0 = geen wisselaar: alles in één kleur) en wat erin zit.
+  wisselSloten: 0,
+  sloten: [], // [{kleur: '#RRGGBB', naam}] slot 1..n (index 0 = slot 1)
   printer: null, // uit printers.js
   profiel: null, // public/profielen/<id>.json
   gekozen: null,
@@ -34,7 +37,10 @@ function leesOpslag() {
 }
 function bewaarOpslag() {
   try {
-    localStorage.setItem(OPSLAG, JSON.stringify({ printer: staat.printer?.id, ...opties() }));
+    const oud = leesOpslag();
+    const wissel = { ...(oud.wissel || {}) };
+    if (staat.printer) wissel[staat.printer.id] = staat.wisselSloten;
+    localStorage.setItem(OPSLAG, JSON.stringify({ printer: staat.printer?.id, ...opties(), wissel, sloten: staat.sloten }));
   } catch {}
 }
 function opties() {
@@ -42,12 +48,14 @@ function opties() {
     kwaliteit: document.querySelector('input[name=kwaliteit]:checked')?.value || 'standaard',
     steun: $('steun').checked,
     rand: $('rand').checked,
+    spoelInVulling: $('spoel-vulling').checked,
   };
 }
 function zetOpties(o = {}) {
   if (o.kwaliteit) for (const r of document.querySelectorAll('input[name=kwaliteit]')) r.checked = r.value === o.kwaliteit;
   if (o.steun != null) $('steun').checked = !!o.steun;
   if (o.rand != null) $('rand').checked = !!o.rand;
+  if (o.spoelInVulling != null) $('spoel-vulling').checked = !!o.spoelInVulling;
 }
 
 /* ------------------------------------------------------------------ printer */
@@ -80,6 +88,7 @@ async function kiesPrinter(id) {
     if (!r.ok) throw new Error('Het printerprofiel ontbreekt: ' + p.id);
     staat.profiel = await r.json();
   }
+  zetWisselaar(leesOpslag().wissel?.[p.id]);
   const b = staat.profiel.bed;
   $('plaatmaat').textContent = `${p.naam}: plaat ${Math.round(b.max[0] - b.min[0])} × ${Math.round(b.max[1] - b.min[1])} mm, hoogte ${b.hoog} mm`;
   // Wat op de plaat lag: opnieuw schikken op de nieuwe plaat (de maat kan anders zijn).
@@ -90,7 +99,203 @@ async function kiesPrinter(id) {
   teken();
 }
 
-const bed = () => ({ ...staat.profiel.bed, uitsluiten: staat.profiel.bed.uitsluiten || [] });
+/** Het bed, met bij meer kleuren het vak van de prime tower erbij als plek waar geen ontwerp mag liggen. */
+const bed = () => {
+  const b = { ...staat.profiel.bed, uitsluiten: [...(staat.profiel.bed.uitsluiten || [])] };
+  const t = toren();
+  if (t) b.uitsluiten.push(t.vak);
+  return b;
+};
+/** De prime tower: alleen als er echt in meer kleuren geprint wordt. */
+function toren() {
+  if (!staat.profiel || staat.profiel.soort === 'geen' || !meerKleuren()) return null;
+  return torenPlek(staat.profiel.bed, staat.profiel.toren?.breed ?? 35);
+}
+
+/* ------------------------------------------------------------------ kleuren (filamentwisselaar) */
+const wisselVan = (p = staat.printer) => p?.wissel || null;
+/** De filamentwisselaar: aantal sloten (0 = geen). Standaard: aan voor printers die hem altijd hebben (CFS, MMU3). */
+function zetWisselaar(sloten) {
+  const w = wisselVan();
+  const mag = w ? Array.from({ length: w.units }, (_, i) => (i + 1) * w.sloten) : [];
+  let n = sloten == null ? (w?.aan ? w.sloten : 0) : Number(sloten);
+  if (!mag.includes(n)) n = n > 0 && mag.length ? mag.filter((m) => m <= n).pop() || mag[0] : 0;
+  staat.wisselSloten = n;
+  const sel = $('wisselaar');
+  sel.textContent = '';
+  const optie = (v, t) => {
+    const o = document.createElement('option');
+    o.value = String(v);
+    o.textContent = t;
+    sel.appendChild(o);
+  };
+  optie(0, w ? 'Geen (één kleur)' : 'Geen (deze printer print in één kleur)');
+  for (const m of mag) optie(m, m === w.sloten ? `${w.naam} (${m} sloten)` : `${m / w.sloten} × ${w.naam} (${m} sloten)`);
+  sel.value = String(n);
+  sel.disabled = !w;
+  koppelAlles();
+}
+/** Hoe ver twee kleuren uit elkaar liggen (eenvoudig, gewogen RGB). */
+function kleurAfstand(a, b) {
+  const p = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+  const [r1, g1, b1] = p(a), [r2, g2, b2] = p(b);
+  const r = (r1 + r2) / 2;
+  return Math.sqrt((2 + r / 256) * (r1 - r2) ** 2 + 4 * (g1 - g2) ** 2 + (2 + (255 - r) / 256) * (b1 - b2) ** 2);
+}
+/**
+ * Elke kleur van elk ontwerp een slot geven (wat de leerkracht zelf koos blijft). Dezelfde kleur = hetzelfde slot
+ * (twee ontwerpen met hetzelfde rood delen een slot). Een nieuwe kleur gaat in een leeg slot, en als alle sloten vol
+ * zijn in het slot met de kleur die er het dichtst bij ligt.
+ */
+function koppelAlles() {
+  const n = staat.wisselSloten;
+  if (!n) return;
+  while (staat.sloten.length < n) staat.sloten.push(null);
+  for (const o of staat.ontwerpen) {
+    o.koppel ||= {};
+    for (const k of o.kleuren || []) {
+      const nu = o.koppel[k.index];
+      if (nu && nu <= n) continue;
+      let i = staat.sloten.findIndex((s, j) => j < n && s && s.kleur === k.kleur);
+      if (i < 0) i = staat.sloten.findIndex((s, j) => j < n && !s);
+      if (i < 0) {
+        let best = Infinity;
+        staat.sloten.slice(0, n).forEach((s, j) => {
+          const d = kleurAfstand(s.kleur, k.kleur);
+          if (d < best) {
+            best = d;
+            i = j;
+          }
+        });
+      }
+      if (!staat.sloten[i]) staat.sloten[i] = { kleur: k.kleur, naam: k.naam || '' };
+      o.koppel[k.index] = i + 1;
+    }
+    if (o.eenSlot && o.eenSlot > n) o.eenSlot = null;
+  }
+}
+/** Per ontwerp: welke sloten het gebruikt. */
+function slotenVan(o) {
+  if (!staat.wisselSloten) return [1];
+  if (o.eenSlot) return [o.eenSlot];
+  if (!o.kleuren?.length) return [1];
+  return [...new Set(o.kleuren.map((k) => o.koppel?.[k.index] || 1))];
+}
+/** Wordt er in meer dan één filament geprint (of in één ander slot dan 1)? */
+function meerKleuren() {
+  if (!staat.wisselSloten) return false;
+  const s = new Set(staat.ontwerpen.filter((o) => o.opPlaat).flatMap(slotenVan));
+  return s.size > 1 || (s.size === 1 && !s.has(1));
+}
+const slotKleur = (i) => staat.sloten[i - 1]?.kleur || '#9E9E9E';
+const slotNaam = (i) => staat.sloten[i - 1]?.naam || '';
+
+function tekenKleuren() {
+  const w = wisselVan(), n = staat.wisselSloten;
+  const op = staat.ontwerpen.filter((o) => o.opPlaat);
+  const metKleur = op.filter((o) => o.kleuren?.length > 1);
+  const hulp = $('kleuren-hulp');
+  if (!n) {
+    hulp.textContent = metKleur.length
+      ? `${metKleur.length === 1 ? 'Eén ontwerp heeft' : metKleur.length + ' ontwerpen hebben'} meer kleuren. ${w ? `Zonder ${w.naam} wordt` : 'Deze printer heeft geen filamentwisselaar: dan wordt'} alles in één kleur geprint (het filament dat erin zit).`
+      : w ? `Heeft de printer een ${w.naam}? Kies hem hier, dan print hij de kleuren van de ontwerpen.` : 'Deze printer print in één kleur.';
+  } else {
+    hulp.textContent = `Wat zit er in elk slot? Klik op een kleur om hem te veranderen. Ontwerpen met dezelfde kleur delen een slot.${meerKleuren() ? ' Achter op de plaat komt een prime tower (om te spoelen bij elke wissel).' : ''}`;
+  }
+  // de sloten
+  const ol = $('sloten');
+  ol.textContent = '';
+  ol.hidden = !n;
+  const gebruikt = new Set(op.flatMap(slotenVan));
+  for (let i = 1; i <= n; i++) {
+    const li = document.createElement('li');
+    li.className = gebruikt.has(i) ? 'gebruikt' : '';
+    const nr = document.createElement('span');
+    nr.className = 'nr';
+    nr.textContent = w && w.sloten < n ? `${Math.ceil(i / w.sloten)}-${((i - 1) % w.sloten) + 1}` : String(i);
+    nr.title = `Slot ${i}`;
+    const kl = document.createElement('input');
+    kl.type = 'color';
+    kl.value = staat.sloten[i - 1]?.kleur?.toLowerCase() || '#9e9e9e';
+    kl.setAttribute('aria-label', `Kleur van slot ${i}`);
+    kl.addEventListener('change', () => {
+      staat.sloten[i - 1] = { kleur: kl.value.toUpperCase(), naam: naam.value };
+      vervalUitkomst();
+      bewaarOpslag();
+      teken();
+    });
+    const naam = document.createElement('input');
+    naam.type = 'text';
+    naam.placeholder = staat.sloten[i - 1] ? 'naam (bv. rood)' : 'leeg';
+    naam.value = slotNaam(i);
+    naam.maxLength = 24;
+    naam.setAttribute('aria-label', `Naam van slot ${i}`);
+    naam.addEventListener('change', () => {
+      staat.sloten[i - 1] = { kleur: kl.value.toUpperCase(), naam: naam.value.trim() };
+      bewaarOpslag();
+      tekenKleuren();
+    });
+    li.append(nr, kl, naam);
+    ol.appendChild(li);
+  }
+  // per ontwerp: kleur -> slot, of het hele ontwerp in één slot
+  const div = $('kleur-ontwerpen');
+  div.textContent = '';
+  div.hidden = !n || !op.length;
+  for (const o of op) {
+    const blok = document.createElement('div');
+    blok.className = 'kleur-ontwerp';
+    const kop = document.createElement('div');
+    kop.className = 'kop';
+    kop.textContent = o.naam;
+    const heel = document.createElement('select');
+    heel.setAttribute('aria-label', `Hoe ${o.naam} printen`);
+    const opt = (v, t) => {
+      const x = document.createElement('option');
+      x.value = v;
+      x.textContent = t;
+      heel.appendChild(x);
+    };
+    if (o.kleuren?.length) opt('', o.kleuren.length > 1 ? 'in zijn kleuren' : 'in zijn kleur');
+    for (let i = 1; i <= n; i++) opt(String(i), `alles in slot ${i}${slotNaam(i) ? ` (${slotNaam(i)})` : ''}`);
+    heel.value = o.eenSlot ? String(o.eenSlot) : o.kleuren?.length ? '' : '1';
+    heel.addEventListener('change', () => {
+      o.eenSlot = heel.value ? Number(heel.value) : null;
+      vervalUitkomst();
+      teken();
+    });
+    kop.appendChild(heel);
+    blok.appendChild(kop);
+    if (!o.eenSlot)
+      for (const k of o.kleuren || []) {
+        const rij = document.createElement('label');
+        rij.className = 'kleur-rij';
+        const vak = document.createElement('span');
+        vak.className = 'vakje';
+        vak.style.background = k.kleur;
+        const t = document.createElement('span');
+        t.textContent = k.naam || k.kleur;
+        const sel = document.createElement('select');
+        sel.setAttribute('aria-label', `Slot voor ${k.naam || k.kleur} in ${o.naam}`);
+        for (let i = 1; i <= n; i++) {
+          const x = document.createElement('option');
+          x.value = String(i);
+          x.textContent = `slot ${i}${slotNaam(i) ? ` (${slotNaam(i)})` : ''}`;
+          sel.appendChild(x);
+        }
+        sel.value = String(o.koppel?.[k.index] || 1);
+        sel.addEventListener('change', () => {
+          o.koppel[k.index] = Number(sel.value);
+          vervalUitkomst();
+          teken();
+        });
+        rij.append(vak, t, sel);
+        blok.appendChild(rij);
+      }
+    div.appendChild(blok);
+  }
+  $('vulling-rij').hidden = !meerKleuren();
+}
 
 /* ------------------------------------------------------------------ ontwerpen */
 function voegToe({ id, naam, titel, data, soort }) {
@@ -104,6 +309,9 @@ function voegToe({ id, naam, titel, data, soort }) {
     hull: omhullende(model.tri),
     hoog: model.max[2],
     mm3: volume(model.tri),
+    kleuren: gebruikteKleuren(model),
+    koppel: {},
+    eenSlot: null,
     opPlaat: false,
     x: 0,
     y: 0,
@@ -111,6 +319,7 @@ function voegToe({ id, naam, titel, data, soort }) {
   };
   o.silhouet = maakSilhouet(o.model);
   staat.ontwerpen = staat.ontwerpen.filter((x) => x.id !== o.id).concat(o);
+  koppelAlles();
   return o;
 }
 
@@ -125,20 +334,37 @@ function maakSilhouet(m) {
   const g = c.getContext('2d');
   g.translate(c.width / 2, c.height / 2);
   g.scale(k, -k);
-  // Boven- en onderkanten (normaal naar z) vullen: zo blijft een gat zichtbaar.
+  // Boven- en onderkanten (normaal naar z) vullen: zo blijft een gat zichtbaar. Met kleuren: per kleur, van laag naar
+  // hoog (wat hoger ligt, zoals een naam op een plaatje, komt erbovenop).
   const t = m.tri;
-  g.beginPath();
+  const vlakken = [];
   for (let i = 0; i < t.length; i += 9) {
     const ux = t[i + 3] - t[i], uy = t[i + 4] - t[i + 1], vx = t[i + 6] - t[i], vy = t[i + 7] - t[i + 1];
     const nz = ux * vy - uy * vx;
     if (nz <= 0) continue; // alleen naar boven gerichte vlakken (van boven gezien)
+    vlakken.push(i);
+  }
+  const kleurVan = (i) => {
+    const k = m.kleur?.[i / 9];
+    return k == null || k === 255 ? '#9fb3e0' : m.kleuren[k].kleur;
+  };
+  if (m.kleur) vlakken.sort((a, b) => t[a + 2] + t[a + 5] + t[a + 8] - (t[b + 2] + t[b + 5] + t[b + 8]));
+  let kleur = null;
+  for (const i of vlakken) {
+    const kl = m.kleur ? kleurVan(i) : '#9fb3e0';
+    if (kl !== kleur) {
+      if (kleur) g.fill();
+      kleur = kl;
+      g.fillStyle = kl;
+      g.strokeStyle = kl;
+      g.beginPath();
+    }
     g.moveTo(t[i], t[i + 1]);
     g.lineTo(t[i + 3], t[i + 4]);
     g.lineTo(t[i + 6], t[i + 7]);
     g.closePath();
   }
-  g.fillStyle = '#9fb3e0';
-  g.fill();
+  if (kleur) g.fill();
   return { canvas: c, schaal: k };
 }
 
@@ -244,10 +470,30 @@ function teken() {
   g.strokeStyle = '#8a93a6';
   g.lineWidth = 2 * d;
   g.strokeRect(x0, y0, x1 - x0, y1 - y0);
+  const t = toren();
   for (const [ux0, uy0, ux1, uy1] of b.uitsluiten) {
+    if (t && t.vak[0] === ux0 && t.vak[1] === uy0) continue;
     const [a, bb] = naarPx(ux0, uy1), [cc, dd] = naarPx(ux1, uy0);
     g.fillStyle = 'rgba(120,120,120,.35)';
     g.fillRect(a, bb, cc - a, dd - bb);
+  }
+  if (t) {
+    // de prime tower (meer kleuren): gestreept vak met de toren erin
+    const [a, bb] = naarPx(t.vak[0], t.vak[3]), [cc, dd] = naarPx(t.vak[2], t.vak[1]);
+    g.save();
+    g.setLineDash([4 * d, 3 * d]);
+    g.strokeStyle = '#8a93a6';
+    g.lineWidth = 1 * d;
+    g.strokeRect(a, bb, cc - a, dd - bb);
+    g.restore();
+    const [ta, tb] = naarPx(t.x, t.y + t.breed), [tc, td] = naarPx(t.x + t.breed, t.y);
+    g.fillStyle = 'rgba(88,115,184,.18)';
+    g.fillRect(ta, tb, tc - ta, td - tb);
+    g.font = `${11 * d}px system-ui, sans-serif`;
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillStyle = '#4a5468';
+    g.fillText('toren', (ta + tc) / 2, (tb + td) / 2);
   }
   // de ontwerpen
   const { rand } = marges(opties().rand);
@@ -316,6 +562,7 @@ function teken() {
   $('gereedschap').hidden = !gk;
   if (gk) $('gekozen-naam').textContent = gk.naam;
   tekenLijst();
+  tekenKleuren();
 }
 
 function meld(t, fout = false) {
@@ -503,7 +750,12 @@ async function slice() {
   try {
     voortgang(2, 'De slicer laden…');
     const m = await laadMotor();
-    const project = maakProject(op.map((x) => ({ id: x.id, naam: x.naam, model: x.model, x: x.x, y: x.y, rot: x.rot })), staat.profiel, { ...o, titel: op.map((x) => x.naam).join(', ') });
+    const kleur = kleurPlan(op);
+    const project = maakProject(
+      op.map((x) => ({ id: x.id, naam: x.naam, model: x.model, x: x.x, y: x.y, rot: x.rot, delen: kleur?.delen[x.id] })),
+      staat.profiel,
+      { ...o, titel: op.map((x) => x.naam).join(', '), ...(kleur ? { filamenten: kleur.filamenten, toren: kleur.toren } : {}) },
+    );
     voortgang(5, 'Rekenen…');
     const { plates } = await m.slice({
       input: project,
@@ -518,8 +770,17 @@ async function slice() {
     const f = plaat.info.filaments?.[0] || {};
     if (tekst.includes('\n;START_OF_HEADER')) tekst = nabewerk(tekst, { time_s: plaat.info.time_s, used_m: f.total_m ?? 0, zMax: analyse.zMax });
     const gcode = new TextEncoder().encode(tekst);
+    const ft = plaat.info.feature_times_s || {};
+    const extra = kleur
+      ? {
+          wissels: plaat.info.filament_changes ?? analyse.wissels,
+          spoelGram: Math.round(((plaat.info.flush_g ?? 0) + (plaat.info.filaments || []).reduce((a, f) => a + (f.tower_g ?? 0), 0)) * 10) / 10,
+          spoelTijd: Math.round((ft.Flush ?? 0) + (ft['Prime tower'] ?? 0)),
+          perSlot: (plaat.info.filaments || []).map((f) => ({ slot: f.id, kleur: slotKleur(f.id), naam: slotNaam(f.id), gram: Math.round((f.total_g ?? 0) * 10) / 10 })),
+        }
+      : null;
     staat.uitkomst = {
-      gcode, info: plaat.info, analyse, opties: o, printer: staat.printer.id, ontwerpen: op.map((x) => ({ id: x.id, naam: x.naam, x: x.x, y: x.y, rot: x.rot, hull: x.hull })),
+      gcode, info: plaat.info, analyse, opties: o, printer: staat.printer.id, kleur: kleur ? { ...extra, filamenten: kleur.filamenten } : null, ontwerpen: op.map((x) => ({ id: x.id, naam: x.naam, x: x.x, y: x.y, rot: x.rot, hull: x.hull })),
       ms: Math.round(performance.now() - t0),
       tijd_s: Math.round(plaat.info.time_s ?? Number(plaat.info.slice_info?.prediction) ?? 0),
       gram: Math.round((plaat.info.total_g ?? Number(plaat.info.slice_info?.weight) ?? 0) * 10) / 10,
@@ -534,6 +795,23 @@ async function slice() {
   }
 }
 
+/**
+ * Het kleurenplan voor de ontwerpen op de plaat, of null (één kleur, zoals altijd): per slot een filament (tot het
+ * hoogste slot dat gebruikt wordt, want de printer nummert ze zo) en per ontwerp de delen met hun slot.
+ */
+function kleurPlan(op) {
+  if (!meerKleuren()) return null;
+  const hoogste = Math.max(...op.flatMap(slotenVan));
+  const filamenten = Array.from({ length: Math.max(2, hoogste) }, (_, i) => ({ kleur: slotKleur(i + 1), type: 'PLA' }));
+  const delen = {};
+  for (const o of op) {
+    if (o.eenSlot || !o.kleuren?.length) delen[o.id] = [{ tri: o.model.tri, slot: o.eenSlot || 1 }];
+    else delen[o.id] = delenVoorSlots(o.model, (k) => o.koppel[k], o.koppel[o.kleuren[0].index] || 1);
+  }
+  const t = toren();
+  return { filamenten, delen, toren: t ? { x: t.x, y: t.y } : null };
+}
+
 const tijdTekst = (s) => {
   const u = Math.floor(s / 3600), m = Math.round((s % 3600) / 60);
   return u ? `${u} uur ${m} min` : `${m} min`;
@@ -545,6 +823,26 @@ function toonUitkomst() {
   $('uitkomst').hidden = false;
   $('tijd').textContent = tijdTekst(u.tijd_s);
   $('gram').textContent = `${String(u.gram).replace('.', ',')} gram`;
+  const k = u.kleur;
+  $('kleur-uitkomst').hidden = !k && !(staat.ontwerpen.some((o) => o.opPlaat && o.kleuren?.length > 1));
+  if (k) {
+    $('kleur-uitkomst').textContent = '';
+    const p1 = document.createElement('p');
+    p1.textContent = `${k.perSlot.length} ${k.perSlot.length === 1 ? 'kleur' : 'kleuren'}, ${k.wissels} ${k.wissels === 1 ? 'wissel' : 'wissels'}. Extra voor het wisselen: ${String(k.spoelGram).replace('.', ',')} gram (spoelen en toren)${k.spoelTijd ? `, ongeveer ${tijdTekst(k.spoelTijd)}` : ''}.`;
+    const ul = document.createElement('ul');
+    ul.className = 'per-slot';
+    for (const f of k.perSlot) {
+      const li = document.createElement('li');
+      const v = document.createElement('span');
+      v.className = 'vakje';
+      v.style.background = f.kleur;
+      li.append(v, document.createTextNode(`slot ${f.slot}${f.naam ? ` (${f.naam})` : ''}: ${String(f.gram).replace('.', ',')} g`));
+      ul.appendChild(li);
+    }
+    $('kleur-uitkomst').append(p1, ul);
+  } else if (!$('kleur-uitkomst').hidden) {
+    $('kleur-uitkomst').textContent = staat.wisselSloten ? 'Alles in één slot geprint.' : 'In één kleur geprint (geen filamentwisselaar gekozen).';
+  }
   $('bewaar').textContent = isBambu() ? 'Bewaar printbestand (.gcode.3mf)' : 'Bewaar G-code';
   $('bewaar-gcode').hidden = !isBambu();
   $('uitkomst-hulp').textContent = isBambu()
@@ -578,10 +876,11 @@ async function printbestand(soort) {
   const data = maakGcode3mf({
     gcode: u.gcode,
     info: u.info.slice_info,
-    instellingen: projectInstellingen(staat.profiel, u.opties),
+    instellingen: projectInstellingen(staat.profiel, { ...u.opties, ...(u.kleur ? { filamenten: u.kleur.filamenten } : {}) }),
     plaatjes: png,
     objecten,
     laaghoogte: staat.profiel.hoogte?.[u.opties.kwaliteit],
+    eersteFilament: u.analyse.eersteFilament ?? 0,
     titel: u.ontwerpen.map((o) => o.naam).join(', '),
   });
   return { naam: naam + '.gcode.3mf', data, soort: 'gcode.3mf', mime: 'application/vnd.ms-package.3dmanufacturing-3dmodel+xml' };
@@ -666,8 +965,40 @@ function tekenLagenOp(c, tot, { achtergrond = true } = {}) {
     g.lineWidth = dik;
     g.stroke();
   };
-  for (let i = 0; i < n - 1; i++) teken1(lagen[i], achtergrond ? 'rgba(88,115,184,.12)' : '#7d93cc', Math.max(1, k * 0.42));
-  if (n > 0) teken1(lagen[n - 1], achtergrond ? '#1d2b4f' : '#3c5aa8', Math.max(1, k * 0.42));
+  const fil = staat.uitkomst.kleur?.filamenten;
+  if (!fil) {
+    for (let i = 0; i < n - 1; i++) teken1(lagen[i], achtergrond ? 'rgba(88,115,184,.12)' : '#7d93cc', Math.max(1, k * 0.42));
+    if (n > 0) teken1(lagen[n - 1], achtergrond ? '#1d2b4f' : '#3c5aa8', Math.max(1, k * 0.42));
+    return;
+  }
+  // Meerkleurig: elke baan in de kleur van zijn filament (heel licht = iets donkerder, anders zie je wit niet).
+  const zichtbaar = (h) => {
+    const [r, gg, b] = [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+    return 0.3 * r + 0.59 * gg + 0.11 * b > 225 ? '#c4c9d4' : h;
+  };
+  const kleuren = fil.map((f) => zichtbaar(f.kleur));
+  const tekenKleur = (laag, alfa) => {
+    const s = laag.stukken, f = laag.filament;
+    g.globalAlpha = alfa;
+    for (let t = 0; t < kleuren.length; t++) {
+      g.beginPath();
+      let iets = false;
+      for (let i = 0, j = 0; i < s.length; i += 4, j++) {
+        if ((f?.[j] ?? 0) !== t) continue;
+        const [a, bb] = P(s[i], s[i + 1]), [cc, dd] = P(s[i + 2], s[i + 3]);
+        g.moveTo(a, bb);
+        g.lineTo(cc, dd);
+        iets = true;
+      }
+      if (!iets) continue;
+      g.strokeStyle = kleuren[t];
+      g.lineWidth = Math.max(1, k * 0.42);
+      g.stroke();
+    }
+    g.globalAlpha = 1;
+  };
+  for (let i = 0; i < n - 1; i++) tekenKleur(lagen[i], achtergrond ? 0.15 : 1);
+  if (n > 0) tekenKleur(lagen[n - 1], 1);
 }
 
 /* ------------------------------------------------------------------ bestanden binnen */
@@ -696,6 +1027,29 @@ async function leesBestanden(lijst) {
   }
 }
 
+/** Kleurinstellingen van de app: {wisselaar: aantal sloten (0 = geen), sloten: [{kleur, naam}], koppel: {ontwerpId: {kleur: slot} | slot}}. */
+function zetKleurInstellingen(i) {
+  if (Array.isArray(i.sloten)) {
+    staat.sloten = i.sloten.slice(0, 16).map((x) => (x && /^#[0-9a-f]{6}$/i.test(x.kleur) ? { kleur: x.kleur.toUpperCase(), naam: String(x.naam || '').slice(0, 24) } : null));
+    for (const o of staat.ontwerpen) o.koppel = {};
+  }
+  if (i.wisselaar != null) zetWisselaar(Number(i.wisselaar) || 0);
+  else koppelAlles();
+  if (i.koppel && typeof i.koppel === 'object')
+    for (const [id, k] of Object.entries(i.koppel)) {
+      const o = staat.ontwerpen.find((x) => x.id === String(id));
+      if (!o) continue;
+      if (typeof k === 'number') o.eenSlot = k > 0 && k <= staat.wisselSloten ? k : null;
+      else for (const [kleur, slot] of Object.entries(k)) {
+        const kk = o.kleuren.find((x) => x.kleur === String(kleur).toUpperCase());
+        if (kk && slot > 0 && slot <= staat.wisselSloten) o.koppel[kk.index] = slot;
+      }
+    }
+  bewaarOpslag();
+  vervalUitkomst();
+  teken();
+}
+
 /* ------------------------------------------------------------------ Leerbrug */
 let brug = null;
 function maakBrug() {
@@ -704,13 +1058,14 @@ function maakBrug() {
     editor: 'slicer',
     kan: ['laad', 'slice', 'bestand'],
     opEerste: () => setTimeout(() => brug.meld('gereed', { ok: true }), 0),
-    hallo: () => ({ printers: PRINTERS.map((p) => ({ id: p.id, naam: p.naam, merk: p.merk, inBrowser: !p.nietInBrowser })) }),
+    hallo: () => ({ printers: PRINTERS.map((p) => ({ id: p.id, naam: p.naam, merk: p.merk, inBrowser: !p.nietInBrowser, wisselaar: p.wissel ? { naam: p.wissel.naam, sloten: Array.from({ length: p.wissel.units }, (_, i) => (i + 1) * p.wissel.sloten) } : null })) }),
     bij: {
       async laad(b) {
         staat.inApp = true;
         if (b.instellingen) {
           zetOpties(b.instellingen);
           if (b.instellingen.printer) await kiesPrinter(b.instellingen.printer);
+          zetKleurInstellingen(b.instellingen);
         }
         const lijst = Array.isArray(b.bestanden) ? b.bestanden : b.bestand ? [b.bestand] : [];
         if (!b.erbij) staat.ontwerpen = [];
@@ -722,20 +1077,28 @@ function maakBrug() {
             fouten.push({ id: f.id ?? 'a' + i, naam: f.naam, tekst: String(e.message || e) });
           }
         }
+        if (b.instellingen?.koppel) zetKleurInstellingen({ koppel: b.instellingen.koppel });
         let geplaatst = [], over = [];
         const ids = Array.isArray(b.opPlaat) ? b.opPlaat.map(String) : lijst.length === 1 || b.bestand ? staat.ontwerpen.map((o) => o.id) : [];
         if (ids.length) ({ geplaatst, over } = zetAllesErop(ids));
         vervalUitkomst();
         teken();
-        return { ontwerpen: staat.ontwerpen.map((o) => ({ id: o.id, naam: o.naam, opPlaat: o.opPlaat })), opPlaat: geplaatst, over, fouten };
+        return {
+          ontwerpen: staat.ontwerpen.map((o) => ({ id: o.id, naam: o.naam, opPlaat: o.opPlaat, kleuren: (o.kleuren || []).map((k) => ({ kleur: k.kleur, naam: k.naam ?? null, slot: staat.wisselSloten ? o.eenSlot || o.koppel?.[k.index] || 1 : null })) })),
+          opPlaat: geplaatst, over, fouten,
+        };
       },
       async slice(b) {
         if (b.instellingen) {
           zetOpties(b.instellingen);
           if (b.instellingen.printer && b.instellingen.printer !== staat.printer.id) await kiesPrinter(b.instellingen.printer);
+          zetKleurInstellingen(b.instellingen);
         }
         const u = await slice();
-        return { tijd_s: u.tijd_s, gram: u.gram, printer: u.printer, lagen: u.analyse.lagen.length, ontwerpen: u.ontwerpen.map((o) => o.id) };
+        return {
+          tijd_s: u.tijd_s, gram: u.gram, printer: u.printer, lagen: u.analyse.lagen.length, ontwerpen: u.ontwerpen.map((o) => o.id),
+          kleuren: u.kleur ? { wissels: u.kleur.wissels, spoelGram: u.kleur.spoelGram, spoelTijd_s: u.kleur.spoelTijd, sloten: u.kleur.perSlot } : null,
+        };
       },
       async bestand(b) {
         const f = await printbestand(b.soort === 'gcode' ? 'gcode' : 'auto');
@@ -752,9 +1115,16 @@ async function start() {
   const o = leesOpslag();
   const zoek = new URLSearchParams(location.search);
   zetOpties(o);
+  if (Array.isArray(o.sloten)) staat.sloten = o.sloten.slice(0, 16);
   await kiesPrinter(zoek.get('printer') || o.printer || 'bambu-a1-mini');
   $('printer').addEventListener('change', (e) => kiesPrinter(e.target.value).catch((x) => meld(String(x.message || x), true)));
-  for (const el of document.querySelectorAll('input[name=kwaliteit], #steun, #rand'))
+  $('wisselaar').addEventListener('change', (e) => {
+    zetWisselaar(Number(e.target.value));
+    vervalUitkomst();
+    bewaarOpslag();
+    teken();
+  });
+  for (const el of document.querySelectorAll('input[name=kwaliteit], #steun, #rand, #spoel-vulling'))
     el.addEventListener('change', () => {
       vervalUitkomst();
       bewaarOpslag();

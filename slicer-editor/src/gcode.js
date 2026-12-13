@@ -12,18 +12,25 @@ export function leesGcode(tekst, o = {}) {
     grenzen: null, // [x0, y0, x1, y1] van de extrusie na de startcode
     grenzenAlles: null, // idem, inclusief startcode (veeglijn)
     zMax: 0,
-    lagen: [], // [{z, hoogte, stukken: Float32Array [x0,y0,x1,y1,...]}]
+    lagen: [], // [{z, hoogte, stukken: Float32Array [x0,y0,x1,y1,...], filament: Uint8Array (per stuk, 0-based)}]
+    wissels: 0, // filamentwissels (T<n>) na het eerste filament
+    filamenten: [], // de filamenten (0-based) die echt extruderen, in volgorde van gebruik
+    eersteFilament: null,
     laaghoogtes: new Set(),
     startEinde: -1, // regelnummer waar de startcode eindigt
     eersteLaagZ: null,
   };
   let x = 0, y = 0, z = 0, e = 0, rel = false, relE = true, inModel = false;
-  let laag = null, stukken = [];
+  let laag = null, stukken = [], fil = [], tool = 0, toolGezien = false;
   const gr = (b, px, py) => (b ? [Math.min(b[0], px), Math.min(b[1], py), Math.max(b[2], px), Math.max(b[3], py)] : [px, py, px, py]);
   const nieuweLaag = (zz, h) => {
-    if (laag && o.lagen) laag.stukken = new Float32Array(stukken);
+    if (laag && o.lagen) {
+      laag.stukken = new Float32Array(stukken);
+      laag.filament = Uint8Array.from(fil);
+    }
     stukken = [];
-    laag = { z: zz, hoogte: h, stukken: null };
+    fil = [];
+    laag = { z: zz, hoogte: h, stukken: null, filament: null };
     uit.lagen.push(laag);
   };
   let i = 0, n = 0;
@@ -75,12 +82,25 @@ export function leesGcode(tekst, o = {}) {
           uit.grenzen = gr(gr(uit.grenzen, x, y), nx, ny);
           if (uit.eersteLaagZ == null) uit.eersteLaagZ = nz;
           if (nz > uit.zMax) uit.zMax = nz;
-          if (o.lagen && laag) stukken.push(x, y, nx, ny);
+          if (o.lagen && laag) {
+            stukken.push(x, y, nx, ny);
+            fil.push(tool);
+          }
+          if (!uit.filamenten.includes(tool)) uit.filamenten.push(tool);
+          if (uit.eersteFilament == null) uit.eersteFilament = tool;
         }
       }
       x = nx;
       y = ny;
       z = nz;
+    } else if (cmd.charCodeAt(0) === 84 /* T */ && /^T\d+$/.test(cmd)) {
+      // T<n>: filamentwissel (Bambu: na M620 S<n>A; Creality CFS en Prusa MMU3: gewoon T<n>). T255/T1000 = Bambu-intern.
+      const n = +cmd.slice(1);
+      if (n < 64) {
+        if (toolGezien && n !== tool) uit.wissels++;
+        tool = n;
+        toolGezien = true;
+      }
     } else if (cmd === 'G90') rel = false;
     else if (cmd === 'G91') rel = true;
     else if (cmd === 'M82') relE = false;
@@ -95,7 +115,10 @@ export function leesGcode(tekst, o = {}) {
       if (sw) uit.temp.bed.push({ waarde: parseFloat(sw.slice(1)), regel: n, inModel });
     }
   }
-  if (laag && o.lagen) laag.stukken = new Float32Array(stukken);
+  if (laag && o.lagen) {
+    laag.stukken = new Float32Array(stukken);
+    laag.filament = Uint8Array.from(fil);
+  }
   uit.regels = n;
   uit.laaghoogtes = [...uit.laaghoogtes].sort((a, b) => a - b);
   // lagen zonder extrusie (alleen een wisselmarkering) weglaten

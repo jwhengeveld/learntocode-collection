@@ -165,6 +165,91 @@ try {
   assert.deepEqual((await vraag('controleer')).teksten, ['EMMA']);
   stap('leeg laden en het project terugzetten');
 
+  // Kleuren (13-12-2026): het palet van de klas, kleur per vorm, het 3MF met filament per onderdeel, en de slicer leest het.
+  {
+    const ins = await vraag('instellingen', { filamenten: [{ naam: 'wit', kleur: '#ffffff' }, { naam: 'zwart', kleur: '#1A1A1A' }, { naam: 'rood', kleur: '#E53935' }, { naam: 'blauw', kleur: '#1E88E5' }] });
+    assert.deepEqual(ins.filamenten.map((f) => f.naam + f.kleur), ['wit#FFFFFF', 'zwart#1A1A1A', 'rood#E53935', 'blauw#1E88E5']);
+    // de plaat met gat (groep) wit, de tekst rood: zoals een kind het doet, met het palet bij "Vast"
+    const palet = await fr.evaluate(() => {
+      const ed = window.dabble.editor;
+      const tekst = ed.doc.nodes.find((n) => n.kind === 'text');
+      ed.select([tekst.id]);
+      window.dabble.inspector.render();
+      document.querySelector('.insp-kind .kind-btn').click();
+      const cellen = [...document.querySelectorAll('.color-pop.kind-kleurpalet .color-cell')];
+      const uit = { kop: document.querySelector('.kind-kleurkop').textContent, namen: cellen.map((c) => c.getAttribute('aria-label')), eigen: !!document.querySelector('.color-pop input[type=color]') };
+      cellen.find((c) => c.getAttribute('aria-label') === 'rood').click();
+      uit.tekstKleur = ed.doc.nodes.find((n) => n.kind === 'text').color;
+      ed.select([ed.doc.nodes.find((n) => n.type === 'group').id]);
+      ed.setColor('#ffffff');
+      return uit;
+    });
+    assert.deepEqual(palet, { kop: 'Kies een kleur', namen: ['wit', 'zwart', 'rood', 'blauw'], eigen: false, tekstKleur: '#e53935' });
+    if (SHOTS) {
+      await fr.evaluate(() => { const ed = window.dabble.editor; ed.select([ed.doc.nodes.find((n) => n.kind === 'text').id]); window.dabble.inspector.render(); document.querySelector('.insp-kind .kind-btn').click(); });
+      await p.screenshot({ path: path.join(SHOTS, 'ontwerp-kleurpalet.png') });
+      await fr.evaluate(() => document.querySelectorAll('.color-pop').forEach((x) => x.remove()));
+    }
+    stap('kleurpalet van de klas bij "Vast": vier kleuren met naam, geen eigen kleur; tekst rood, plaat wit');
+    let c = await vraag('controleer');
+    assert.deepEqual(c.kleuren, [{ nr: 1, naam: 'wit', kleur: '#FFFFFF' }, { nr: 3, naam: 'rood', kleur: '#E53935' }]);
+    assert.equal(c.vormen.find((v) => v.soort === 'groep').filament, 1);
+    assert.equal(c.vormen.find((v) => v.soort === 'text').filament, 3);
+    assert.equal(c.vormen.find((v) => v.soort === 'groep').delen.find((d) => d.gat).filament, null);
+    stap('controleer: kleuren wit (1) en rood (3), per vorm het filament, een gat geen');
+    const lees3mf = () => p.evaluate(async () => { const a = await window.vraag('printbestand'); const u8 = new Uint8Array(a.data); let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); });
+    const { unzipSync, strFromU8 } = await import(path.join(hier, 'bron/deps/node_modules/three/examples/jsm/libs/fflate.module.js'));
+    const { leesModel, gebruikteKleuren } = await import(path.join(hier, '..', 'slicer-editor/src/model.js'));
+    let buf = Buffer.from(await lees3mf(), 'base64');
+    if (SHOTS) fs.writeFileSync(path.join(SHOTS, 'ontwerp-kleuren.3mf'), buf);
+    let z = unzipSync(new Uint8Array(buf));
+    let model = strFromU8(z['3D/3dmodel.model']);
+    assert.match(model, /<m:colorgroup id="1"><m:color color="#FFFFFFFF"\/><m:color color="#1A1A1AFF"\/><m:color color="#E53935FF"\/><m:color color="#1E88E5FF"\/><\/m:colorgroup>/);
+    assert.deepEqual([...model.matchAll(/<object id="\d+" name="[^"]*" type="model" pid="1" pindex="(\d)"/g)].map((m) => +m[1]).sort(), [0, 2]);
+    assert.match(model, /<components><component objectid="2"\/><component objectid="3"\/><\/components>/);
+    const ms = strFromU8(z['Metadata/model_settings.config']);
+    assert.deepEqual([...ms.matchAll(/<part id="(\d+)"[\s\S]*?key="extruder" value="(\d+)"/g)].map((m) => m[2]).sort(), ['1', '3']);
+    assert.equal(JSON.parse(strFromU8(z['Metadata/filamenten.json'])).length, 4);
+    let m = leesModel(new Uint8Array(buf), 'x.3mf');
+    assert.deepEqual(gebruikteKleuren(m).map((k) => `${k.nr} ${k.naam}`), ['1 wit', '3 rood']);
+    stap('printbestand 3MF: m:colorgroup, pid/pindex per vorm, extruder per onderdeel in model_settings.config; de slicer leest wit en rood');
+
+    // samenvoegen houdt per deel de kleur (multicolor): één onderdeel met per driehoek een kleur
+    await fr.evaluate(() => { const ed = window.dabble.editor; ed.select(ed.doc.nodes.map((n) => n.id)); ed.group('union'); });
+    await new Promise((r) => setTimeout(r, 800));
+    c = await vraag('controleer');
+    assert.equal(c.aantal, 1);
+    assert.deepEqual(c.kleuren.map((k) => k.naam), ['wit', 'rood']);
+    buf = Buffer.from(await lees3mf(), 'base64');
+    z = unzipSync(new Uint8Array(buf));
+    model = strFromU8(z['3D/3dmodel.model']);
+    assert.match(model, /pindex="0"/);
+    assert.ok((model.match(/ p1="2"/g) || []).length > 20, 'rode driehoeken in de samengevoegde vorm');
+    m = leesModel(new Uint8Array(buf), 'x.3mf');
+    assert.deepEqual(gebruikteKleuren(m).map((k) => k.naam), ['wit', 'rood']);
+    stap('samengevoegd: per deel zijn kleur (per driehoek p1), de slicer leest wit en rood');
+
+    // andere klaskleuren: het palet volgt, een nieuwe vorm krijgt een klaskleur
+    await vraag('instellingen', { filamenten: [{ naam: 'geel', kleur: '#FDD835' }, { naam: 'groen', kleur: '#43A047' }] });
+    const nieuw = await fr.evaluate(() => {
+      const ed = window.dabble.editor, S = window.dabbleLib.shapes;
+      const n = S.nodeFromCatalog(S.CATALOG.find((e) => e.id === 'box'));
+      ed.addNode(n); ed.select([n.id]); window.dabble.inspector.render();
+      document.querySelector('.insp-kind .kind-btn').click();
+      const namen = [...document.querySelectorAll('.color-pop.kind-kleurpalet .color-cell')].map((x) => x.getAttribute('aria-label'));
+      document.querySelectorAll('.color-pop').forEach((x) => x.remove());
+      const kleur = n.color;
+      ed.deleteSelection ? ed.deleteSelection() : null;
+      return { namen, kleur };
+    });
+    assert.deepEqual(nieuw.namen, ['geel', 'groen']);
+    assert.ok(['#fdd835', '#43a047'].includes(nieuw.kleur), nieuw.kleur);
+    await vraag('instellingen', { filamenten: [] }); // terug naar de standaard
+    assert.equal((await vraag('instellingen', {})).filamenten.length, 4);
+    stap('eigen klaskleuren (geel, groen): palet en nieuwe vorm volgen; leeg = standaard');
+    assert.equal((await vraag('laad', { project: pr.project })).soort, 'antwoord');
+  }
+
   // Printer van de leerkracht: het werkvlak krijgt de maat van de plaat, de controle kijkt mee; STL als bestand.
   const ins = await vraag('instellingen', { printer: 'prusa-mk4', bestand: 'stl' });
   assert.equal(ins.printer.naam, 'Prusa MK4 / MK3S+');
@@ -223,7 +308,9 @@ try {
   stap('beperk opheffen');
 
   // Engels (9-12-2026): dezelfde bundel, met ?taal=en.
-  const pe = await browser.newPage();
+  // In een eigen context (eigen opslag): anders opent DabbleCAD los het laatst bewaarde ontwerp van de stappen hierboven.
+  const ctx = browser.createBrowserContext ? await browser.createBrowserContext() : await browser.createIncognitoBrowserContext();
+  const pe = await ctx.newPage();
   await pe.setViewport({ width: 1366, height: 768 });
   pe.on('pageerror', (e) => fouten.push('en: ' + e.message));
   await pe.goto(`${ORIGIN}/ontwerp/?taal=en`, { waitUntil: 'networkidle0' });
@@ -240,6 +327,7 @@ try {
   await pe.evaluate(() => { const ed = window.dabble.editor, S = window.dabbleLib.shapes; const n = S.nodeFromCatalog(S.CATALOG.find((e) => e.id === 'box')); ed.addNode(n); ed.select([n.id]); ed.setPosition('z', 10); document.querySelector('.kind-printer').click(); });
   assert.match(await pe.evaluate(() => document.querySelector('.kind-venster').innerText), /Not ready to print yet[\s\S]*floats above the plate/);
   await pe.close();
+  await ctx.close();
   stap('Engels: knoppen, vormen, categorieën en de printcontrole');
 
   assert.deepEqual(fouten, [], 'geen fouten in de console');

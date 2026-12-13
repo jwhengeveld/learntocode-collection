@@ -53,6 +53,16 @@
       </fieldset>
       <label class="schakel"><input type="checkbox" id="steun"> Ondersteuning</label>
       <label class="schakel"><input type="checkbox" id="rand"> Rand (brim)</label>
+      <fieldset class="veld kleuren" id="kleuren">
+        <legend>Kleuren</legend>
+        <label class="veld">Filamentwisselaar
+          <select id="wisselaar"></select>
+        </label>
+        <p class="hulp" id="kleuren-hulp"></p>
+        <ol class="sloten" id="sloten" hidden></ol>
+        <div class="kleur-ontwerpen" id="kleur-ontwerpen" hidden></div>
+        <label class="schakel" id="vulling-rij" hidden><input type="checkbox" id="spoel-vulling"> Spoelen in de vulling (minder afval)</label>
+      </fieldset>
 
       <div class="acties">
         <button class="knop zacht" id="schik">Zet alles erop</button>
@@ -64,6 +74,7 @@
       </div>
       <div class="uitkomst" id="uitkomst" hidden>
         <p><strong id="tijd"></strong> printen, <strong id="gram"></strong> PLA</p>
+        <div class="kleur-uitkomst" id="kleur-uitkomst" hidden></div>
         <p class="hulp" id="uitkomst-hulp"></p>
         <button class="knop hoofd" id="bewaar">Bewaar</button>
         <button class="knop link" id="bewaar-gcode" hidden>Alleen de G-code bewaren</button>
