@@ -23,15 +23,16 @@
 
   var E = window.TrinketEditor;
   var L = window.Leerbrug;
+  var T = window.TrinketTaal ? window.TrinketTaal.T : function (k) { return k; };
   if (!E || !L || window.parent === window) return;
 
   function bestandenUit(x) {
-    if (!x || typeof x !== 'object' || Array.isArray(x)) throw new Error('bestanden moet {naam: inhoud} zijn');
+    if (!x || typeof x !== 'object' || Array.isArray(x)) throw new Error(T('brug.bestanden'));
     var uit = {};
     var namen = Object.keys(x);
-    if (namen.length > 20) throw new Error('te veel bestanden');
+    if (namen.length > 20) throw new Error(T('brug.teVeel'));
     namen.forEach(function (n) {
-      if (typeof x[n] !== 'string' || x[n].length > 200000) throw new Error('inhoud van ' + n + ' moet tekst zijn');
+      if (typeof x[n] !== 'string' || x[n].length > 200000) throw new Error(T('brug.inhoud', { naam: n }));
       uit[n] = x[n];
     });
     return uit;
@@ -59,7 +60,7 @@
           return {};
         }
         var p = b.project;
-        if (!p || typeof p !== 'object' || (p.editor && p.editor !== 'trinket') || !p.data) throw new Error('project hoort niet bij trinket');
+        if (!p || typeof p !== 'object' || (p.editor && p.editor !== 'trinket') || !p.data) throw new Error(T('brug.project'));
         E.laad(p.data.modus, bestandenUit(p.data.bestanden));
         return {};
       },

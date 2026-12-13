@@ -3,7 +3,7 @@
  * Leerbrug v1 (leerbrug.js, spec in universal-bridge/LEERBRUG.md). MIT.
  *
  * Leerbrug ({leerbrug: 1, editor: 'stroom', soort, id?}):
- *   hallo                          → {versie, editor, kan, soorten: [...]}
+ *   hallo                          → {versie, editor, kan, soorten: [...], taal}   (taal uit ?taal= in het adres)
  *   laad {project, beperk?, labels?, namen?, weergave?, stand?}
  *                                  project = {editor: 'stroom', formaat: 'stroomkring', data: {breed, hoog, delen}};
  *                                  beperk = {bak?: {soort: aantal}, vast?: [plek], bouwen?: false,
@@ -32,7 +32,7 @@
     editor: 'stroom',
     kan: ['laad', 'project', 'voeruit', 'stop', 'controleer', 'weergave'],
     hallo: function () {
-      return { soorten: E.soorten() };
+      return { soorten: E.soorten(), taal: E.taal() };
     },
     bij: {
       laad: function (b) {

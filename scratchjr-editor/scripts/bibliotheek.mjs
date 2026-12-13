@@ -24,23 +24,42 @@ const WEZEN_MAP = path.join(FIGUREN, 'wezens');
 
 /** Hoe hoog een figuur in de SVG is. ScratchJr zet een nieuwe figuur op halve maat: 85 van de 360 px op het speelveld. */
 const FIGUUR_HOOG = 170;
+/** De talen van de app. De figuur- en achtergrondnamen staan in elke taal; een andere taal van ScratchJr krijgt Engels. */
+const TALEN = ['nl', 'en', 'de', 'fr', 'es'];
+/** Naam per wezen: [nl, en, de, fr, es]. */
 const NAMEN = {
-  stokstaartje: ['Stokstaartje', 'Meerkat'],
-  poes: ['Poes', 'Cat'],
-  specht: ['Specht', 'Woodpecker'],
-  hond: ['Hond', 'Dog'],
-  vos: ['Vos', 'Fox'],
-  wolf: ['Wolf', 'Wolf'],
-  draak: ['Draak', 'Dragon'],
-  zebra: ['Zebra', 'Zebra'],
+  stokstaartje: ['Stokstaartje', 'Meerkat', 'Erdmännchen', 'Suricate', 'Suricata'],
+  poes: ['Poes', 'Cat', 'Katze', 'Chat', 'Gato'],
+  specht: ['Specht', 'Woodpecker', 'Specht', 'Pic', 'Pájaro carpintero'],
+  hond: ['Hond', 'Dog', 'Hund', 'Chien', 'Perro'],
+  vos: ['Vos', 'Fox', 'Fuchs', 'Renard', 'Zorro'],
+  wolf: ['Wolf', 'Wolf', 'Wolf', 'Loup', 'Lobo'],
+  draak: ['Draak', 'Dragon', 'Drache', 'Dragon', 'Dragón'],
+  zebra: ['Zebra', 'Zebra', 'Zebra', 'Zèbre', 'Cebra'],
 };
-/** De houdingen in de bibliotheek: [houding in wezens.json, achtervoegsel nl, en]. "staan" is de gewone figuur. */
+/**
+ * De houdingen in de bibliotheek: [houding in wezens.json, achtervoegsel per taal (nl, en, de, fr, es)]. "staan" is de
+ * gewone figuur. Een werkwoord, zodat het in elke taal past bij elk dier (geen geslacht).
+ */
 const HOUDINGEN = [
-  ['staan', '', ''],
-  ['blij', ' blij', ' happy'],
-  ['juich', ' juicht', ' cheers'],
-  ['slaap', ' slaapt', ' sleeps'],
+  ['staan', ['', '', '', '', '']],
+  ['blij', [' blij', ' happy', ' lacht', ' sourit', ' sonríe']],
+  ['juich', [' juicht', ' cheers', ' jubelt', ' applaudit', ' celebra']],
+  ['slaap', [' slaapt', ' sleeps', ' schläft', ' dort', ' duerme']],
 ];
+/** De achtergronden in het Duits, Frans en Spaans (nl en en staan bij ACHTERGRONDEN). */
+const ACHTERGROND_NAMEN = {
+  weide: ['Wiese', 'Prairie', 'Pradera'],
+  bos: ['Wald', 'Forêt', 'Bosque'],
+  strand: ['Strand', 'Plage', 'Playa'],
+  stad: ['Stadt', 'Ville', 'Ciudad'],
+  klas: ['Klassenzimmer', 'Salle de classe', 'Aula'],
+  ruimte: ['Weltall', 'Espace', 'Espacio'],
+  onderwater: ['Unter Wasser', 'Sous l’eau', 'Bajo el mar'],
+  boerderij: ['Bauernhof', 'Ferme', 'Granja'],
+  sneeuw: ['Schnee', 'Neige', 'Nieve'],
+  nacht: ['Nacht', 'Nuit', 'Noche'],
+};
 
 /* ---------- Tien achtergronden, eigen ontwerp: alleen rect, circle, ellipse, polygon en path, zonder verloop ---------- */
 const boom = (x, y, s = 1, blad = '#5fae5a', stam = '#8a5a3b') =>
@@ -125,9 +144,11 @@ function miniatuur(bron, naam, b, h) {
 }
 
 const sprites = [];
-const namen = { nl: {}, en: {} };
-for (const [soort, [nl, en]] of Object.entries(NAMEN)) {
-  for (const [houding, nlExtra, enExtra] of HOUDINGEN) {
+const namen = Object.fromEntries(TALEN.map((t) => [t, {}]));
+for (const [soort, perTaal] of Object.entries(NAMEN)) {
+  const nl = perTaal[0];
+  for (const [houding, extra] of HOUDINGEN) {
+    const nlExtra = extra[0];
     const u = WEZENS[soort].find((x) => x.naam === houding);
     if (!u) throw new Error(`geen houding ${houding} voor ${soort}`);
     const png = path.join(WEZEN_MAP, u.md5 + '.png');
@@ -142,8 +163,7 @@ for (const [soort, [nl, en]] of Object.entries(NAMEN)) {
     miniatuur(png, naam, u.b, u.h);
     const rij = HOUDINGEN.findIndex((x) => x[0] === houding) + 1;
     sprites.push({ md5: naam + '.svg', width: b, height: h, ext: 'svg', name: nl + nlExtra, order: `characters,0${rij} ${houding}`, tags: ['characters', 'wezens'] });
-    namen.nl['CHARACTER_' + naam + '.svg'] = nl + nlExtra;
-    namen.en['CHARACTER_' + naam + '.svg'] = en + enExtra;
+    TALEN.forEach((t, i) => (namen[t]['CHARACTER_' + naam + '.svg'] = perTaal[i] + extra[i]));
   }
 }
 
@@ -155,8 +175,8 @@ for (const [id, nl, en, inhoud] of ACHTERGRONDEN) {
   fs.writeFileSync(bestand, svg);
   miniatuur(bestand, naam, 480, 360);
   backgrounds.push({ md5: naam + '.svg', width: 480, height: 360, ext: 'svg', name: nl, order: 'backgrounds,01 eigen', tags: ['backgrounds', 'nature'] });
-  namen.nl['BACKGROUND_' + naam + '.svg'] = nl;
-  namen.en['BACKGROUND_' + naam + '.svg'] = en;
+  if (!ACHTERGROND_NAMEN[id]) throw new Error(`geen vertaling voor achtergrond ${id}`);
+  [nl, en, ...ACHTERGROND_NAMEN[id]].forEach((n, i) => (namen[TALEN[i]]['BACKGROUND_' + naam + '.svg'] = n));
 }
 
 /* Op volgorde van de rijen (eerst alle dieren staand, dan blij, …): de bibliotheek zet een streep waar de rij wisselt. */
@@ -165,12 +185,12 @@ sprites.sort((a, b) => a.order.localeCompare(b.order));
 for (const s of sprites) s.tags = ['characters', 'animals', 'wezens'];
 fs.writeFileSync(path.join(P, 'media.json'), JSON.stringify({ assetLibraryVersion: 1, path: './svglibrary/', samples: [], backgrounds, sprites, sounds: ['pop.mp3'] }, null, 1) + '\n');
 
-/* De namen in elke taal (ScratchJr zoekt CHARACTER_<bestand> en BACKGROUND_<bestand>): Nederlands, anders Engels. */
+/* De namen in elke taal (ScratchJr zoekt CHARACTER_<bestand> en BACKGROUND_<bestand>): nl, en, de, fr, es; andere talen Engels. */
 for (const f of fs.readdirSync(path.join(P, 'localizations'))) {
   const bestand = path.join(P, 'localizations', f);
   const loc = JSON.parse(fs.readFileSync(bestand, 'utf8'));
   for (const k of Object.keys(loc)) if (/^(CHARACTER|BACKGROUND)_/.test(k)) delete loc[k];
-  Object.assign(loc, f === 'nl.json' ? namen.nl : namen.en);
+  Object.assign(loc, namen[f.replace(/\.json$/, '')] || namen.en);
   fs.writeFileSync(bestand, JSON.stringify(loc, null, 4));
 }
 

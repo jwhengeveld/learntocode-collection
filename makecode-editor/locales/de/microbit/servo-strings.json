@@ -1,0 +1,16 @@
+{
+  "servos.P0|block": "servo P0",
+  "servos.P1|block": "Servo P1",
+  "servos.P2|block": "P2",
+  "servos.Servo.run|block": "360°-Servo an %servo läuft mit %speed=speedPicker \\%",
+  "servos.Servo.setAngle|block": "setze Winkel von %servo auf %degrees=protractorPicker °",
+  "servos.Servo.setPulse|block": "setze Puls von %servo auf %micros μs",
+  "servos.Servo.setRange|block": "setze Bereich von %servo von %minAngle bis %maxAngle °",
+  "servos.Servo.setStopOnNeutral|block": "setze Stopp von %servo auf neutral %enabled",
+  "servos.Servo.setStopOnNeutral|param|enabled|label": "an",
+  "servos.Servo.stop|block": "stoppe %servo",
+  "{id:category}Servos": "Servos",
+  "{id:group}Configuration": "Einstellungen",
+  "{id:group}Continuous": "360°-Servo",
+  "{id:group}Positional": "Positionierung"
+}

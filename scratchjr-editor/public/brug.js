@@ -33,6 +33,7 @@
   }
   var LOS = params.get('los') === '1'; // alleen om lokaal zonder app te testen: begint meteen met een leeg project
   var TAAL = /^[a-z]{2}(-[a-z]{2})?$/i.test(params.get('taal') || '') ? params.get('taal').toLowerCase() : 'nl';
+  document.documentElement.lang = TAAL.slice(0, 2);
 
   /* ---------- Taal: ScratchJr kiest via een cookie of navigator.language ---------- */
   try {

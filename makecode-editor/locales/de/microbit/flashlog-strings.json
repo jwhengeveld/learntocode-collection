@@ -1,0 +1,11 @@
+{
+  "FlashLogTimeStampFormat.Days|block": "Tage",
+  "FlashLogTimeStampFormat.Hours|block": "Stunden",
+  "FlashLogTimeStampFormat.Milliseconds|block": "Millisekunden",
+  "FlashLogTimeStampFormat.Minutes|block": "Minuten",
+  "FlashLogTimeStampFormat.None|block": "nichts",
+  "FlashLogTimeStampFormat.Seconds|block": "Sekunde(n)",
+  "flashlog|block": "flashlog",
+  "{id:category}Flashlog": "Flashlog",
+  "{id:group}micro:bit (V2)": "micro:bit (V2)"
+}

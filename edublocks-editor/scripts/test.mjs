@@ -8,6 +8,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import os from 'node:os';
+import * as esbuild from 'esbuild';
 import puppeteer from 'puppeteer-core';
 
 const hier = path.dirname(fileURLToPath(import.meta.url));
@@ -30,7 +32,7 @@ if (!(await bereikbaar(EDITOR + '/index.html'))) {
   for (let i = 0; i < 50 && !(await bereikbaar(EDITOR + '/index.html')); i++) await new Promise((r) => setTimeout(r, 100));
 }
 
-// De gastpagina: ?ed=<adres van de editor> (standaard EDITOR), ?modus=python|html.
+// De gastpagina: ?ed=<adres van de editor> (standaard EDITOR), ?modus=python|html, ?taal=… (gaat door naar de editor).
 const GAST = `<!DOCTYPE html><html><head><link rel="icon" href="data:,"></head><body style="margin:0">
 <iframe id="ed" style="width:100vw;height:100vh;border:0;display:block"></iframe>
 <script>
@@ -38,7 +40,7 @@ const GAST = `<!DOCTYPE html><html><head><link rel="icon" href="data:,"></head><
   var ED = (q.get('ed') || '${EDITOR}').replace(/\\/$/, '');
   var ED_ORIGIN = new URL(ED).origin;
   var ed = document.getElementById('ed');
-  ed.src = ED + '/?modus=' + (q.get('modus') || 'python');
+  ed.src = ED + '/?modus=' + (q.get('modus') || 'python') + (q.get('taal') ? '&taal=' + encodeURIComponent(q.get('taal')) : '');
   var n = 0, wacht = {}, gebeurtenissen = [];
   window.addEventListener('message', function (e) {
     if (e.origin !== ED_ORIGIN || !e.data || e.data.edublocks !== 1) return;
@@ -59,6 +61,15 @@ const gast = http.createServer((req, res) => {
   res.end(GAST);
 });
 await new Promise((r) => gast.listen(8641, r));
+
+/* ---------- de woordenboeken (src/talen) ---------- */
+// Gebundeld met esbuild naar een tijdelijk bestand, zodat de test dezelfde teksten gebruikt als de editor.
+const talenJs = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'edublocks-talen-')), 'talen.mjs');
+await esbuild.build({ entryPoints: [path.join(hier, '../src/talen/index.ts')], bundle: true, format: 'esm', outfile: talenJs, logLevel: 'warning' });
+const { WOORDENBOEKEN, TALEN } = await import(talenJs);
+const NL = WOORDENBOEKEN.nl;
+// Mag in een andere taal gelijk zijn aan het Nederlands (zelfde woord, of code).
+const GELIJK_MAG = new Set(['Code', 'OK', 'Media', 'Label', 'Tekst', 'Text', 'Variables', 'Structure', 'Page', 'Hallo', ' Hallo ', '■ Stop', 'Logica', 'Rand', 'Een tabel', 'Een lijst', 'Tabellen']);
 
 /* ---------- projecten (Blockly-XML zoals EduBlocks ze opslaat) ---------- */
 const tekstArg = (s, soort = 'inline_string') =>
@@ -202,6 +213,10 @@ try {
   lb = await brug('laad', { modus: 'python', project: PY_HALLO });
   rijen = await frame.evaluate(() => window.Blockly.getMainWorkspace().getToolbox().getToolboxItems().filter((i) => i.isSelectable()).length);
   meld(rijen === 11 && lb.categorieen.length === 11, 'laad zonder categorieen: weer alles', String(rijen));
+  lb = await brug('laad', { modus: 'python', project: PY_HALLO, categorieen: ['Statements', 'Loops', 'Turtle'] });
+  meld(lb.categorieen.map((c) => c.id).join('|') === 'Statements|Loops|Turtle' && lb.categorieen.map((c) => c.naam).join('|') === 'Opdrachten|Herhalen|Schildpad',
+    "laad met Engelse id's beperkt de werkbalk", JSON.stringify(lb.categorieen));
+  await brug('laad', { modus: 'python', project: PY_HALLO });
   const onbekend = await brug('laad', { project: PY_HALLO, categorieen: 'Opdrachten' });
   meld(onbekend.soort === 'fout', 'categorieen die geen lijst is: fout', JSON.stringify(onbekend));
 
@@ -342,6 +357,106 @@ try {
   const rH = await pH.evaluate(() => window.brug('controleer'));
   meld(rH.ok && rH.uitvoer.join('|') === 'hallo' && verzoeken.some((u) => /skulpt\.min\.js/.test(u)), 'wissel naar Python laadt Skulpt alsnog', JSON.stringify(rH.fout));
   await pH.close();
+
+  // Dekking: elke taal heeft precies de sleutels van nl.ts, niets leeg, dezelfde {plekken}.
+  for (const taal of TALEN) {
+    const W = WOORDENBOEKEN[taal];
+    const mis = [];
+    for (const vak of Object.keys(NL)) {
+      for (const k of Object.keys(NL[vak])) {
+        const w = W[vak] && W[vak][k];
+        if (typeof w !== 'string' || !w.trim()) mis.push(`${vak}.${k}`);
+        else if ((NL[vak][k].match(/\{\w+\}/g) || []).join() !== (w.match(/\{\w+\}/g) || []).join()) mis.push(`${vak}.${k} (plekken)`);
+      }
+      for (const k of Object.keys(W[vak] || {})) if (!(k in NL[vak])) mis.push(`${vak}.${k} (extra)`);
+    }
+    const overgenomen = taal === 'nl' ? [] : Object.keys(NL).flatMap((v) => Object.keys(NL[v]).filter((k) => W[v][k] === NL[v][k] && !GELIJK_MAG.has(NL[v][k]) && !/^brug/.test(k)).map((k) => `${v}.${k}`));
+    const totaal = Object.values(NL).reduce((n, v) => n + Object.keys(v).length, 0);
+    meld(mis.length === 0 && overgenomen.length === 0, `dekking ${taal}: 100% (${totaal} zinnen)`, [...mis, ...overgenomen.map((o) => 'gelijk aan nl: ' + o)].slice(0, 8).join(' '));
+  }
+
+  // Per taal: knoppen, tabs, werkbalk, tooltips, standaardteksten, startblok, foutuitleg en Blockly-berichten.
+  // Nergens mag een Nederlandse tekst staan die in die taal anders hoort.
+  const blocklyMsg = (t) => /Blockly\.Msg\["NEW_VARIABLE_TITLE"\] = "([^"]*)"/.exec(fs.readFileSync(path.join(hier, '../public/blockly/msg/' + t + '.js'), 'utf8'))[1];
+  const restanten = new Map();
+  for (const taal of ['nl', 'en', 'de', 'fr', 'es']) {
+    const W = WOORDENBOEKEN[taal];
+    const nlWaarden = new Set();
+    for (const v of Object.keys(NL)) for (const k of Object.keys(NL[v])) if (W[v][k] !== NL[v][k]) nlWaarden.add(NL[v][k].trim());
+    for (const modusT of ['python', 'html']) {
+      const pT = await browser.newPage();
+      const fT = [];
+      pT.on('pageerror', (e) => fT.push(String(e)));
+      pT.on('console', (m) => m.type() === 'error' && fT.push(m.text()));
+      await pT.goto(`${GAST_ORIGIN}/?modus=${modusT}&taal=${taal}`, { waitUntil: 'networkidle0' });
+      const fr = pT.frames().find((f) => f.url().startsWith(EDITOR + '/'));
+      await fr.waitForFunction(() => window.EduEditor);
+      const h = await pT.evaluate(() => window.brug('hallo'));
+      const zicht = await fr.evaluate(async () => {
+        const ws = window.Blockly.getMainWorkspace();
+        const tb = ws.getToolbox();
+        const ui = [document.title, ...[...document.querySelectorAll('[data-t]')].map((e) => e.textContent),
+          ...[...document.querySelectorAll('[data-t-title]')].map((e) => e.title), ...[...document.querySelectorAll('[data-t-aria]')].map((e) => e.getAttribute('aria-label'))];
+        const rijen = tb.getToolboxItems().filter((i) => i.getName).map((i) => i.getName());
+        const tips = [], velden = [], labels = [];
+        for (const item of tb.getToolboxItems().filter((i) => i.isSelectable && i.isSelectable())) {
+          tb.setSelectedItem(item);
+          await new Promise((r) => setTimeout(r, 30));
+          const fl = ws.getFlyout();
+          for (const b of fl.getWorkspace().getAllBlocks(false)) {
+            const tip = typeof b.tooltip === 'function' ? b.tooltip() : b.tooltip;
+            if (tip) tips.push(String(tip));
+            for (const inp of b.inputList) for (const f of inp.fieldRow) {
+              const tx = f.getText && f.getText();
+              if (tx && (b.type === 'inline_string' || b.type === 'textinline' || f.labelText_ || !f.EDITABLE)) velden.push(tx);
+              if (typeof f.labelText_ === 'string') labels.push(f.labelText_);
+            }
+          }
+          for (const k of fl.buttons_ || []) labels.push(k.getButtonText ? k.getButtonText() : k.text_);
+        }
+        tb.clearSelection();
+        const start = ws.getAllBlocks(false).find((b) => b.type === 'events_start_here');
+        return { lang: document.documentElement.lang, ui, rijen, tips: [...new Set(tips)], velden: [...new Set(velden)], labels: [...new Set(labels)],
+          start: start ? start.inputList[0].fieldRow.map((f) => f.getText()).join('') : null, msg: window.Blockly.Msg.NEW_VARIABLE_TITLE,
+          verborgen: document.documentElement.classList.contains('vertaalt') };
+      });
+      const alles = [...zicht.ui, ...zicht.rijen, ...zicht.tips, ...zicht.velden, ...zicht.labels, ...h.categorieen.map((c) => c.naam)];
+      const nlRest = taal === 'nl' ? [] : alles.filter((x) => x && nlWaarden.has(String(x).trim()));
+      const namenGoed = h.categorieen.every((c) => c.naam === W.namen[c.id]) && h.categorieen.length === (modusT === 'python' ? 11 : 9);
+      meld(zicht.lang === taal && h.taal === taal && !zicht.verborgen && zicht.ui.includes(W.ui.voeruit) && zicht.ui.includes(W.ui.tabCode) && zicht.msg === blocklyMsg(taal),
+        `${taal} ${modusT}: lang, knoppen, tabs en Blockly-berichten`, JSON.stringify({ lang: zicht.lang, ui: zicht.ui, msg: zicht.msg }));
+      meld(namenGoed && zicht.rijen.includes(W.namen[h.categorieen[0].id]), `${taal} ${modusT}: categorienamen in die taal`, JSON.stringify(h.categorieen));
+      meld(nlRest.length === 0 && zicht.tips.length > 25, `${taal} ${modusT}: geen Nederlandse tekst in knoppen/tabs/werkbalk/tooltips`,
+        `${zicht.tips.length} tooltips, ${zicht.labels.length} labels, ${zicht.rijen.length} rijen bekeken ` + [...new Set(nlRest)].slice(0, 8).join(' | '));
+      // Tooltips die geen vertaling kregen (Engels uit EduBlocks of Blockly): alleen melden.
+      const bekend = new Set([...Object.values(W.tooltips), ...Object.values(W.perBlok)]);
+      for (const tip of zicht.tips) if (!bekend.has(tip)) restanten.set(tip, [...(restanten.get(tip) || []), `${taal}/${modusT}`]);
+      if (modusT === 'python') {
+        meld(zicht.start === W.velden['# Start code here'] && zicht.velden.includes(W.standaard['Hello World']) && zicht.velden.includes(W.standaard['What is your name?']),
+          `${taal}: startblok en standaardteksten`, JSON.stringify({ start: zicht.start, velden: zicht.velden.slice(0, 12) }));
+        await pT.evaluate((x) => window.brug('laad', { modus: 'python', project: x }), PY_DELEN);
+        const rd = await pT.evaluate(() => window.brug('controleer'));
+        const code = (await pT.evaluate(() => window.brug('project'))).code;
+        meld(rd.fout && rd.fout.tekst.startsWith(W.fout.ZeroDivisionError) && /\(ZeroDivisionError/.test(rd.fout.tekst) && code.startsWith(W.velden['# Start code here']),
+          `${taal}: Python-foutuitleg en startcommentaar in die taal`, JSON.stringify({ fout: rd.fout, code }));
+        await pT.evaluate((x) => window.brug('laad', { modus: 'python', project: x }), PY_FOUT);
+        const rn = await pT.evaluate(() => window.brug('controleer'));
+        meld(rn.fout && rn.fout.tekst.startsWith(W.fout.NameError.replace('{naam}', 'x')) && rn.fout.soort === 'NameError', `${taal}: NameError met naam`, JSON.stringify(rn.fout));
+        const fb = await pT.evaluate(() => window.brug('laad', { project: '<xml></xml>', categorieen: 'Statements' }));
+        meld(fb.soort === 'fout' && fb.tekst === W.ui.brugLijst, `${taal}: foutmelding van de brug in die taal`, JSON.stringify(fb));
+      }
+      meld(fT.length === 0, `${taal} ${modusT}: geen fouten in de console`, fT.slice(0, 3).join(' || '));
+      if (SCHOTEN) await pT.screenshot({ path: path.join(SCHOTEN, `taal-${taal}-${modusT}-1366.png`) });
+      await pT.close();
+    }
+  }
+  if (restanten.size) console.log('INFO  tooltips zonder eigen vertaling (uit EduBlocks/Blockly): ' + [...restanten].map(([k, v]) => `${JSON.stringify(k)} [${v.length}x]`).join(', '));
+  // Een onbekende taal wordt nl.
+  const pX = await browser.newPage();
+  await pX.goto(`${GAST_ORIGIN}/?modus=python&taal=xx`, { waitUntil: 'networkidle0' });
+  const hX = await pX.evaluate(() => window.brug('hallo'));
+  meld(hX.taal === 'nl' && hX.categorieen.some((c) => c.naam === 'Opdrachten'), 'onbekende taal (xx) wordt nl', JSON.stringify({ taal: hX.taal }));
+  await pX.close();
 
   // Bron en licenties: elke link werkt
   const bron = await (await fetch(EDITOR + '/bron.html')).text();

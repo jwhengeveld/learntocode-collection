@@ -2,6 +2,8 @@
 // Niet gebruikt: micro:bit, Raspberry Pi, CircuitPython (hardware), en in Python 'Graphs' (pygal/matplotlib) en
 // 'Requests' (internet). In HTML 'Script' (JavaScript in de voorvertoning staat uit, zie de CSP).
 
+import { NAMEN, NAMEN_NL, STANDAARD } from './talen';
+
 // Python
 import pyCommonDef from '@/modes/common/blocks/python/common/definitions';
 import pyCommonGen from '@/modes/common/blocks/python/common/generators';
@@ -76,21 +78,7 @@ import tbHLists from '@/modes/html/blocks/lists/toolbox.xml';
 
 export type Modus = 'python' | 'html';
 
-/* Categorienamen en kopjes in het Nederlands (de blokken zelf tonen Python- of HTML-code). */
-const NAMEN: Record<string, string> = {
-  Imports: 'Importeren', Variables: 'Variabelen', Statements: 'Opdrachten', Output: 'Uitvoer', Input: 'Invoer',
-  Text: 'Tekst', Math: 'Rekenen', Logic: 'Logica', Lists: 'Lijsten', Loops: 'Herhalen', Definitions: 'Functies',
-  Turtle: 'Schildpad', Random: 'Willekeurig', Convert: 'Omzetten', Time: 'Tijd', Scope: 'Bereik', Inline: 'In de regel',
-  Page: 'Pagina', Structure: 'Indeling', Attributes: 'Kenmerken', Style: 'Opmaak', Media: 'Media', Forms: 'Formulieren',
-  Tables: 'Tabellen', Background: 'Achtergrond', Border: 'Rand', Display: 'Weergave', Spacing: 'Ruimte', Other: 'Overig',
-  External: 'Apart',
-};
-/* De tekst die een blok uit de werkbalk meebrengt (geen code: namen, kenmerken en CSS-waarden blijven). */
-const STANDAARD: Record<string, string> = {
-  'Hello World': 'Hallo wereld', Hello: 'Hallo', ' Hello ': ' Hallo ', World: 'wereld', 'What is your name?': 'Hoe heet je?',
-  Heading: 'Kop', Paragraph: 'Alinea', Span: 'Stukje tekst', Text: 'Tekst', 'Website Name': 'Naam van je website',
-  'Option 1': 'Keuze 1', Submit: 'Verstuur', Label: 'Label',
-};
+/* Categorienamen, kopjes en standaardteksten staan per taal in src/talen/ (namen, standaard). */
 function vertaal(xml: string): string {
   return xml
     .replace(/(<category name=|<label text=)"([^"]*)"/g, (h, kop, naam) => `${kop}"${NAMEN[naam] ?? naam}"`)
@@ -101,7 +89,7 @@ function zonderImports(xml: string): string {
   return xml.replace(/\s*<block type="import_(pygal|processing|requests|json)"><\/block>/g, '');
 }
 
-/** Eén categorie van de werkbalk: `id` is de Engelse naam uit EduBlocks, `naam` wat het kind ziet. */
+/** Eén categorie van de werkbalk: `id` is de Engelse naam uit EduBlocks (taalloos), `naam` wat het kind ziet. */
 export interface Categorie {
   id: string;
   naam: string;
@@ -133,13 +121,19 @@ export const MODI: Record<Modus, { registreer: () => void; categorieen: Categori
   },
 };
 
+/* Andere schrijfwijzen van een id die de app zou kunnen sturen. */
+const ALIAS: Record<string, string> = Object.assign(Object.create(null), { pages: 'page', functions: 'definitions' });
+
 /**
- * De werkbalk van een modus. Met `kies` alleen de categorieën die erin staan (Engelse id of Nederlandse naam,
- * hoofdletters maken niet uit), in de volgorde van de werkbalk. Herkent hij er geen enkele, dan de hele werkbalk.
+ * De werkbalk van een modus. Met `kies` alleen de categorieën die erin staan, in de volgorde van de werkbalk. Een
+ * categorie herkent hij aan de Engelse id (Statements, Loops, Page …), aan de naam in de gekozen taal, en aan de
+ * Nederlandse naam (oude aanroepen); hoofdletters maken niet uit. Herkent hij er geen enkele, dan de hele werkbalk.
  */
 export function werkbalk(modus: Modus, kies?: string[] | null): string {
   const alle = MODI[modus].categorieen;
-  const gewild = kies && kies.length ? new Set(kies.map((k) => k.trim().toLowerCase())) : null;
-  const gekozen = gewild ? alle.filter((c) => gewild.has(c.id.toLowerCase()) || gewild.has(c.naam.toLowerCase())) : alle;
+  const gewild = kies && kies.length ? new Set(kies.map((k) => k.trim().toLowerCase()).map((k) => ALIAS[k] ?? k)) : null;
+  const past = (c: Categorie) =>
+    !!gewild && [c.id, c.naam, NAMEN_NL[c.id] ?? ''].some((n) => n && gewild.has(n.toLowerCase()));
+  const gekozen = gewild ? alle.filter(past) : alle;
   return '<xml>' + (gekozen.length ? gekozen : alle).map((c) => c.xml).join('\n') + '</xml>';
 }

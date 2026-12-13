@@ -31,10 +31,12 @@ export function pasDoelAan(p) {
     'logoUrl', 'organizationUrl', 'homeUrl', 'embedUrl', 'shareUrl', 'privacyUrl', 'termsOfUseUrl', 'githubUrl', 'socialOptions',
     'crowdinProject', 'tours', 'cloudProfileIcon', 'appFlashingTroubleshoot', 'usbDocs', 'feedbackUrl', 'appStoreID',
     'mobileSafariDownloadProtocol', 'homeScreenHero', 'homeScreenHeroGallery', 'winAppDeprImage', 'showWinAppDeprBanner']) delete a[k];
-  delete a.docMenu; // een lege lijst zet een losse "0" in de menubalk (React rendert de lengte)
+  // Leeg, niet weg: pxt staticpkg loopt er doorheen (zonder lijst crasht hij). Een lege lijst zet een losse "0" in de
+  // menubalk (React rendert de lengte); de nabewerking in bouw.mjs haalt hem daarom weer uit target.js(on).
+  a.docMenu = [];
   a.hasReferenceDocs = false;
-  a.selectLanguage = false; // de taal komt uit het adres (?lang=nl)
-  a.availableLocales = ['en', 'nl'];
+  a.selectLanguage = false; // de taal komt uit het adres (?lang=nl|en|de|fr|es)
+  a.availableLocales = ['en', 'nl', 'de', 'fr', 'es'];
   a.disableLiveTranslations = true; // vertalingen uit locales/, nooit van makecode.com
   a.githubEditor = false;
   a.scriptManager = false;

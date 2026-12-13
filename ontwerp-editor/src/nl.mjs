@@ -1,6 +1,7 @@
 // De teksten van DabbleCAD die een kind ziet, in het Nederlands. Letterlijk: de bouw vervangt alleen een hele
 // tekenreeks tussen aanhalingstekens (niet in core/, waar ook waarden staan). Een tekst die niet meer in de bron
 // staat, meldt de bouw (dan is DabbleCAD bijgewerkt en moet de vertaling mee).
+// Duits, Frans en Spaans staan in talen.mjs, met dezelfde Engelse sleutels; elke sleutel hier moet daar ook staan.
 export const NL = {
   // bovenbalk
   'Saving…': 'Bewaren…',
@@ -166,9 +167,57 @@ export const NL = {
   'Fit all in view (F)': 'Alles in beeld (F)',
   'Zoom in (+)': 'Inzoomen (+)',
   'Zoom out (−)': 'Uitzoomen (−)',
+  // knoppen, hulpteksten en meldingen (13-12-2026)
+  'Undo (Ctrl+Z)': 'Ongedaan maken (Ctrl+Z)',
+  'Redo (Ctrl+Y)': 'Opnieuw (Ctrl+Y)',
+  'Use just enough segments for a curve that prints smooth (within 0.01 mm), based on its size': 'Net genoeg stapjes voor een ronding die glad print, passend bij de maat',
+  'Switch between perspective and orthographic view (O)': 'Wissel tussen een aanzicht met diepte en een plat aanzicht (O)',
+  'Orthographic view. Click for perspective (O)': 'Plat aanzicht. Klik voor diepte (O)',
+  'Perspective view. Click for orthographic (O)': 'Aanzicht met diepte. Klik voor plat (O)',
+  'Click a face to look from that side. Drag to orbit.': 'Klik op een kant om van die kant te kijken. Sleep om rond te kijken.',
+  'Change the parts inside this group without ungrouping (or double-click the group)': 'Verander de delen zonder ze uit elkaar te halen (of dubbelklik erop)',
+  'Double-click to rename': 'Dubbelklik om de naam te veranderen',
+  'Drag to resize (Shift: uniform, Alt: from centre)': 'Sleep om de maat te veranderen (Shift: alles even veel, Alt: vanuit het midden)',
+  'Drag to resize': 'Sleep om de maat te veranderen',
+  'Drag to change height': 'Sleep om de hoogte te veranderen',
+  'Drag to raise or lower': 'Sleep om hoger of lager te zetten',
+  'Rotate around Z (Shift: 45° steps)': 'Draai rond Z (Shift: stappen van 45°)',
+  'Rotate around X (Shift: 45° steps)': 'Draai rond X (Shift: stappen van 45°)',
+  'Rotate around Y (Shift: 45° steps)': 'Draai rond Y (Shift: stappen van 45°)',
+  '. Click to type an angle.': '. Klik om een hoek te typen.',
+  'Remove ruler': 'Liniaal weghalen',
+  'Degrees (applies after a short pause, or Enter)': 'Graden (na even wachten, of met Enter)',
+  "Size along the shape's own X axis. The radius keeps its size": 'Maat langs de X-as van de vorm',
+  "Size along the shape's own Y axis. The radius keeps its size": 'Maat langs de Y-as van de vorm',
+  "Size along the shape's own Z axis. The radius keeps its size": 'Maat langs de Z-as van de vorm',
+  "Size along the shape's own Z axis. The wall and bevel keep their size": 'Maat langs de Z-as van de vorm',
+  'How smooth a round is: steps around each quarter circle. High values look smoother but take longer': 'Hoe glad een ronding is. Hoger is gladder, maar duurt langer',
+  'Overall size stays the same. Top and bottom follow the shape, so they turn with it. Holes and gaps can get slightly tighter, and inside corners close any slot narrower than twice their size. Detailed shapes, and high segment counts, can take a while.': 'De maat blijft hetzelfde. Gaten en kieren kunnen iets kleiner worden. Met veel details kan het even duren.',
+  'Sketch: draw an exact outline with typed sizes, then pull it into 3D': 'Eigen vorm: teken een vorm met precieze maten en trek hem omhoog in 3D',
+  '3D design view': '3D-weergave van je ontwerp',
+  'Design and file tools': 'Ontwerp en bestand',
+  'Editing tools': 'Gereedschap',
+  'Copied 1 shape': '1 vorm gekopieerd',
+  'Select two or more shapes to group': 'Kies twee of meer vormen om samen te voegen',
+  'The result is empty: the holes removed everything': 'Er blijft niets over: de gaten halen alles weg',
+  'Saved': 'Bewaard',
+  'Could not save the design': 'Bewaren lukte niet',
+  'Imported 1 object': '1 model toegevoegd',
 };
 
-// Teksten met een stukje code erin: [patroon (RegExp-bron), vervanging].
+// Tekst in core/ (daar vertaalt de bouw niet, want daar staan ook waarden): via een naad in bouw.mjs.
+export const NL_KERN = {
+  'You can type a sum, such as 25.4*2 or 10+2.5': 'Je mag ook een som typen, zoals 25.4*2 of 10+2.5',
+};
+
+// Teksten met een stukje code erin: [letterlijk in de bron, vervanging]. Elke `__T("English","Nederlands")` in de
+// vervanging krijgt bij het bouwen ook Duits, Frans en Spaans (talen.mjs, met de Engelse tekst als sleutel).
+// Volgorde telt: `Copied ${nodes.length} shapes` vóór `${nodes.length} shapes`.
 export const NL_PATRONEN = [
-  ['`\\$\\{first\\.children\\.length\\} parts · ', '`${first.children.length} ${__T("parts","delen")} · '],
-];
+  ['`${first.children.length} parts · ', '`${first.children.length} ${__T("parts","delen")} · '],
+  ['`${entry.name}: drag onto the workplane, or click then click to place`', '`${entry.name}: ${__T("drag onto the workplane, or click then click to place","sleep het op het werkvlak, of klik en klik dan waar het moet")}`'],
+  ['`Copied ${nodes.length} shapes`', '`${nodes.length} ${__T("shapes copied","vormen gekopieerd")}`'],
+  ['`Imported ${res.nodes.length} objects`', '`${res.nodes.length} ${__T("models added","modellen toegevoegd")}`'],
+  ['`${nodes.length} shapes`', '`${nodes.length} ${__T("shapes","vormen")}`'],
+  ['`Values in ${unit}, measured on the workplane.`', '`${__T("Values in","Waarden in")} ${unit}, ${__T("measured on the workplane.","gemeten op het werkvlak.")}`'],
+].map(([van, naar]) => [van.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), naar]);

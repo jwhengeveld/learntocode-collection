@@ -11,9 +11,12 @@
   'use strict';
 
   /*
-   * Nederlandse uitleg bij de fouten die kinderen het vaakst zien. Skulpt noemt bijna elke syntaxfout "bad input";
-   * daarom kijkt syntaxUitleg zelf naar de regel (en de regel erboven). Woorden uit de code staan tussen backticks.
+   * Uitleg (in de taal van ?taal=, zie talen.js) bij de fouten die kinderen het vaakst zien. Skulpt noemt bijna elke
+   * syntaxfout "bad input"; daarom kijkt syntaxUitleg zelf naar de regel (en de regel erboven). Woorden uit de code
+   * staan tussen backticks. De regexes lezen de Engelse berichten van Skulpt: die blijven Engels.
    */
+  var TT = window.TrinketTaal;
+  var T = TT ? TT.T : function (k) { return k; };
   var BEKEND = ['print', 'input', 'int', 'str', 'float', 'range', 'len', 'if', 'elif', 'else', 'for', 'while', 'def', 'return', 'import', 'True', 'False', 'None', 'and', 'or', 'not', 'in'];
   var BLOK = /^\s*(if|elif|else|for|while|def|class|try|except|finally|with)\b/;
 
@@ -39,108 +42,111 @@
     var vorigeNr = nr - 1;
     while (vorigeNr >= 1 && !regels[vorigeNr - 1].trim()) vorigeNr--;
     var vorige = vorigeNr >= 1 ? zonderCommentaar(regels[vorigeNr - 1]) : '';
-    if (/unindent does not match/i.test(bericht)) return 'Deze regel springt niet even ver in als de regels erboven. Zet hem precies onder het blok waar hij bij hoort.';
-    if (/'return' outside function/i.test(bericht)) return '`return` kan alleen binnen een functie (onder `def`).';
-    if (/EOF in multi-line statement/i.test(bericht)) return 'Er staat een haakje open dat nergens sluit. Tel de haakjes ( en ).';
+    if (/unindent does not match/i.test(bericht)) return T('py.unindent');
+    if (/'return' outside function/i.test(bericht)) return T('py.returnBuiten');
+    if (/EOF in multi-line statement/i.test(bericht)) return T('py.eofHaakje');
     if (r === undefined || !r.trim()) {
-      if (/:$/.test(vorige)) return 'Na een regel met een dubbele punt hoort nog een regel die inspringt (4 spaties).';
-      return 'Python begrijpt het einde van je programma niet. Staan alle haakjes en aanhalingstekens dicht?';
+      if (/:$/.test(vorige)) return T('py.naDubbelePuntRegel');
+      return T('py.eindeOnbegrepen');
     }
     var schoon = zonderCommentaar(r);
     var s = sluitenOpen(r);
-    if (s.tekst) return 'Een tekst begint met ' + s.tekst + ' maar sluit niet. Zet aan het eind hetzelfde aanhalingsteken.';
-    if (vorigeNr >= 1 && sluitenOpen(regels[vorigeNr - 1]).haakjes > 0) return 'Op regel ' + vorigeNr + ' staat een haakje open dat niet sluit.';
-    if (s.haakjes > 0) return 'Er staat een haakje open dat niet sluit. Tel de haakjes ( en ).';
-    if (s.haakjes < 0) return 'Er staat een haakje te veel dicht.';
-    if (/^\s*print\s+[^\s(=]/.test(schoon)) return 'In Python 3 gaat alles wat je print tussen haakjes: `print(...)`.';
-    if (/^\s*elif\s*:/.test(schoon)) return 'Na `elif` hoort een voorwaarde. Wil je "anders", gebruik dan `else:`.';
-    if (/^\s*(if|elif|while)\b[^=!<>]*[^=!<>]=[^=]/.test(schoon)) return 'Om te vergelijken gebruik je `==` (twee is-tekens). Eén `=` stopt een waarde in een variabele.';
-    if (/^\s*else\b.+:$/.test(schoon) && !/^\s*else\s*:$/.test(schoon)) return 'Na `else` komt geen voorwaarde, alleen een dubbele punt: `else:`.';
-    if (BLOK.test(schoon) && !/:$/.test(schoon)) return 'Aan het eind van deze regel hoort een dubbele punt `:`.';
-    if (/:$/.test(vorige) && BLOK.test(vorige) && inspring(r) <= inspring(regels[vorigeNr - 1])) return 'Na een regel met een dubbele punt moet de volgende regel inspringen (4 spaties).';
-    if (vorigeNr >= 1 && inspring(r) > inspring(regels[vorigeNr - 1]) && !/:$/.test(vorige)) return 'Deze regel springt in, maar daar is geen reden voor. Haal de spaties vooraan weg.';
-    if (/^\s*(else|elif)\b/.test(schoon)) return '`' + /^\s*(else|elif)/.exec(schoon)[1] + '` hoort direct onder een `if`, even ver ingesprongen.';
-    if (/^\s*(def|for|while|if)\b/.test(schoon) && /\s(=|==)\s*$/.test(schoon.replace(/:$/, ''))) return 'Deze regel is niet compleet.';
-    if (/[“”‘’]/.test(r)) return 'Er staan schuine aanhalingstekens in deze regel. Gebruik gewone: \' of ".';
-    return 'Python begrijpt deze regel niet. Kijk naar haakjes, aanhalingstekens, de dubbele punt en het inspringen.';
+    if (s.tekst) return T('py.tekstOpen', { teken: s.tekst });
+    if (vorigeNr >= 1 && sluitenOpen(regels[vorigeNr - 1]).haakjes > 0) return T('py.haakjeVorige', { regel: vorigeNr });
+    if (s.haakjes > 0) return T('py.haakjeOpen');
+    if (s.haakjes < 0) return T('py.haakjeTeVeel');
+    if (/^\s*print\s+[^\s(=]/.test(schoon)) return T('py.printHaakjes');
+    if (/^\s*elif\s*:/.test(schoon)) return T('py.elifLeeg');
+    if (/^\s*(if|elif|while)\b[^=!<>]*[^=!<>]=[^=]/.test(schoon)) return T('py.isIs');
+    if (/^\s*else\b.+:$/.test(schoon) && !/^\s*else\s*:$/.test(schoon)) return T('py.elseVoorwaarde');
+    if (BLOK.test(schoon) && !/:$/.test(schoon)) return T('py.dubbelePunt');
+    if (/:$/.test(vorige) && BLOK.test(vorige) && inspring(r) <= inspring(regels[vorigeNr - 1])) return T('py.inspringen');
+    if (vorigeNr >= 1 && inspring(r) > inspring(regels[vorigeNr - 1]) && !/:$/.test(vorige)) return T('py.teVeelIn');
+    if (/^\s*(else|elif)\b/.test(schoon)) return T('py.elseOnderIf', { woord: /^\s*(else|elif)/.exec(schoon)[1] });
+    if (/^\s*(def|for|while|if)\b/.test(schoon) && /\s(=|==)\s*$/.test(schoon.replace(/:$/, ''))) return T('py.onvolledig');
+    if (/[“”‘’]/.test(r)) return T('py.schuin');
+    return T('py.regelOnbegrepen');
   }
 
   function typeUitleg(m) {
     if (/concatenate 'str' and '(int|float)'|for \+: '(int|float)' and 'str'|for \+: 'str' and '(int|float)'/.test(m))
-      return 'Je plakt tekst en een getal aan elkaar. Maak van het getal tekst met `str()`, of gebruik een f-string. Komt het getal uit `input()`? Dat is tekst: maak er een getal van met `int()`.';
-    if (/for [-*\/%]: 'str'|for [-*\/%]: '(int|float)' and 'str'/.test(m)) return 'Rekenen kan alleen met getallen. Komt de waarde uit `input()`? Maak er eerst een getal van met `int()`.';
-    if (/'NoneType'/.test(m)) return 'Hier staat `None`: niets. Geeft je functie wel iets terug met `return`?';
+      return T('py.plakken');
+    if (/for [-*\/%]: 'str'|for [-*\/%]: '(int|float)' and 'str'/.test(m)) return T('py.rekenen');
+    if (/'NoneType'/.test(m)) return T('py.none');
     var n;
-    if ((n = /'(\w+)' object is not callable/.exec(m))) return 'Dit is een ' + soortNl(n[1]) + ', geen functie, maar je zet er haakjes achter. Heeft een variabele dezelfde naam als een functie?';
-    if ((n = /(\w+)\(\) takes (\d+) positional arguments? but (\d+) (were|was)/.exec(m))) return '`' + n[1] + '` verwacht ' + n[2] + ' waarde(n) tussen de haakjes, maar krijgt er ' + n[3] + '.';
-    if (/missing \d+ required positional argument/.test(m)) return 'De functie krijgt minder waarden tussen de haakjes dan hij nodig heeft.';
-    if ((n = /'(\w+)' object is not iterable/.exec(m))) return 'Door een ' + soortNl(n[1]) + ' kun je niet heen lopen. Wil je een aantal keer herhalen? Gebruik `range(...)`.';
-    if (/has no len\(\)/.test(m)) return '`len()` werkt op tekst en lijsten, niet op een getal.';
-    if (/'str' does not support item assignment/.test(m)) return 'Je kunt één letter van een tekst niet veranderen. Maak een nieuwe tekst.';
-    if (/'tuple' does not support item assignment/.test(m)) return 'Een tuple (met ronde haakjes) kun je niet veranderen. Gebruik een lijst met [ ].';
-    if (/not supported between instances of/.test(m)) return 'Je vergelijkt tekst met een getal. Maak ze eerst hetzelfde, bijvoorbeeld met `int()`.';
-    if (/can't multiply sequence by non-int/.test(m)) return 'Tekst of een lijst kun je alleen keer een heel getal doen.';
-    if (/can only concatenate list/.test(m)) return 'Bij een lijst kun je alleen een lijst optellen. Eén ding erbij? Gebruik `.append(...)`.';
-    if (/indices must be integers/.test(m)) return 'De plek in een lijst of tekst moet een heel getal zijn. Komt hij uit `input()`? Gebruik `int()`.';
-    return 'Deze bewerking past niet bij dit soort waarde (tekst, getal of lijst).';
+    if ((n = /'(\w+)' object is not callable/.exec(m))) return T('py.nietAanroepbaar', soortWaarden(n[1]));
+    if ((n = /(\w+)\(\) takes (\d+) positional arguments? but (\d+) (were|was)/.exec(m))) return T('py.aantalArgs', { functie: n[1], verwacht: n[2], gekregen: n[3] });
+    if (/missing \d+ required positional argument/.test(m)) return T('py.teWeinigArgs');
+    if ((n = /'(\w+)' object is not iterable/.exec(m))) return T('py.nietDoorlopen', soortWaarden(n[1]));
+    if (/has no len\(\)/.test(m)) return T('py.len');
+    if (/'str' does not support item assignment/.test(m)) return T('py.strToewijzen');
+    if (/'tuple' does not support item assignment/.test(m)) return T('py.tuple');
+    if (/not supported between instances of/.test(m)) return T('py.vergelijken');
+    if (/can't multiply sequence by non-int/.test(m)) return T('py.vermenigvuldigen');
+    if (/can only concatenate list/.test(m)) return T('py.lijstPlus');
+    if (/indices must be integers/.test(m)) return T('py.index');
+    return T('py.typeAnders');
   }
-  function soortNl(t) {
-    return { int: 'getal', float: 'kommagetal', str: 'tekst', list: 'lijst', dict: 'woordenboek', NoneType: 'niets (None)', bool: 'waar/niet waar' }[t] || t;
+  /* Soort waarde met lidwoord ({soort}) en met hoofdletter ({Soort}), bv. 'een getal' / 'Een getal'. */
+  function soortWaarden(t) {
+    var bekend = TT && Object.prototype.hasOwnProperty.call(TT.woorden.nl, 'soort.' + t);
+    var s = bekend ? T('soort.' + t) : T('soort.anders', { t: t });
+    return { soort: s, Soort: s.charAt(0).toUpperCase() + s.slice(1) };
   }
 
   var UITLEG = {
     NameError: function (m) {
       var n = /name '(.+?)' is not defined/.exec(m);
-      if (!n) return 'Python kent deze naam niet.';
+      if (!n) return T('py.naamOnbekend');
       var naam = n[1];
       var klein = BEKEND.filter(function (b) { return b.toLowerCase() === naam.toLowerCase() && b !== naam; })[0];
-      if (klein) return 'Python let op hoofdletters: schrijf `' + klein + '`.';
-      return '`' + naam + '` kent Python (nog) niet. Is het goed gespeld? Is het een variabele, geef hem dan eerst een waarde. Bedoel je tekst, zet er dan aanhalingstekens omheen.';
+      if (klein) return T('py.hoofdletter', { naam: klein });
+      return T('py.nietGekend', { naam: naam });
     },
     SyntaxError: function (m, code, regel) { return syntaxUitleg(m, code, regel); },
     IndentationError: function (m, code, regel) {
-      if (/expected an indented block/.test(m)) return 'Na een regel met een dubbele punt moet de volgende regel inspringen (4 spaties).';
-      if (/unexpected indent/.test(m)) return 'Deze regel springt in, maar daar is geen reden voor. Haal de spaties vooraan weg.';
+      if (/expected an indented block/.test(m)) return T('py.inspringen');
+      if (/unexpected indent/.test(m)) return T('py.teVeelIn');
       return syntaxUitleg(m, code, regel);
     },
-    TabError: function () { return 'Vooraan de regel staan tabs en spaties door elkaar. Gebruik alleen spaties.'; },
+    TabError: function () { return T('py.tab'); },
     TypeError: typeUitleg,
     ValueError: function (m) {
       var n = /invalid literal for int\(\) with base \d+: '(.*)'/.exec(m);
-      if (n) return '`int()` kan van \'' + n[1] + '\' geen heel getal maken. Alleen cijfers, zonder letters, spaties of komma.';
-      if (/could not convert string to float/.test(m)) return '`float()` kan van deze tekst geen getal maken. Gebruik een punt, geen komma: 2.5';
-      if (/math domain error/.test(m)) return 'Deze berekening kan niet, bijvoorbeeld de wortel van een negatief getal.';
-      if (/empty range for randrange/.test(m)) return 'Bij `random.randint(a, b)` moet het eerste getal kleiner zijn dan het tweede.';
-      if (/is not in list/.test(m)) return 'Die waarde staat niet in de lijst.';
-      return 'Deze waarde kan hier niet.';
+      if (n) return T('py.int', { tekst: n[1] });
+      if (/could not convert string to float/.test(m)) return T('py.float');
+      if (/math domain error/.test(m)) return T('py.math');
+      if (/empty range for randrange/.test(m)) return T('py.randint');
+      if (/is not in list/.test(m)) return T('py.nietInLijst');
+      return T('py.waardeAnders');
     },
-    ZeroDivisionError: function () { return 'Je deelt door nul. Dat kan niet, ook niet in Python.'; },
+    ZeroDivisionError: function () { return T('py.nul'); },
     IndexError: function (m) {
-      if (/string index/.test(m)) return 'Die plek in de tekst bestaat niet. Tellen begint bij 0.';
-      if (/pop from empty/.test(m)) return 'De lijst is leeg; er valt niets uit te halen.';
-      return 'Die plek in de lijst bestaat niet. Tellen begint bij 0, dus de laatste plek is `len(lijst) - 1`.';
+      if (/string index/.test(m)) return T('py.strIndex');
+      if (/pop from empty/.test(m)) return T('py.popLeeg');
+      return T('py.lijstIndex');
     },
-    KeyError: function (m) { return (m ? '`' + m + '`' : 'Die sleutel') + ' staat niet in het woordenboek.'; },
+    KeyError: function (m) { return m ? T('py.sleutelNaam', { sleutel: m }) : T('py.sleutel'); },
     AttributeError: function (m) {
       var n = /'(\w+)' object has no attribute '(\w+)'/.exec(m) || /module '(\w+)' has no attribute '(\w+)'/.exec(m);
-      if (n && /Turtle|turtle|Screen/.test(n[1])) return 'De schildpad kent `' + n[2] + '` niet. Kijk hoe je het spelt, bijvoorbeeld `forward`, `left`, `right`, `color`, `penup`.';
-      if (n) return 'Een ' + soortNl(n[1]) + ' kent `' + n[2] + '` niet. Is het goed gespeld?';
-      return 'Dit ding kent die functie of eigenschap niet.';
+      if (n && /Turtle|turtle|Screen/.test(n[1])) return T('py.schildpad', { attr: n[2] });
+      if (n) { var w = soortWaarden(n[1]); w.attr = n[2]; return T('py.attr', w); }
+      return T('py.attrAnders');
     },
     ImportError: function (m) {
       var n = /named '?([\w.]+)'?/.exec(m);
-      return (n ? '`' + n[1] + '`' : 'Die module') + ' is er hier niet. Je kunt bijvoorbeeld `turtle`, `random`, `math` en `time` gebruiken, of een eigen bestand.';
+      return n ? T('py.importNaam', { module: n[1] }) : T('py.import');
     },
     ModuleNotFoundError: function (m) { return UITLEG.ImportError(m); },
-    RecursionError: function () { return 'Een functie roept zichzelf steeds opnieuw aan en stopt nooit.'; },
+    RecursionError: function () { return T('py.recursie'); },
     UnboundLocalError: function (m) {
       var n = /variable '(\w+)'/.exec(m);
-      return 'In je functie verander je ' + (n ? '`' + n[1] + '`' : 'een variabele') + ' voordat die daar een waarde heeft. Geef de waarde mee tussen de haakjes en geef het resultaat terug met `return`.';
+      return n ? T('py.unboundNaam', { naam: n[1] }) : T('py.unbound');
     },
-    OverflowError: function () { return 'Dit getal wordt te groot.'; },
-    AssertionError: function () { return 'Een `assert` klopt niet.'; },
-    TimeoutError: function () { return 'Je programma duurde te lang. Zit er een herhaling in die nooit stopt?'; },
-    KeyboardInterrupt: function () { return 'Gestopt.'; },
+    OverflowError: function () { return T('py.overflow'); },
+    AssertionError: function () { return T('py.assert'); },
+    TimeoutError: function () { return T('py.timeout'); },
+    KeyboardInterrupt: function () { return T('melding.gestopt'); },
   };
 
   function tekstVan(v) {
@@ -166,8 +172,8 @@
         if (bestanden && bestanden[f] !== undefined) bestand = f;
       }
       if (soort === 'TimeoutError' || /run time limit/i.test(bericht)) soort = 'TimeoutError';
-      var nl;
-      try { nl = UITLEG[soort] ? UITLEG[soort](bericht, bestanden ? bestanden[bestand] : '', regel) : 'Er ging iets mis.'; } catch { nl = 'Er ging iets mis.'; }
+      var nl; // uitleg in de gekozen taal
+      try { nl = UITLEG[soort] ? UITLEG[soort](bericht, bestanden ? bestanden[bestand] : '', regel) : T('py.misgegaan'); } catch { nl = T('py.misgegaan'); }
       return { soort: soort, regel: regel, tekst: nl + ' (' + soort + (bericht ? ': ' + bericht : '') + ')' };
     }
     return { soort: 'Error', regel: null, tekst: String((err && err.message) || err) };

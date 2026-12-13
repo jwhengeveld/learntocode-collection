@@ -73,6 +73,18 @@ export const SOORT_NAAM: Record<Soort, [string, string]> = {
   zoemer: ['zoemer', 'zoemers'],
 };
 
+/**
+ * De talen van de editor (dec 2026). De woorden per taal staan onderaan dit bestand (WOORDEN), zodat een leeromgeving
+ * die dit bestand kopieert ook de zinnen in elke taal heeft. Zonder taal: Nederlands.
+ */
+export type Taal = 'nl' | 'en' | 'de' | 'fr' | 'es';
+export const TALEN: Taal[] = ['nl', 'en', 'de', 'fr', 'es'];
+/** Een taal uit een adres of bericht: alleen nl, en, de, fr of es; anders nl. */
+export const leesTaal = (x: unknown): Taal => {
+  const t = String(x ?? '').trim().toLowerCase();
+  return (TALEN as string[]).includes(t) ? (t as Taal) : 'nl';
+};
+
 /** Onderdelen met een kant: de plus. */
 export const MET_KANT: Soort[] = ['batterij', 'led', 'ledgroen', 'motor'];
 export const isLed = (s: Soort) => s === 'led' || s === 'ledgroen';
@@ -123,6 +135,8 @@ export const CATEGORIEEN: Categorie[] = [
   { id: 'weerstand', naam: 'Weerstand', kleur: '#8a5a2b', soorten: ['weerstand'] },
 ];
 export const categorieVan = (b: BakSoort): Categorie => CATEGORIEEN.find((c) => c.soorten.includes(b)) ?? CATEGORIEEN[CATEGORIEEN.length - 1];
+/** De naam van een categorie in een taal (`naam` in CATEGORIEEN is de Nederlandse). */
+export const categorieNaam = (id: CategorieId, taal: Taal = 'nl'): string => woorden(taal).categorie[id];
 
 /** Hoe de wereld om de kring is: de knop ingedrukt, de magneet erbij, een vinger op de aanraakschakelaar, licht. */
 export interface Toestand {
@@ -139,7 +153,10 @@ export const RUST: Toestand = { knop: false, magneet: false, vinger: false, lich
 export const plekVan = (d: Pick<Deel, 'van' | 'naar'>) => `${d.van[0]}${d.van[1]}${d.naar[0]}${d.naar[1]}`;
 export const lengteVan = (d: Pick<Deel, 'van' | 'naar'>) => Math.abs(d.naar[0] - d.van[0]) + Math.abs(d.naar[1] - d.van[1]);
 export const bakSoort = (d: Deel): BakSoort => (d.soort === 'draad' ? (`draad${lengteVan(d) + 1}` as BakSoort) : (d.soort as BakSoort));
-export const bakNaam = (b: BakSoort, meer = false): string => (b.startsWith('draad') ? `${meer ? 'verbindingsstukken' : 'verbindingsstuk'} van ${b.slice(5)}` : SOORT_NAAM[b as Soort][meer ? 1 : 0]);
+export const bakNaam = (b: BakSoort, meer = false, taal: Taal = 'nl'): string => {
+  const w = woorden(taal);
+  return b.startsWith('draad') ? w.draad(b.slice(5), meer) : w.naam[b as Soort][meer ? 1 : 0];
+};
 
 /** Alle punten waar een deel op ligt, van het eerste tot het tweede. */
 export function puntenVan(d: Pick<Deel, 'van' | 'naar'>): Punt[] {
@@ -200,14 +217,14 @@ export function overlapt(a: Deel, b: Deel): boolean {
   return !knop(a).includes(gedeeld[0]) || !knop(b).includes(gedeeld[0]);
 }
 
-/** Waarom kan dit deel er niet bij? Een zin voor het kind, of null als het wel kan. */
-export function waaromNietErbij(k: Kring, d: Deel): string | null {
-  if (!pastDeel(d.soort, d.van, d.naar, k.breed, k.hoog)) return 'Zo past het niet op de plaat.';
+/** Waarom kan dit deel er niet bij? Een zin voor het kind, of null als het wel kan. Zonder taal: Nederlands. */
+export function waaromNietErbij(k: Kring, d: Deel, taal: Taal = 'nl'): string | null {
+  const w = woorden(taal);
+  if (!pastDeel(d.soort, d.van, d.naar, k.breed, k.hoog)) return w.pastNiet;
   const x = k.delen.find((y) => overlapt(y, d));
   if (!x) return null;
-  return `Daar ligt al ${lidwoord(x.soort)}. Twee delen mogen alleen op een knopje aan hun uiteinde op elkaar klikken.`;
+  return w.ligtAl(w.een(x.soort));
 }
-const lidwoord = (s: Soort) => `een ${SOORT_NAAM[s][0]}`;
 
 /** Kan dit deel erbij op dit bord (binnen, goede lengte, niet over een ander)? */
 export const kanErbij = (k: Kring, d: Deel) => pastDeel(d.soort, d.van, d.naar, k.breed, k.hoog) && !k.delen.some((x) => overlapt(x, d));
@@ -620,70 +637,410 @@ export function opdrachtGoed(o: Opdracht, antwoord: string): boolean {
 
 /* ------------------------------------------------------------------------------------------ woorden -- */
 
-function toestandTekst(bij?: Partial<Toestand>): string {
+/*
+ * De zinnen per taal. Elke taal maakt zijn eigen zinnen (enkelvoud en meervoud, lidwoord en geslacht), zodat het
+ * grammaticaal klopt; de functies hieronder (doelTekst, waaromNiet, kringTekst) zetten ze alleen in elkaar. Voor
+ * kinderen van 6 tot 12: kort, vriendelijk en informeel (je, du, tu, tú; Spaans van Spanje).
+ */
+
+/** m = mannelijk, v = vrouwelijk, o = onzijdig (voor lidwoorden en bijvoeglijke naamwoorden). */
+type Geslacht = 'm' | 'v' | 'o';
+
+export interface Woorden {
+  /** Naam van elk soort, enkelvoud en meervoud. */
+  naam: Record<Soort, [string, string]>;
+  /** Een verbindingsstuk van een lengte (in punten). */
+  draad: (lengte: string, meer: boolean) => string;
+  categorie: Record<CategorieId, string>;
+  /** Met lidwoord, onbepaald: "een lampje", "une lampe". */
+  een: (s: Soort) => string;
+  pastNiet: string;
+  ligtAl: (eenDeel: string) => string;
+  /** De toestand van de wereld: als de knop is ingedrukt, enz. */
+  toestand: { knopIn: string; knopLos: string; magneetBij: string; magneetWeg: string; vingerOp: string; vingerWeg: string; licht: string; donker: string };
+  /** Plak de toestanden achter de zin (met de goede spatie of komma ervoor); leeg als er geen zijn. */
+  achter: (delen: string[]) => string;
+  /** Over wie het gaat: de tekst, meervoud, en vrouwelijk (voor de/fr/es). */
+  wie: (wie: Wie, naam?: string) => { tekst: string; meer: boolean; v: boolean };
+  licht: (hoe: 'aan' | 'fel' | 'zwak' | 'uit', meer: boolean, v: boolean) => string;
+  motor: Record<'ja' | 'nee' | 'links' | 'rechts', string>;
+  zoemer: { aan: string; uit: string };
+  veilig: string;
+  gelijk: string;
+  precies: (n: number, naam: string) => string;
+  hooguit: (n: number, naam: string) => string;
+  minstens: (n: number, naam: string) => string;
+  leeg: string;
+  bordMag: string;
+  kortsluiting: string;
+  ledTeVeel: string;
+  klopt: (doel: string) => string;
+  schakelaar: { dicht: string; open: string };
+}
+
+const metGeslacht = (g: Record<Soort, Geslacht>, m: string, v: string, o: string) => (s: Soort) => (g[s] === 'v' ? v : g[s] === 'o' ? o : m);
+
+const NL: Woorden = {
+  naam: SOORT_NAAM,
+  draad: (l, meer) => `${meer ? 'verbindingsstukken' : 'verbindingsstuk'} van ${l}`,
+  categorie: { stroom: 'Stroom', verbinden: 'Verbinden', schakelaars: 'Schakelaars', licht: 'Licht', beweging: 'Beweging en geluid', weerstand: 'Weerstand' },
+  een: (s) => `een ${SOORT_NAAM[s][0]}`,
+  pastNiet: 'Zo past het niet op de plaat.',
+  ligtAl: (x) => `Daar ligt al ${x}. Twee delen mogen alleen op een knopje aan hun uiteinde op elkaar klikken.`,
+  toestand: {
+    knopIn: 'als de knop is ingedrukt',
+    knopLos: 'als de knop los is',
+    magneetBij: 'als de magneet erbij is',
+    magneetWeg: 'als de magneet weg is',
+    vingerOp: 'als je de aanraakschakelaar aanraakt',
+    vingerWeg: 'als je de aanraakschakelaar niet aanraakt',
+    licht: 'in het licht',
+    donker: 'in het donker',
+  },
+  achter: (w) => (w.length ? ` ${w.join(' en ')}` : ''),
+  wie: (wie, naam) =>
+    wie === 'lampen'
+      ? { tekst: 'alle lampjes', meer: true, v: false }
+      : wie === 'leds'
+        ? { tekst: 'de LED', meer: false, v: false }
+        : wie === 'motoren'
+          ? { tekst: 'de motor', meer: false, v: false }
+          : wie === 'zoemers'
+            ? { tekst: 'de zoemer', meer: false, v: false }
+            : { tekst: naam ? `lampje ${naam}` : 'het lampje', meer: false, v: false },
+  licht: (hoe, meer) => (hoe === 'uit' ? (meer ? 'zijn uit' : 'is uit') : hoe === 'aan' ? (meer ? 'branden' : 'brandt') : `${meer ? 'branden' : 'brandt'} ${hoe}`),
+  motor: { nee: 'de motor staat stil', ja: 'de motor draait', rechts: 'de motor draait rechtsom', links: 'de motor draait linksom' },
+  zoemer: { aan: 'de zoemer zoemt', uit: 'de zoemer is stil' },
+  veilig: 'nergens kortsluiting, hoe je de knoppen ook zet',
+  gelijk: 'elk onderdeel op dezelfde plek als op de kaart',
+  precies: (n, x) => `precies ${n} ${x}`,
+  hooguit: (n, x) => `hooguit ${n} ${x}`,
+  minstens: (n, x) => `minstens ${n} ${x}`,
+  leeg: 'Er ligt nog niets op het bord.',
+  bordMag: 'Je hebt een vast onderdeel veranderd, of meer onderdelen gebruikt dan er in de bak zaten.',
+  kortsluiting: 'Kortsluiting: de stroom kan van de plus naar de min zonder door een lampje of iets anders te gaan.',
+  ledTeVeel: 'De LED krijgt veel te veel stroom en gaat stuk.',
+  klopt: (x) => `Dit klopt nog niet: ${x}.`,
+  schakelaar: { dicht: 'schakelaar dicht', open: 'schakelaar open' },
+};
+
+/* Engels: dezelfde woorden als in de app (sommie, core/digitaal/kring-en.ts). */
+const EN_NAAM: Record<Soort, [string, string]> = {
+  draad: ['connector', 'connectors'],
+  batterij: ['battery holder', 'battery holders'],
+  lamp: ['bulb', 'bulbs'],
+  led: ['red LED', 'red LEDs'],
+  ledgroen: ['green LED', 'green LEDs'],
+  weerstand: ['resistor', 'resistors'],
+  schakelaar: ['switch', 'switches'],
+  knop: ['push button', 'push buttons'],
+  magneet: ['magnetic switch', 'magnetic switches'],
+  aanraak: ['touch switch', 'touch switches'],
+  sensor: ['light sensor', 'light sensors'],
+  motor: ['motor', 'motors'],
+  zoemer: ['buzzer', 'buzzers'],
+};
+const EN: Woorden = {
+  naam: EN_NAAM,
+  draad: (l, meer) => `${meer ? 'connectors' : 'connector'} of ${l}`,
+  categorie: { stroom: 'Power', verbinden: 'Connect', schakelaars: 'Switches', licht: 'Light', beweging: 'Motion and sound', weerstand: 'Resistance' },
+  een: (s) => `${/^[aeiou]/i.test(EN_NAAM[s][0]) ? 'an' : 'a'} ${EN_NAAM[s][0]}`,
+  pastNiet: 'It does not fit on the board like that.',
+  ligtAl: (x) => `There is already ${x} there. Two parts may only click together on a stud at their ends.`,
+  toestand: {
+    knopIn: 'when the button is pressed',
+    knopLos: 'when the button is released',
+    magneetBij: 'when the magnet is near',
+    magneetWeg: 'when the magnet is away',
+    vingerOp: 'when you touch the touch switch',
+    vingerWeg: 'when you do not touch the touch switch',
+    licht: 'in the light',
+    donker: 'in the dark',
+  },
+  achter: (w) => (w.length ? ` ${w.join(' and ')}` : ''),
+  wie: (wie, naam) =>
+    wie === 'lampen'
+      ? { tekst: 'all the bulbs', meer: true, v: false }
+      : wie === 'leds'
+        ? { tekst: 'the LED', meer: false, v: false }
+        : wie === 'motoren'
+          ? { tekst: 'the motor', meer: false, v: false }
+          : wie === 'zoemers'
+            ? { tekst: 'the buzzer', meer: false, v: false }
+            : { tekst: naam ? `bulb ${naam}` : 'the bulb', meer: false, v: false },
+  licht: (hoe, meer) => (hoe === 'uit' ? (meer ? 'are off' : 'is off') : hoe === 'aan' ? (meer ? 'shine' : 'shines') : `${meer ? 'shine' : 'shines'} ${hoe === 'fel' ? 'brightly' : 'dimly'}`),
+  motor: { nee: 'the motor stands still', ja: 'the motor turns', rechts: 'the motor turns clockwise', links: 'the motor turns anticlockwise' },
+  zoemer: { aan: 'the buzzer buzzes', uit: 'the buzzer is silent' },
+  veilig: 'no short circuit anywhere, however you set the buttons',
+  gelijk: 'every part in the same place as on the card',
+  precies: (n, x) => `exactly ${n} ${x}`,
+  hooguit: (n, x) => `at most ${n} ${x}`,
+  minstens: (n, x) => `at least ${n} ${x}`,
+  leeg: 'There is nothing on the board yet.',
+  bordMag: 'You changed a fixed part, or used more parts than there were in the tray.',
+  kortsluiting: 'Short circuit: the current can go from plus to minus without passing through a bulb or anything else.',
+  ledTeVeel: 'The LED gets far too much current and breaks.',
+  klopt: (x) => `Not right yet: ${x}.`,
+  schakelaar: { dicht: 'switch closed', open: 'switch open' },
+};
+
+/* Duits: du. Zelfstandige naamwoorden met hoofdletter; Taster = drukknop, Summer = zoemer. */
+const DE_NAAM: Record<Soort, [string, string]> = {
+  draad: ['Verbindungsstück', 'Verbindungsstücke'],
+  batterij: ['Batteriehalter', 'Batteriehalter'],
+  lamp: ['Lämpchen', 'Lämpchen'],
+  led: ['rote LED', 'rote LEDs'],
+  ledgroen: ['grüne LED', 'grüne LEDs'],
+  weerstand: ['Widerstand', 'Widerstände'],
+  schakelaar: ['Schalter', 'Schalter'],
+  knop: ['Taster', 'Taster'],
+  magneet: ['Magnetschalter', 'Magnetschalter'],
+  aanraak: ['Berührungsschalter', 'Berührungsschalter'],
+  sensor: ['Lichtsensor', 'Lichtsensoren'],
+  motor: ['Motor', 'Motoren'],
+  zoemer: ['Summer', 'Summer'],
+};
+const DE_GESLACHT: Record<Soort, Geslacht> = { draad: 'o', batterij: 'm', lamp: 'o', led: 'v', ledgroen: 'v', weerstand: 'm', schakelaar: 'm', knop: 'm', magneet: 'm', aanraak: 'm', sensor: 'm', motor: 'm', zoemer: 'm' };
+const DE: Woorden = {
+  naam: DE_NAAM,
+  draad: (l, meer) => `${meer ? 'Verbindungsstücke' : 'Verbindungsstück'} (${l})`,
+  categorie: { stroom: 'Strom', verbinden: 'Verbinden', schakelaars: 'Schalter', licht: 'Licht', beweging: 'Bewegung und Ton', weerstand: 'Widerstand' },
+  een: (s) => `${metGeslacht(DE_GESLACHT, 'ein', 'eine', 'ein')(s)} ${DE_NAAM[s][0]}`,
+  pastNiet: 'So passt es nicht auf die Platte.',
+  ligtAl: (x) => `Da liegt schon ${x}. Zwei Teile dürfen nur an einem Druckknopf an ihrem Ende zusammengesteckt werden.`,
+  toestand: {
+    knopIn: 'wenn der Taster gedrückt ist',
+    knopLos: 'wenn der Taster nicht gedrückt ist',
+    magneetBij: 'wenn der Magnet daneben liegt',
+    magneetWeg: 'wenn der Magnet weg ist',
+    vingerOp: 'wenn du den Berührungsschalter berührst',
+    vingerWeg: 'wenn du den Berührungsschalter nicht berührst',
+    licht: 'im Hellen',
+    donker: 'im Dunkeln',
+  },
+  // Vor einem Nebensatz mit "wenn" steht ein Komma.
+  achter: (w) => (w.length ? `${w[0].startsWith('wenn') ? ',' : ''} ${w.join(' und ')}` : ''),
+  wie: (wie, naam) =>
+    wie === 'lampen'
+      ? { tekst: 'alle Lämpchen', meer: true, v: false }
+      : wie === 'leds'
+        ? { tekst: 'die LED', meer: false, v: true }
+        : wie === 'motoren'
+          ? { tekst: 'der Motor', meer: false, v: false }
+          : wie === 'zoemers'
+            ? { tekst: 'der Summer', meer: false, v: false }
+            : { tekst: naam ? `Lämpchen ${naam}` : 'das Lämpchen', meer: false, v: false },
+  licht: (hoe, meer) => (hoe === 'uit' ? (meer ? 'sind aus' : 'ist aus') : `${meer ? 'leuchten' : 'leuchtet'}${hoe === 'fel' ? ' hell' : hoe === 'zwak' ? ' schwach' : ''}`),
+  motor: { nee: 'der Motor steht still', ja: 'der Motor dreht sich', rechts: 'der Motor dreht sich im Uhrzeigersinn', links: 'der Motor dreht sich gegen den Uhrzeigersinn' },
+  zoemer: { aan: 'der Summer summt', uit: 'der Summer ist still' },
+  veilig: 'nirgends ein Kurzschluss, egal wie du die Schalter stellst',
+  gelijk: 'jedes Bauteil an derselben Stelle wie auf der Karte',
+  precies: (n, x) => `genau ${n} ${x}`,
+  hooguit: (n, x) => `höchstens ${n} ${x}`,
+  minstens: (n, x) => `mindestens ${n} ${x}`,
+  leeg: 'Auf der Platte liegt noch nichts.',
+  bordMag: 'Du hast ein festes Bauteil verändert oder mehr Bauteile benutzt, als in der Kiste waren.',
+  kortsluiting: 'Kurzschluss: Der Strom kann von Plus nach Minus fließen, ohne durch ein Lämpchen oder etwas anderes zu gehen.',
+  ledTeVeel: 'Die LED bekommt viel zu viel Strom und geht kaputt.',
+  klopt: (x) => `Das stimmt noch nicht: ${x}.`,
+  schakelaar: { dicht: 'Schalter geschlossen', open: 'Schalter offen' },
+};
+
+/* Frans: tu. Een harde spatie vóór : en ? zoals in het Frans hoort. */
+const FR_NAAM: Record<Soort, [string, string]> = {
+  draad: ['connecteur', 'connecteurs'],
+  batterij: ['support de piles', 'supports de piles'],
+  lamp: ['lampe', 'lampes'],
+  led: ['LED rouge', 'LED rouges'],
+  ledgroen: ['LED verte', 'LED vertes'],
+  weerstand: ['résistance', 'résistances'],
+  schakelaar: ['interrupteur', 'interrupteurs'],
+  knop: ['bouton-poussoir', 'boutons-poussoirs'],
+  magneet: ['interrupteur magnétique', 'interrupteurs magnétiques'],
+  aanraak: ['interrupteur tactile', 'interrupteurs tactiles'],
+  sensor: ['capteur de lumière', 'capteurs de lumière'],
+  motor: ['moteur', 'moteurs'],
+  zoemer: ['buzzer', 'buzzers'],
+};
+const FR_GESLACHT: Record<Soort, Geslacht> = { draad: 'm', batterij: 'm', lamp: 'v', led: 'v', ledgroen: 'v', weerstand: 'v', schakelaar: 'm', knop: 'm', magneet: 'm', aanraak: 'm', sensor: 'm', motor: 'm', zoemer: 'm' };
+const FR: Woorden = {
+  naam: FR_NAAM,
+  draad: (l, meer) => `${meer ? 'connecteurs' : 'connecteur'} de ${l}`,
+  categorie: { stroom: 'Courant', verbinden: 'Relier', schakelaars: 'Interrupteurs', licht: 'Lumière', beweging: 'Mouvement et son', weerstand: 'Résistance' },
+  een: (s) => `${metGeslacht(FR_GESLACHT, 'un', 'une', 'un')(s)} ${FR_NAAM[s][0]}`,
+  pastNiet: 'Comme ça, ça ne rentre pas sur la plaque.',
+  ligtAl: (x) => `Il y a déjà ${x} ici. Deux pièces ne peuvent se clipser que sur un plot, au bout.`,
+  toestand: {
+    knopIn: 'quand tu appuies sur le bouton-poussoir',
+    knopLos: 'quand tu lâches le bouton-poussoir',
+    magneetBij: "quand l'aimant est tout près",
+    magneetWeg: "quand l'aimant est loin",
+    vingerOp: "quand tu touches l'interrupteur tactile",
+    vingerWeg: "quand tu ne touches pas l'interrupteur tactile",
+    licht: 'à la lumière',
+    donker: 'dans le noir',
+  },
+  achter: (w) => (w.length ? ` ${w.join(' et ')}` : ''),
+  wie: (wie, naam) =>
+    wie === 'lampen'
+      ? { tekst: 'toutes les lampes', meer: true, v: true }
+      : wie === 'leds'
+        ? { tekst: 'la LED', meer: false, v: true }
+        : wie === 'motoren'
+          ? { tekst: 'le moteur', meer: false, v: false }
+          : wie === 'zoemers'
+            ? { tekst: 'le buzzer', meer: false, v: false }
+            : { tekst: naam ? `la lampe ${naam}` : 'la lampe', meer: false, v: true },
+  licht: (hoe, meer, v) =>
+    hoe === 'uit'
+      ? `${meer ? 'sont' : 'est'} ${v ? 'éteinte' : 'éteint'}${meer ? 's' : ''}`
+      : `${meer ? 'brillent' : 'brille'}${hoe === 'fel' ? ' fort' : hoe === 'zwak' ? ' faiblement' : ''}`,
+  motor: { nee: "le moteur est à l'arrêt", ja: 'le moteur tourne', rechts: "le moteur tourne dans le sens des aiguilles d'une montre", links: "le moteur tourne dans le sens inverse des aiguilles d'une montre" },
+  zoemer: { aan: 'le buzzer sonne', uit: 'le buzzer est silencieux' },
+  veilig: 'aucun court-circuit, quelle que soit la position des boutons',
+  gelijk: 'chaque pièce au même endroit que sur la carte',
+  precies: (n, x) => `exactement ${n} ${x}`,
+  hooguit: (n, x) => `au maximum ${n} ${x}`,
+  minstens: (n, x) => `au moins ${n} ${x}`,
+  leeg: "Il n'y a encore rien sur la plaque.",
+  bordMag: "Tu as changé une pièce fixe, ou utilisé plus de pièces qu'il n'y en avait dans la boîte.",
+  kortsluiting: 'Court-circuit : le courant peut aller du plus au moins sans passer par une lampe ou autre chose.',
+  ledTeVeel: 'La LED reçoit beaucoup trop de courant et grille.',
+  klopt: (x) => `Ce n'est pas encore bon : ${x}.`,
+  schakelaar: { dicht: 'interrupteur fermé', open: 'interrupteur ouvert' },
+};
+
+/* Spaans (Spanje): tú. Pulsador = drukknop, zumbador = zoemer, portapilas = batterijhouder. */
+const ES_NAAM: Record<Soort, [string, string]> = {
+  draad: ['conector', 'conectores'],
+  batterij: ['portapilas', 'portapilas'],
+  lamp: ['bombilla', 'bombillas'],
+  led: ['LED rojo', 'LED rojos'],
+  ledgroen: ['LED verde', 'LED verdes'],
+  weerstand: ['resistencia', 'resistencias'],
+  schakelaar: ['interruptor', 'interruptores'],
+  knop: ['pulsador', 'pulsadores'],
+  magneet: ['interruptor magnético', 'interruptores magnéticos'],
+  aanraak: ['interruptor táctil', 'interruptores táctiles'],
+  sensor: ['sensor de luz', 'sensores de luz'],
+  motor: ['motor', 'motores'],
+  zoemer: ['zumbador', 'zumbadores'],
+};
+const ES_GESLACHT: Record<Soort, Geslacht> = { draad: 'm', batterij: 'm', lamp: 'v', led: 'm', ledgroen: 'm', weerstand: 'v', schakelaar: 'm', knop: 'm', magneet: 'm', aanraak: 'm', sensor: 'm', motor: 'm', zoemer: 'm' };
+const ES: Woorden = {
+  naam: ES_NAAM,
+  draad: (l, meer) => `${meer ? 'conectores' : 'conector'} de ${l}`,
+  categorie: { stroom: 'Corriente', verbinden: 'Conectar', schakelaars: 'Interruptores', licht: 'Luz', beweging: 'Movimiento y sonido', weerstand: 'Resistencia' },
+  een: (s) => `${metGeslacht(ES_GESLACHT, 'un', 'una', 'un')(s)} ${ES_NAAM[s][0]}`,
+  pastNiet: 'Así no cabe en la placa.',
+  ligtAl: (x) => `Ahí ya hay ${x}. Dos piezas solo se pueden enganchar por un punto de sus extremos.`,
+  toestand: {
+    knopIn: 'cuando aprietas el pulsador',
+    knopLos: 'cuando sueltas el pulsador',
+    magneetBij: 'cuando el imán está cerca',
+    magneetWeg: 'cuando el imán está lejos',
+    vingerOp: 'cuando tocas el interruptor táctil',
+    vingerWeg: 'cuando no tocas el interruptor táctil',
+    licht: 'con luz',
+    donker: 'a oscuras',
+  },
+  achter: (w) => (w.length ? ` ${w.join(' y ')}` : ''),
+  wie: (wie, naam) =>
+    wie === 'lampen'
+      ? { tekst: 'todas las bombillas', meer: true, v: true }
+      : wie === 'leds'
+        ? { tekst: 'el LED', meer: false, v: false }
+        : wie === 'motoren'
+          ? { tekst: 'el motor', meer: false, v: false }
+          : wie === 'zoemers'
+            ? { tekst: 'el zumbador', meer: false, v: false }
+            : { tekst: naam ? `la bombilla ${naam}` : 'la bombilla', meer: false, v: true },
+  licht: (hoe, meer, v) => {
+    const eind = `${v ? 'a' : 'o'}${meer ? 's' : ''}`;
+    if (hoe === 'uit') return `${meer ? 'están' : 'está'} apagad${eind}`;
+    if (hoe === 'aan') return `${meer ? 'están' : 'está'} encendid${eind}`;
+    return `${meer ? 'brillan' : 'brilla'} ${hoe === 'fel' ? 'mucho' : 'poco'}`;
+  },
+  motor: { nee: 'el motor está parado', ja: 'el motor gira', rechts: 'el motor gira en el sentido de las agujas del reloj', links: 'el motor gira en sentido contrario a las agujas del reloj' },
+  zoemer: { aan: 'el zumbador suena', uit: 'el zumbador está en silencio' },
+  veilig: 'ningún cortocircuito, da igual cómo pongas los interruptores',
+  gelijk: 'cada pieza en el mismo sitio que en la tarjeta',
+  precies: (n, x) => `exactamente ${n} ${x}`,
+  hooguit: (n, x) => `como mucho ${n} ${x}`,
+  minstens: (n, x) => `al menos ${n} ${x}`,
+  leeg: 'Todavía no hay nada en la placa.',
+  bordMag: 'Has cambiado una pieza fija o has usado más piezas de las que había en la caja.',
+  kortsluiting: 'Cortocircuito: la corriente puede ir del polo positivo al negativo sin pasar por una bombilla ni por nada más.',
+  ledTeVeel: 'El LED recibe demasiada corriente y se rompe.',
+  klopt: (x) => `Esto todavía no está bien: ${x}.`,
+  schakelaar: { dicht: 'interruptor cerrado', open: 'interruptor abierto' },
+};
+
+/** Alle woorden per taal. */
+export const WOORDEN: Record<Taal, Woorden> = { nl: NL, en: EN, de: DE, fr: FR, es: ES };
+/** De woorden van een taal; een onbekende taal wordt Nederlands. */
+const woorden = (taal: Taal = 'nl'): Woorden => WOORDEN[taal] ?? NL;
+
+function toestandTekst(w: Woorden, bij?: Partial<Toestand>): string {
   if (!bij) return '';
-  const w: string[] = [];
-  if (bij.knop !== undefined) w.push(bij.knop ? 'als de knop is ingedrukt' : 'als de knop los is');
-  if (bij.magneet !== undefined) w.push(bij.magneet ? 'als de magneet erbij is' : 'als de magneet weg is');
-  if (bij.vinger !== undefined) w.push(bij.vinger ? 'als je de aanraakschakelaar aanraakt' : 'als je de aanraakschakelaar niet aanraakt');
-  if (bij.licht !== undefined) w.push(bij.licht ? 'in het licht' : 'in het donker');
-  return w.length ? ` ${w.join(' en ')}` : '';
+  const t = w.toestand;
+  const z: string[] = [];
+  if (bij.knop !== undefined) z.push(bij.knop ? t.knopIn : t.knopLos);
+  if (bij.magneet !== undefined) z.push(bij.magneet ? t.magneetBij : t.magneetWeg);
+  if (bij.vinger !== undefined) z.push(bij.vinger ? t.vingerOp : t.vingerWeg);
+  if (bij.licht !== undefined) z.push(bij.licht ? t.licht : t.donker);
+  return w.achter(z);
 }
 
-function wieTekst(wie: Wie, namen?: Record<string, string>): [string, boolean] {
-  if (wie === 'lampen') return ['alle lampjes', true];
-  if (wie === 'leds') return ['de LED', false];
-  if (wie === 'motoren') return ['de motor', false];
-  if (wie === 'zoemers') return ['de zoemer', false];
-  return [namen?.[wie] ? `lampje ${namen[wie]}` : 'het lampje', false];
-}
-
-/** Een doel in woorden: "lampje A brandt fel als de knop is ingedrukt". */
-export function doelTekst(d: Doel, namen?: Record<string, string>): string {
+/** Een doel in woorden: "lampje A brandt fel als de knop is ingedrukt". Zonder taal: Nederlands. */
+export function doelTekst(d: Doel, namen?: Record<string, string>, taal: Taal = 'nl'): string {
+  const w = woorden(taal);
   switch (d.soort) {
     case 'licht': {
-      const [w, meer] = wieTekst(d.wie, namen);
-      const hoe = d.hoe === 'uit' ? (meer ? 'zijn uit' : 'is uit') : d.hoe === 'aan' ? (meer ? 'branden' : 'brandt') : `${meer ? 'branden' : 'brandt'} ${d.hoe}`;
-      return `${w} ${hoe}${toestandTekst(d.bij)}`;
+      const wie = w.wie(d.wie, WIE_SOORT[d.wie] ? undefined : namen?.[d.wie]);
+      return `${wie.tekst} ${w.licht(d.hoe, wie.meer, wie.v)}${toestandTekst(w, d.bij)}`;
     }
     case 'draait':
-      return `de motor ${d.richting === 'nee' ? 'staat stil' : d.richting === 'ja' ? 'draait' : d.richting === 'rechts' ? 'draait rechtsom' : 'draait linksom'}${toestandTekst(d.bij)}`;
+      return `${w.motor[d.richting]}${toestandTekst(w, d.bij)}`;
     case 'zoemt':
-      return `de zoemer ${d.aan ? 'zoemt' : 'is stil'}${toestandTekst(d.bij)}`;
+      return `${d.aan ? w.zoemer.aan : w.zoemer.uit}${toestandTekst(w, d.bij)}`;
     case 'veilig':
-      return 'nergens kortsluiting, hoe je de knoppen ook zet';
+      return w.veilig;
     case 'gelijk':
-      return 'elk onderdeel op dezelfde plek als op de kaart';
+      return w.gelijk;
     case 'aantal': {
-      const [een, veel] = SOORT_NAAM[d.delen];
-      if (d.min !== undefined && d.max !== undefined && d.min === d.max) return `precies ${d.min} ${d.min === 1 ? een : veel}`;
-      if (d.max !== undefined) return `hooguit ${d.max} ${d.max === 1 ? een : veel}`;
-      return `minstens ${d.min ?? 0} ${(d.min ?? 0) === 1 ? een : veel}`;
+      const [een, veel] = w.naam[d.delen];
+      const naam = (n: number) => (n === 1 ? een : veel);
+      if (d.min !== undefined && d.max !== undefined && d.min === d.max) return w.precies(d.min, naam(d.min));
+      if (d.max !== undefined) return w.hooguit(d.max, naam(d.max));
+      return w.minstens(d.min ?? 0, naam(d.min ?? 0));
     }
   }
 }
 
-/** Waarom een kring nog niet goed is, in één zin. Leeg als hij goed is. */
-export function waaromNiet(o: Opdracht, antwoord: string): string {
+/** Waarom een kring nog niet goed is, in één zin. Leeg als hij goed is. Zonder taal: Nederlands. */
+export function waaromNiet(o: Opdracht, antwoord: string, taal: Taal = 'nl'): string {
+  const w = woorden(taal);
   const delen = leesBord(antwoord, o.breed, o.hoog);
-  if (!delen || delen.length === 0) return 'Er ligt nog niets op het bord.';
-  if (!bordMag(o, delen)) return 'Je hebt een vast onderdeel veranderd, of meer onderdelen gebruikt dan er in de bak zaten.';
+  if (!delen || delen.length === 0) return w.leeg;
+  if (!bordMag(o, delen)) return w.bordMag;
   for (const t of alleToestanden(delen)) {
     const u = simuleer(o.breed, o.hoog, delen, t);
-    if (u.kortsluiting) return 'Kortsluiting: de stroom kan van de plus naar de min zonder door een lampje of iets anders te gaan.';
-    if (u.ledTeVeel.length > 0) return 'De LED krijgt veel te veel stroom en gaat stuk.';
+    if (u.kortsluiting) return w.kortsluiting;
+    if (u.ledTeVeel.length > 0) return w.ledTeVeel;
   }
   const mis = o.doelen.find((d) => !doelGehaald(d, delen, o.breed, o.hoog));
-  return mis ? `Dit klopt nog niet: ${doelTekst(mis, o.namen)}.` : '';
+  return mis ? w.klopt(doelTekst(mis, o.namen, taal)) : '';
 }
 
-/** De kring kort in woorden: "1 batterijhouder, 3 verbindingsstukken, 1 lampje, schakelaar dicht". */
-export function kringTekst(delen: Deel[]): string {
+/** De kring kort in woorden: "1 batterijhouder, 3 verbindingsstukken, 1 lampje, schakelaar dicht". Zonder taal: Nederlands. */
+export function kringTekst(delen: Deel[], taal: Taal = 'nl'): string {
   if (delen.length === 0) return '';
+  const w = woorden(taal);
   const tel = new Map<Soort, number>();
   for (const d of delen) tel.set(d.soort, (tel.get(d.soort) ?? 0) + 1);
-  const rij = [...tel].map(([s, n]) => `${n} ${n === 1 ? SOORT_NAAM[s][0] : SOORT_NAAM[s][1]}`);
-  for (const d of delen.filter((x) => x.soort === 'schakelaar')) rij.push(d.stand === '1' ? 'schakelaar dicht' : 'schakelaar open');
+  const rij = [...tel].map(([s, n]) => `${n} ${n === 1 ? w.naam[s][0] : w.naam[s][1]}`);
+  for (const d of delen.filter((x) => x.soort === 'schakelaar')) rij.push(d.stand === '1' ? w.schakelaar.dicht : w.schakelaar.open);
   return rij.join(', ');
 }
 

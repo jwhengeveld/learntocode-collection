@@ -1,0 +1,18 @@
+{
+  "Sound Level": "Lautstärkepegel",
+  "Temperature": "Temperatur",
+  "Unmute simulator": "Stummschaltung des Simulators aufheben",
+  "acceleration.pitch": "Beschleunigung.Nick",
+  "acceleration.roll": "Beschleunigung.Roll",
+  "acceleration.strength": "Beschleunigung.Stärke",
+  "acceleration.x": "Beschleunigung.x",
+  "acceleration.y": "Beschleunigung.y",
+  "acceleration.z": "Beschleunigung.z",
+  "heading": "Richtung",
+  "lightLevel": "Helligkeit",
+  "logo touch (micro:bit v2 needed)": "Logo-Touch (micro:bit v2 erforderlich)",
+  "micro:bit v2 needed": "micro:bit v2 benötigt",
+  "microphone (micro:bit v2 needed)": "mikrofon (micro:bit V2 benötigt)",
+  "sound level": "Lautstärke",
+  "temperature": "Temperatur"
+}

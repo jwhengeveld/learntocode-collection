@@ -21,7 +21,7 @@ de editor ook onder een submap werkt.
   - `public/editor.js`: CodeMirror met tabs per bestand, Voer uit/Stop, uitvoer + invoerveld (`input()`), tekenveld
     (`turtle`), HTML-voorvertoning (autorun 700 ms na typen, zoals Trinket). API op `window.TrinketEditor`.
   - `public/python.js`: Skulpt draaien (Python 3, `input()` als Promise, eigen modules via `import`, Stop, tijdslimiet,
-    Nederlandse foutuitleg met regelnummer). Skulpt noemt bijna elke syntaxfout "bad input"; `syntaxUitleg` kijkt
+    foutuitleg in de gekozen taal met regelnummer). Skulpt noemt bijna elke syntaxfout "bad input"; `syntaxUitleg` kijkt
     daarom zelf naar de regel (dubbele punt, haakjes, aanhalingstekens, inspringen, `=` of `==`, `print` zonder
     haakjes). Skulpt (bijna 1 MB) wordt alleen in de Python-modus geladen, net als het nakijkvenster.
   - `public/stil.html` + `stil.js`: nakijken van Python in een verborgen iframe met eigen Skulpt (geen animatie,
@@ -30,6 +30,17 @@ de editor ook onder een submap werkt.
     geen toegang tot de editor, geen opslag) met een eigen CSP: `connect-src 'none'`, plaatjes alleen `data:`/`blob:`.
     Een klein haakje meldt JS-fouten en, na het laden, de tekst van de pagina.
   - `public/brug.js`: de postMessage-brug (hieronder).
+- **Talen (nl, en, de, fr, es):** de app kiest de taal in de iframe-url met `?taal=` (bv. `.../trinket/?taal=en`,
+  ook samen met `&modus=html`). Alleen `nl|en|de|fr|es`; iets anders of niets = `nl`. Alle eigen teksten staan in
+  `public/talen.js`, één regel per zin: `R(sleutel, nl, en, de, fr, es)`. In de code: `TrinketTaal.T(sleutel, {naam})`
+  met `{placeholders}`; ontbreekt een zin, dan Engels, dan Nederlands. Statische HTML krijgt zijn tekst via
+  `data-t` / `data-t-title` / `data-t-aria` / `data-t-leeg` (bij het starten vertaald); `<html lang>` volgt de taal.
+  Het nakijkvenster krijgt `stil.html?taal=…`, de voorvertoning krijgt het woord voor "regel" mee in het bericht.
+  Python-foutuitleg: de regexes lezen de Engelse Skulpt-berichten; de uitleg komt uit `talen.js` (`py.*`, soorten
+  waarden met lidwoord in `soort.*`), de Engelse foutsoort + het bericht blijven erachter staan. Vertaalregels: voor
+  kinderen van 6-12, kort, informeel (du/tu/tú, Spaans van Spanje); code tussen backticks en placeholders nooit
+  vertalen. `npm test` eist 100% dekking (zelfde placeholders en backticks per taal) en kijkt per taal of de schil
+  en de foutuitleg geen Nederlands meer tonen.
 - **Bouwen:** `npm install`, dan `npm run bouw` (bundelt CodeMirror en kopieert Skulpt naar `public/vendor/`).
 - **Lokaal:** `npm run serve` (poort 8650, met de headers uit `vercel.json`).
 - **Testen:** `npm test` (start zelf de server; Chrome for Testing uit `~/.cache/qa-chrome`, headless; gastpagina op

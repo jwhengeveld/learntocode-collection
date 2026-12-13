@@ -31,7 +31,7 @@
       "headers": [ { "key": "Cache-Control", "value": "public, max-age=86400, stale-while-revalidate=604800" } ]
     },
     {
-      "source": "/(index.html|editor.js|editor.css|python.js|html.js|brug.js|stil.html|stil.js)",
+      "source": "/(index.html|editor.js|editor.css|python.js|html.js|brug.js|stil.html|stil.js|talen.js)",
       "headers": [ { "key": "Cache-Control", "value": "no-cache" } ]
     }
   ]

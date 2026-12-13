@@ -10,11 +10,13 @@
 addEventListener('message', function (e) {
   if (e.source !== parent || !e.data || e.data.trinketVoorbeeld !== 1 || typeof e.data.html !== 'string') return;
   var O = JSON.stringify(e.origin);
+  // Het woord voor 'regel' komt van de editor (taal van ?taal=); alleen letters, zodat er niets anders in de haak komt.
+  var RW = JSON.stringify(typeof e.data.regelWoord === 'string' && /^[\p{L}]{1,20}$/u.test(e.data.regelWoord) ? e.data.regelWoord : 'regel');
   // Nakijken kan knoppen laten aanklikken: per CSS-selector elk passend element, op volgorde, na het laden.
   var klik = Array.isArray(e.data.klik) ? e.data.klik.filter(function (k) { return typeof k === 'string'; }).slice(0, 20) : [];
   var haak = '<script>(function(){var O=' + O + ';function s(m){m.trinketVoorbeeld=1;try{parent.postMessage(m,O)}catch(x){}}' +
     'function f(t){s({soort:"fout",tekst:String(t).slice(0,500)})}' +
-    'window.onerror=function(m,b,r){f(m+(r?" (regel "+r+")":""));return true};' +
+    'window.onerror=function(m,b,r){f(m+(r?" ("+' + RW + '+" "+r+")":""));return true};' +
     'addEventListener("unhandledrejection",function(ev){f("Promise: "+(ev.reason&&ev.reason.message||ev.reason));ev.preventDefault()});' +
     'console.error=function(){f(Array.prototype.map.call(arguments,String).join(" "))};' +
     'var K=' + JSON.stringify(klik).replace(/</g, '\\u003c') + ';' +

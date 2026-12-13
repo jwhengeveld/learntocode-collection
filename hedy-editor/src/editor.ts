@@ -5,6 +5,7 @@
  * Dit bestand bouwt de pagina op en zet een kleine API neer op window.HedyEditor; public/brug.js praat daarmee
  * en via postMessage met de app.
  */
+import { T, TAAL } from './taal';
 import { EditorView, keymap, lineNumbers, highlightActiveLine, highlightActiveLineGutter, drawSelection, Decoration, DecorationSet } from '@codemirror/view';
 import { EditorState, Compartment, StateEffect, StateField, Annotation } from '@codemirror/state';
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands';
@@ -38,11 +39,19 @@ interface Vertaald {
   regels?: [number, number, number][];
 }
 
-const TAAL = 'nl';
 const MIN_LEVEL = 1;
 const MAX_LEVEL = 12;
 
-const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+const $ = <E extends HTMLElement>(id: string) => document.getElementById(id) as E;
+
+/* De vaste teksten van index.html in de taal van de editor. */
+document.documentElement.lang = TAAL;
+for (const [sel, sleutel] of [['#voeruit .label', 'voeruit'], ['#stop .label', 'stop'], ['#status', 'laden'], ['a.bron', 'bron']] as const) {
+  const el = document.querySelector(sel);
+  if (el) el.textContent = T(sleutel);
+}
+document.getElementById('code')?.setAttribute('aria-label', T('code'));
+document.querySelector('section.uit')?.setAttribute('aria-label', T('uitvoer'));
 const knopUit = $<HTMLButtonElement>('voeruit');
 const knopStop = $<HTMLButtonElement>('stop');
 const statusEl = $('status');
@@ -55,7 +64,7 @@ const invoerVeld = $<HTMLInputElement>('invoerveld');
 
 /* ---------- De vertaler (Pyodide in een worker) ---------- */
 
-const worker = new Worker('vertaler.js');
+const worker = new Worker('vertaler.js?taal=' + TAAL);
 let volgnummer = 0;
 const wachtend = new Map<number, (v: Vertaald) => void>();
 let vertalerKlaar = false;
@@ -84,7 +93,7 @@ function vertaal(code: string, level: number): Promise<Vertaald> {
   const id = ++volgnummer;
   return new Promise((ok) => {
     wachtend.set(id, ok);
-    worker.postMessage({ soort: 'vertaal', id, code, level });
+    worker.postMessage({ soort: 'vertaal', id, code, level, taal: TAAL });
   });
 }
 
@@ -195,7 +204,7 @@ const view = new EditorView({
       taalVak.of(hedyTaal(level)),
       foutRegel,
       markeerRegel,
-      EditorView.contentAttributes.of({ 'aria-label': 'Jouw code', spellcheck: 'false', autocapitalize: 'off', autocorrect: 'off' }),
+      EditorView.contentAttributes.of({ 'aria-label': T('jouwCode'), spellcheck: 'false', autocapitalize: 'off', autocorrect: 'off' }),
       EditorView.updateListener.of((u) => {
         if (!u.docChanged || u.transactions.some((tr) => tr.annotation(vanApp))) return;
         clearTimeout(gewijzigdTimer);
@@ -252,7 +261,7 @@ function toonMelding(f: Fout | null, soort: 'fout' | 'waarschuwing' = 'fout') {
   meldingEl.className = 'melding ' + soort;
   meldingEl.innerHTML =
     '<span class="melding-teken" aria-hidden="true">!</span><div>' +
-    (f.regel ? '<strong>Regel ' + f.regel + '</strong> ' : '') +
+    (f.regel ? '<strong>' + T('regel', { n: f.regel }) + '</strong> ' : '') +
     metCode(f.tekst) +
     '</div>';
   if (soort === 'fout' && f.regel) view.dispatch({ effects: zetFoutRegel.of(f.regel) });
@@ -269,7 +278,7 @@ function wisUitvoer() {
 
 function vraagKind(prompt: string): Promise<string> {
   return new Promise((ok, nee) => {
-    invoerVraag.textContent = prompt || 'Typ je antwoord';
+    invoerVraag.textContent = prompt || T('antwoord');
     invoerVeld.value = '';
     invoerForm.hidden = false;
     setTimeout(() => invoerVeld.focus(), 0);
@@ -297,7 +306,7 @@ function wachtOpToets(): Promise<string | null> {
   return new Promise((ok) => {
     meldingEl.hidden = false;
     meldingEl.className = 'melding info';
-    meldingEl.textContent = 'Druk op een toets op je toetsenbord.';
+    meldingEl.textContent = T('toets');
     const opToets = (e: KeyboardEvent) => {
       if (e.key.length !== 1 && !/^Arrow/.test(e.key)) return;
       e.preventDefault();
@@ -344,13 +353,13 @@ let draaitZichtbaar = false;
 
 function zetStatus() {
   if (vertalerFout) {
-    statusEl.textContent = 'De editor kon niet opstarten. Laad de pagina opnieuw.';
+    statusEl.textContent = T('nietGestart');
     knopUit.disabled = true;
   } else if (!vertalerKlaar) {
-    statusEl.textContent = 'Even laden…';
+    statusEl.textContent = T('laden');
     knopUit.disabled = true;
   } else {
-    statusEl.textContent = draaitZichtbaar ? 'Je programma draait…' : '';
+    statusEl.textContent = draaitZichtbaar ? T('draait') : '';
     knopUit.disabled = draaitZichtbaar;
   }
   knopStop.disabled = !draaitZichtbaar;
@@ -388,14 +397,14 @@ async function voerUit(): Promise<{ ok: boolean; fout?: Fout }> {
         hoogte: 320,
       });
       if (r.gestopt) {
-        schrijf('Gestopt.\n', 'gestopt');
+        schrijf(T('gestopt') + '\n', 'gestopt');
         uitkomst = { ok: false };
       } else if (!r.ok) {
         toonMelding(r.fout || null);
         uitkomst = { ok: false, fout: r.fout };
       } else {
         if (!tekstEl.childNodes.length && !v.turtle && !v.clear && !v.music) {
-          toonMelding({ code: 'Empty output', regel: null, tekst: 'Je programma werkt, maar het laat niets zien. Gebruik `print` of teken iets.' }, 'waarschuwing');
+          toonMelding({ code: 'Empty output', regel: null, tekst: T('leeg') }, 'waarschuwing');
         }
         uitkomst = { ok: true };
       }
@@ -416,8 +425,8 @@ knopStop.addEventListener('click', () => HedyLoper.stop());
 /* ---------- Nakijken zonder het scherm te storen (verborgen iframe met een eigen Skulpt) ---------- */
 
 const stilFrame = document.createElement('iframe');
-stilFrame.src = 'stil.html'; // naast de editor, ook onder /hedy/
-stilFrame.title = 'nakijken';
+stilFrame.src = 'stil.html?taal=' + TAAL; // naast de editor, ook onder /hedy/
+stilFrame.title = T('nakijken');
 stilFrame.setAttribute('aria-hidden', 'true');
 stilFrame.tabIndex = -1;
 stilFrame.className = 'stil';
@@ -446,7 +455,7 @@ let controleRij: Promise<unknown> = Promise.resolve();
 function controleer(opties: { antwoorden?: string[]; maxMs?: number; code?: string; level?: number } = {}): Promise<Controle> {
   const taak = async (): Promise<Controle> => {
     await vertalerGereed;
-    if (vertalerFout) return { ok: false, fout: { code: 'Laden', regel: null, tekst: 'De editor kon niet opstarten.' }, commands: [], uitvoer: [], getekend: false, vragen: [] };
+    if (vertalerFout) return { ok: false, fout: { code: 'Laden', regel: null, tekst: T('nietGestartKort') }, commands: [], uitvoer: [], getekend: false, vragen: [] };
     const code = typeof opties.code === 'string' ? opties.code : view.state.doc.toString();
     const lvl = opties.level != null ? Math.min(MAX_LEVEL, Math.max(MIN_LEVEL, Math.round(Number(opties.level)))) : level;
     const v = await vertaal(code, lvl);

@@ -1,0 +1,17 @@
+{
+  "Sound Level": "Niveau sonore",
+  "Temperature": "Température",
+  "acceleration.pitch": "acceleration.pitch",
+  "acceleration.roll": "acceleration.roll",
+  "acceleration.strength": "accélération.force",
+  "acceleration.x": "accélération.x",
+  "acceleration.y": "accélération.y",
+  "acceleration.z": "accélération.z",
+  "heading": "orientation",
+  "lightLevel": "niveau de lumière",
+  "logo touch (micro:bit v2 needed)": "logo touch (micro:bit v2 nécessaire)",
+  "micro:bit v2 needed": "micro:bit v2 nécessaire",
+  "microphone (micro:bit v2 needed)": "microphone (micro:bit v2 nécessaire)",
+  "sound level": "niveau sonore",
+  "temperature": "température"
+}

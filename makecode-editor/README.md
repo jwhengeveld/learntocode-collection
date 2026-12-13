@@ -21,12 +21,20 @@ programma via WebUSB op de micro:bit zetten. Niets gaat naar een andere host.
   Crowdin, live vertalingen van makecode.com, accounts, delen, publiceren, GitHub, zoeken naar uitbreidingen (de knop
   Uitbreidingen is weg; een project laadt alleen ingebouwde pakketten), documentatie, logo's van Microsoft en van de
   micro:bit. Inline scripts staan in eigen bestanden. Het pakket gaat van 249 MB naar 53 MB.
-- **Vertalingen:** `locales/nl/` (in git), opgehaald met `npm run vertalingen` uit dezelfde bron als
-  makecode.microbit.org gebruikt. De bouw bakt ze in (`--locs-src`), de editor vraagt ze nooit op.
+- **Talen:** nl, en, de, fr, es. De app kiest met `?lang=` (of `?taal=`); de wrapper geeft hem aan MakeCode en
+  vertaalt zijn eigen paneel (WebUSB, "Kies je micro:bit", standaardnaam van het project). Engels is de brontaal van
+  MakeCode; `locales/{nl,de,fr,es}/` (in git) zijn opgehaald met `npm run vertalingen` (`node scripts/vertalingen.mjs
+  [taal …]`) uit dezelfde bron als makecode.microbit.org (goedgekeurde vertalingen van makecode.com). De bouw bakt ze
+  in (`--locs-src`, `availableLocales` in `scripts/doel.mjs`), de editor vraagt ze nooit op. Let op: pxt leest de
+  talenlijst uit de vorige `built/target.json`; na een nieuwe taal in `doel.mjs` dus twee keer bouwen.
 - **Bouwen:** `npm ci`, dan `npm run bouw`. Haalt pxt-microbit op de commit uit `package.json › makecode` naar
   `bron/pxt-microbit`, controleert pxt-core en pxt-common-packages in de package-lock, `npm ci` daar (ruim 1 GB),
   past `pxtarget.json` aan en draait `pxt staticpkg`. `node scripts/bouw.mjs --na` doet alleen de nabewerking.
-  `MAKECODE_BRON=<map>` gebruikt een andere checkout. Voor de site: `sh ../scripts/makecode.sh`.
+  `MAKECODE_BRON=<map>` gebruikt een andere checkout. Voor de site: `sh ../scripts/makecode.sh`. Heeft pxt-microbit
+  geen package-lock (zo op deze commit), dan `npm install` met de vaste versies uit zijn package.json. De C++-kern
+  compileert pxt in Docker; kan Docker de map niet zien (Colima deelt standaard alleen de thuismap, de bron staat op
+  /Volumes), bouw dan met `MAKECODE_CLOUD=1`: de kant-en-klare kern uit de cache van makecode.com (alleen tijdens het
+  bouwen). Zo is de bouw van 13-12-2026 gemaakt.
 - **Testen:** `npm test` tegen `node ../scripts/serve.mjs` (poort 8610, met de headers van `vercel.json`). Een
   gastpagina op `localhost:8631` praat via Leerbrug; elk verzoek naar een andere host dan localhost is een fout.
   `SCHOTEN=<map>` bewaart schermafdrukken.

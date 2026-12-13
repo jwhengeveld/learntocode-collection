@@ -1,0 +1,12 @@
+{
+  "DetectedSound.Loud|block": "bruyant",
+  "DetectedSound.Quiet|block": "silencieux",
+  "SoundThreshold.Loud|block": "bruyant",
+  "SoundThreshold.Quiet|block": "silencieux",
+  "input.onSound|block": "lorsque le son %sound est detecté",
+  "input.setSoundThreshold|block": "définit le seuil du son %sound à %value",
+  "input.soundLevel|block": "niveau sonore",
+  "input|block": "entrée",
+  "{id:category}Input": "Entrée",
+  "{id:group}micro:bit (V2)": "micro:bit (V2)"
+}

@@ -32,9 +32,15 @@
   var params = new URLSearchParams(location.search);
   var SPELER = params.get('speler') === '1';
   var TAAL = /^[a-z]{2}(-[a-z]{2})?$/i.test(params.get('taal') || '') ? params.get('taal') : 'nl';
+  document.documentElement.lang = TAAL.slice(0, 2);
+  var bronLink = document.querySelector('a.brug-bron');
+  var BRON = { nl: 'Broncode', en: 'Source code', de: 'Quellcode', fr: 'Code source', es: 'Código fuente' };
+  if (bronLink) bronLink.textContent = BRON[TAAL.slice(0, 2)] || BRON.en;
 
   if (window.parent === window) {
-    document.body.insertAdjacentHTML('afterbegin', '<p class="brug-alleen">Deze editor werkt alleen in de app.</p>');
+    var ALLEEN = { nl: 'Deze editor werkt alleen in de app.', en: 'This editor only works in the app.', de: 'Dieser Editor funktioniert nur in der App.',
+      fr: 'Cet éditeur fonctionne seulement dans l’application.', es: 'Este editor solo funciona en la aplicación.' };
+    document.body.insertAdjacentHTML('afterbegin', '<p class="brug-alleen">' + (ALLEEN[TAAL.slice(0, 2)] || ALLEEN.en) + '</p>');
     return;
   }
 

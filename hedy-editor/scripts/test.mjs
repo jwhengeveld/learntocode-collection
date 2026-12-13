@@ -217,6 +217,58 @@ try {
   const csp = (await fetch(EDITOR + '/')).headers.get('content-security-policy') || '';
   meld(/wasm-unsafe-eval/.test(csp) && /frame-ancestors/.test(csp), 'CSP met wasm-unsafe-eval en frame-ancestors');
 
+  // Andere talen (?taal=): eigen teksten, trefwoorden, kleuring en foutteksten in die taal, geen Nederlandse UI.
+  const TAALPROEF = {
+    en: { print: 'print', is: 'is', ask: 'ask', als: 'if', anders: 'else', herhaal: 'repeat', keer: 'times', vooruit: 'forward', knop: 'Run', regel: 'Line', fout: /line|command/i },
+    de: { print: 'drucke', is: 'ist', ask: 'frage', als: 'falls', anders: 'sonst', herhaal: 'wiederhole', keer: 'mal', vooruit: 'vorwärts', knop: 'Ausführen', regel: 'Zeile', fout: /Zeile|Befehl/ },
+    fr: { print: 'affiche', is: 'est', ask: 'demande', als: 'si', anders: 'sinon', herhaal: 'répète', keer: 'fois', vooruit: 'avance', knop: 'Exécuter', regel: 'Ligne', fout: /ligne|commande/i },
+    es: { print: 'imprimir', is: 'es', ask: 'preguntar', als: 'si', anders: 'sino', herhaal: 'repetir', keer: 'veces', vooruit: 'adelante', knop: 'Ejecutar', regel: 'Línea', fout: /línea|comando/i },
+  };
+  // Woorden die alleen in de Nederlandse UI staan (niet in code of in een andere taal).
+  const NL_WOORDEN = /\b(Voer uit|Even laden|Bron|Regel \d|Gestopt|Typ je antwoord|Druk op een toets|Je programma|commando|bedoelde)\b/;
+  for (const [taal, w] of Object.entries(TAALPROEF)) {
+    const p = await browser.newPage();
+    const tf = [];
+    p.on('pageerror', (e) => tf.push(String(e)));
+    await p.goto(`${EDITOR}/?taal=${taal}&level=2`, { waitUntil: 'load' });
+    await p.waitForFunction(() => window.HedyEditor, { timeout: 10000 });
+    const klaar = await p.evaluate(() => window.HedyEditor.gereed);
+    const ctl = (code, level, antwoorden) => p.evaluate((c, l, a) => window.HedyEditor.controleer({ code: c, level: l, antwoorden: a }), code, level, antwoorden || []);
+    const r1 = await ctl(`${w.print} hallo`, 1);
+    const r2 = await ctl(`naam ${w.is} ${w.ask} Wie?\n${w.print} hoi naam`, 2, ['Sam']);
+    const r5 = await ctl(`x ${w.is} 3\n${w.als} x ${w.is} 3 ${w.print} 'ja' ${w.anders} ${w.print} 'nee'`, 5);
+    const r8 = await ctl(`${w.herhaal} 2 ${w.keer} ${w.vooruit} 50`, 8);
+    const rf = await ctl(`${w.print} hallo\nprnt doei`, 2);
+    // Kleuring: het trefwoord in de editor krijgt de kleur van een commando.
+    await p.evaluate((c) => { const v = window.HedyEditor.view; v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: c } }); }, `${w.print} hallo`);
+    await new Promise((r) => setTimeout(r, 200));
+    const kleur = await p.evaluate((woord) => {
+      const el = [...document.querySelectorAll('.cm-content span')].find((s) => s.textContent === woord);
+      return el ? getComputedStyle(el).color : null;
+    }, w.print);
+    await p.click('#voeruit');
+    await new Promise((r) => setTimeout(r, 500));
+    await p.evaluate((c) => { const v = window.HedyEditor.view; v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: c } }); }, `${w.print} hallo\nprnt doei`);
+    await p.click('#voeruit');
+    await new Promise((r) => setTimeout(r, 800));
+    const ui = await p.evaluate(() => ({ lang: document.documentElement.lang, knop: document.getElementById('voeruit').textContent.trim(), tekst: document.body.innerText }));
+    const nl = NL_WOORDEN.exec(ui.tekst);
+    const fout =
+      !klaar ? 'niet gereed' :
+      !(r1.ok && r1.uitvoer.join('|') === 'hallo') ? 'print' :
+      !(r2.ok && r2.uitvoer.join('|') === 'hoi Sam') ? 'vraag' :
+      !(r5.ok && r5.uitvoer.join('|') === 'ja') ? 'als/anders' :
+      !(r8.ok && r8.getekend) ? 'herhaal/vooruit' :
+      !(!rf.ok && rf.fout && rf.fout.regel === 2 && w.fout.test(rf.fout.tekst)) ? 'fouttekst: ' + (rf.fout && rf.fout.tekst) :
+      kleur !== 'rgb(31, 79, 163)' ? 'kleuring: ' + kleur :
+      ui.lang !== taal || ui.knop !== w.knop ? 'UI: ' + ui.lang + ' ' + ui.knop :
+      !ui.tekst.includes(w.regel + ' 2') ? 'melding zonder "' + w.regel + ' 2"' :
+      nl ? 'Nederlandse tekst: ' + nl[0] :
+      tf.length ? 'fout op de pagina: ' + tf[0] : null;
+    meld(!fout, `taal ${taal}: trefwoorden, kleuring, fouten en UI`, fout || rf.fout.tekst.slice(0, 90));
+    await p.close();
+  }
+
   const echteFouten = fouten.filter((f) => !/favicon/.test(f));
   meld(echteFouten.length === 0, 'geen fouten in de console', echteFouten.slice(0, 5).join(' || '));
 } finally {

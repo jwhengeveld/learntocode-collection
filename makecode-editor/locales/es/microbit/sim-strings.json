@@ -1,0 +1,18 @@
+{
+  "Sound Level": "Nivel del Sonido",
+  "Temperature": "Temperatura",
+  "Unmute simulator": "Anula silencio del simulador",
+  "acceleration.pitch": "aceleración.cabeceo",
+  "acceleration.roll": "aceleración.balanceo",
+  "acceleration.strength": "aceleración.fuerza",
+  "acceleration.x": "aceleración.x",
+  "acceleration.y": "aceleración.y",
+  "acceleration.z": "aceleración.z",
+  "heading": "título",
+  "lightLevel": "lightLevel",
+  "logo touch (micro:bit v2 needed)": "logo táctil (se necesita micro:bit v2)",
+  "micro:bit v2 needed": "se necesita micro:bit v2",
+  "microphone (micro:bit v2 needed)": "micrófono (se necesita micro:bit v2)",
+  "sound level": "nivel del sonido",
+  "temperature": "temperatura"
+}

@@ -6,6 +6,7 @@
 //   node scripts/bouw.mjs --na       alleen nabewerken (de staticpkg staat er al)
 //
 // MAKECODE_BRON=<map> gebruikt een andere checkout van pxt-microbit (standaard bron/pxt-microbit, niet in git).
+// MAKECODE_CLOUD=1 haalt de gecompileerde C++-kern uit de cache van makecode.com in plaats van Docker.
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
@@ -23,7 +24,12 @@ const alleenNa = process.argv.includes('--na');
 
 function sh(cmd, args, cwd = bron) {
   console.log(`$ ${cmd} ${args.join(' ')}`);
-  execFileSync(cmd, args, { cwd, stdio: 'inherit', env: { ...process.env, PXT_FORCE_LOCAL: '1' } });
+  // Standaard compileert pxt de C++-kern zelf (Docker). MAKECODE_CLOUD=1: de kant-en-klare kern uit de cache van
+  // makecode.com (alleen tijdens het bouwen; nodig als Docker de map niet kan zien, bv. Colima met de bron op een
+  // externe schijf).
+  const env = { ...process.env };
+  if (process.env.MAKECODE_CLOUD === '1') delete env.PXT_FORCE_LOCAL; else env.PXT_FORCE_LOCAL = '1';
+  execFileSync(cmd, args, { cwd, stdio: 'inherit', env });
 }
 
 if (!alleenNa) {
@@ -33,7 +39,9 @@ if (!alleenNa) {
     sh('git', ['init', '-q']);
     sh('git', ['remote', 'add', 'origin', pkg.repo]);
   }
-  const head = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: bron, encoding: 'utf8' }).trim();
+  // Een checkout zonder commit (afgebroken eerste ophaalbeurt) heeft nog geen HEAD.
+  let head = '';
+  try { head = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: bron, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim(); } catch { /* nog niets opgehaald */ }
   if (head !== pkg.commit) {
     sh('git', ['fetch', '-q', '--depth', '1', 'origin', pkg.commit]);
     sh('git', ['checkout', '-q', pkg.commit]);
@@ -42,13 +50,17 @@ if (!alleenNa) {
   sh('git', ['clean', '-fdq']); // ook sim/public/locales van een vorige bouw; node_modules en built blijven (ignored)
 
   // 2. Afhankelijkheden precies volgens de package-lock van die commit.
-  const lock = JSON.parse(fs.readFileSync(path.join(bron, 'package-lock.json'), 'utf8'));
+  // pxt-microbit heeft (op deze commit) geen package-lock in git: dan de vaste versies uit zijn package.json nemen.
+  const lockPad = path.join(bron, 'package-lock.json');
+  const heeftLock = fs.existsSync(lockPad);
+  const lock = heeftLock ? JSON.parse(fs.readFileSync(lockPad, 'utf8')) : null;
+  const deps = JSON.parse(fs.readFileSync(path.join(bron, 'package.json'), 'utf8')).dependencies || {};
   for (const n of ['pxt-core', 'pxt-common-packages']) {
-    const v = lock.packages[`node_modules/${n}`].version;
-    if (v !== pkg[n]) throw new Error(`${n} is ${v} in de package-lock, verwacht ${pkg[n]}`);
+    const v = lock ? lock.packages[`node_modules/${n}`].version : deps[n];
+    if (v !== pkg[n]) throw new Error(`${n} is ${v} in ${heeftLock ? 'de package-lock' : 'package.json'}, verwacht ${pkg[n]}`);
   }
   const geinstalleerd = (() => { try { return JSON.parse(fs.readFileSync(path.join(bron, 'node_modules/pxt-core/package.json'), 'utf8')).version; } catch { return null; } })();
-  if (geinstalleerd !== pkg['pxt-core']) sh('npm', ['ci', '--no-audit', '--no-fund']);
+  if (geinstalleerd !== pkg['pxt-core']) sh('npm', [heeftLock ? 'ci' : 'install', '--no-audit', '--no-fund']);
 
   // 3. pxtarget.json aanpassen (doel.mjs).
   const doelPad = path.join(bron, 'pxtarget.json');

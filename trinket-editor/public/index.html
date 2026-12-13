@@ -9,19 +9,19 @@
 </head>
 <body class="modus-python">
 <header class="balk">
-  <div class="tabs" id="tabs" role="tablist" aria-label="Bestanden"></div>
+  <div class="tabs" id="tabs" role="tablist" aria-label="Bestanden" data-t-aria="aria.bestanden"></div>
   <div class="knoppen">
-    <button id="voeruit" class="hoofd" type="button" title="Voer uit (Ctrl+Enter)"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2.5v11l9-5.5z" fill="currentColor"/></svg>Voer uit</button>
-    <button id="stop" type="button" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3.5" y="3.5" width="9" height="9" rx="1" fill="currentColor"/></svg>Stop</button>
+    <button id="voeruit" class="hoofd" type="button" title="Voer uit (Ctrl+Enter)" data-t-title="knop.voeruitTitel"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2.5v11l9-5.5z" fill="currentColor"/></svg><span data-t="knop.voeruit">Voer uit</span></button>
+    <button id="stop" type="button" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3.5" y="3.5" width="9" height="9" rx="1" fill="currentColor"/></svg><span data-t="knop.stop">Stop</span></button>
   </div>
 </header>
 <main class="werk">
-  <section class="code" aria-label="Code"><div id="code"></div></section>
-  <section class="uit" aria-label="Uitvoer">
+  <section class="code" aria-label="Code" data-t-aria="aria.code"><div id="code"></div></section>
+  <section class="uit" aria-label="Uitvoer" data-t-aria="aria.uitvoer">
     <div class="py">
       <div id="tekenveld" hidden></div>
-      <div id="console" aria-live="polite"><pre id="tekst"></pre>
-        <form id="invoer" hidden><label id="vraagtekst" for="invoerveld"></label><input id="invoerveld" autocomplete="off" autocapitalize="off" spellcheck="false"><button type="submit">OK</button></form>
+      <div id="console" aria-live="polite"><pre id="tekst" data-leeg="Hier komt wat je programma doet" data-t-leeg="leeg"></pre>
+        <form id="invoer" hidden><label id="vraagtekst" for="invoerveld"></label><input id="invoerveld" autocomplete="off" autocapitalize="off" spellcheck="false"><button type="submit" data-t="knop.ok">OK</button></form>
       </div>
       <div id="melding" role="status"></div>
     </div>
@@ -31,6 +31,8 @@
     </div>
   </section>
 </main>
+<!-- talen.js eerst: zet <html lang> en T() uit ?taal= voor de rest -->
+<script src="talen.js"></script>
 <script src="vendor/cm.js"></script>
 <script src="python.js"></script>
 <script src="html.js"></script>

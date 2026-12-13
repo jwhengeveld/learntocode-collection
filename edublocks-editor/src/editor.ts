@@ -5,7 +5,8 @@ import pretty from 'pretty';
 import { htmlGenerator } from '@/modes/html/generator';
 import { EditorUtilities } from '@/utilities/editor-utilities';
 import { MODI, werkbalk, type Modus } from './modi';
-import { kleurVanOuder, naRegistreren, nederlands, vulMutaties } from './nl';
+import { kleurVanOuder, naRegistreren, vertaalBlokken, vulMutaties } from './blokken';
+import { FOUT, taal, t } from './talen';
 
 declare const Blockly: any;
 declare const Sk: any;
@@ -145,7 +146,7 @@ let stopVraag = false;
 let invoerWacht: ((s: string) => void) | null = null;
 
 function leesBestand(x: string): string {
-  if (Sk.builtinFiles === undefined || Sk.builtinFiles.files[x] === undefined) throw new Error(`Bestand niet gevonden: '${x}'`);
+  if (Sk.builtinFiles === undefined || Sk.builtinFiles.files[x] === undefined) throw new Error(t('bestandNiet', { naam: x }));
   return Sk.builtinFiles.files[x];
 }
 
@@ -156,7 +157,7 @@ function script(src: string): Promise<void> {
     const s = document.createElement('script');
     s.src = src;
     s.onload = () => ok();
-    s.onerror = () => mis(new Error('Python laadt niet. Probeer de pagina opnieuw te laden.'));
+    s.onerror = () => mis(new Error(t('pythonLaadtNiet')));
     document.head.appendChild(s);
   });
 }
@@ -169,28 +170,18 @@ function laadSkulpt(): Promise<void> {
   return skulpt;
 }
 
-/* Een Nederlandse uitleg vóór de fout van Python (zoals in de Hedy- en Trinket-editor). De Engelse melding blijft
-   erachter staan: die vind je terug als je zoekt. */
-const UITLEG: Record<string, (m: string) => string> = {
-  NameError: (m) => {
+/* Een uitleg in de taal van het kind vóór de fout van Python (zoals in de Hedy- en Trinket-editor), uit src/talen/
+   (vak `fout`). De Engelse melding blijft erachter staan: die vind je terug als je zoekt. */
+// Eigen meldingen om een run af te breken: nooit zichtbaar (foutUit maakt er Gestopt of TimeoutError van).
+const GESTOPT = 'Gestopt';
+const TE_LANG = 'TimeLimit: het programma duurde te lang';
+function uitleg(soort: string, m: string): string {
+  if (soort === 'NameError') {
     const n = /name '(.+?)' is not defined/.exec(m);
-    return (n ? `Python kent '${n[1]}' niet.` : 'Python kent deze naam niet.') + ' Heb je het goed gespeld, of moet je er eerst een waarde in stoppen?';
-  },
-  SyntaxError: () => 'Python begrijpt deze regel niet. Kijk of elk blok goed vastzit en of er niets leeg is.',
-  IndentationError: () => 'De inspringing klopt niet. Staat er wel een blok in je als of herhaal?',
-  TabError: () => 'Je mengt tabs en spaties vooraan de regel.',
-  TypeError: () => 'Dit past niet bij dit soort waarde, bijvoorbeeld tekst plus een getal. Maak er eerst tekst (str) of een getal (int) van.',
-  ValueError: () => 'Deze waarde kan hier niet, bijvoorbeeld een woord omzetten in een getal.',
-  ZeroDivisionError: () => 'Je deelt door nul. Dat kan niet.',
-  IndexError: () => 'Die plek in de lijst bestaat niet.',
-  KeyError: () => 'Die sleutel staat niet in het woordenboek.',
-  AttributeError: () => 'Dit ding heeft die eigenschap of functie niet.',
-  ImportError: () => 'Die module bestaat hier niet.',
-  ModuleNotFoundError: () => 'Die module bestaat hier niet.',
-  RecursionError: () => 'Je functie roept zichzelf te vaak aan.',
-  TimeoutError: () => 'Je programma duurde te lang. Zit er een herhaling in die nooit stopt?',
-  Gestopt: () => 'Gestopt.',
-};
+    return n ? FOUT.NameError.replace('{naam}', n[1]) : FOUT.NameErrorZonderNaam;
+  }
+  return FOUT[soort] ?? FOUT.Onbekend;
+}
 function foutBericht(err: any): string {
   try {
     const a = err.args && err.args.v;
@@ -205,11 +196,11 @@ function foutUit(err: any): Fout {
   } catch { /* niets */ }
   let soort: string = (err && err.tp$name) || '';
   const bericht = soort ? foutBericht(err) : String((err && err.message) || err);
-  if (!soort) soort = bericht === 'Gestopt' ? 'Gestopt' : /te lang/.test(bericht) ? 'TimeoutError' : 'Error';
+  if (!soort) soort = bericht === GESTOPT ? 'Gestopt' : bericht === TE_LANG ? 'TimeoutError' : 'Error';
   if (/run time limit|TimeLimit/i.test(bericht)) soort = 'TimeoutError';
-  const nl = UITLEG[soort] ? UITLEG[soort](bericht) : 'Er ging iets mis.';
+  const kind = uitleg(soort, bericht);
   const engels = soort === 'Gestopt' || soort === 'TimeoutError' || soort === 'Error' ? '' : ` (${soort}${bericht ? ': ' + bericht : ''})`;
-  return { tekst: nl + engels, regel, soort };
+  return { tekst: kind + engels, regel, soort };
 }
 
 async function draaiPython(opties: { zichtbaar: boolean; antwoorden?: string[]; maxMs?: number }): Promise<{ ok: boolean; uitvoer: string[]; vragen: string[]; fout?: Fout }> {
@@ -270,14 +261,14 @@ async function draaiPython(opties: { zichtbaar: boolean; antwoorden?: string[]; 
   try {
     await Sk.misceval.asyncToPromise(() => Sk.importMainWithBody('<stdin>', false, c, true), {
       '*': () => {
-        if (stopVraag) throw new Error('Gestopt');
-        if (!opties.zichtbaar && Date.now() - begin > maxMs) throw new Error('Het programma duurde te lang');
+        if (stopVraag) throw new Error(GESTOPT);
+        if (!opties.zichtbaar && Date.now() - begin > maxMs) throw new Error(TE_LANG);
       },
     });
     return { ok: true, uitvoer: regels(uit), vragen };
   } catch (err: any) {
     const fout = foutUit(err);
-    if (opties.zichtbaar) scherm.textContent += (uit && !uit.endsWith('\n') ? '\n' : '') + (fout.regel ? `Regel ${fout.regel}: ` : '') + fout.tekst + '\n';
+    if (opties.zichtbaar) scherm.textContent += (uit && !uit.endsWith('\n') ? '\n' : '') + (fout.regel ? t('regel', { n: fout.regel }) : '') + fout.tekst + '\n';
     return { ok: false, uitvoer: regels(uit), vragen, fout };
   } finally {
     draait = false;
@@ -359,12 +350,26 @@ function vensters(): void {
   Blockly.confirm = (tekst: string, klaar: (ja: boolean) => void) => void venster(tekst, null, true).then((w) => klaar(w !== null));
 }
 
+/* ---------- taal van de schil ---------- */
+
+// index.html staat in het Nederlands; hier komt de gekozen taal erin (data-t = tekst, data-t-title = title,
+// data-t-aria = aria-label). laad.js heeft <html lang> al gezet en verbergt de kop tot dit klaar is.
+function vertaalSchil(): void {
+  document.documentElement.lang = taal;
+  document.title = t('titel');
+  for (const el of Array.from(document.querySelectorAll<HTMLElement>('[data-t]'))) el.textContent = t(el.dataset.t!);
+  for (const el of Array.from(document.querySelectorAll<HTMLElement>('[data-t-title]'))) el.title = t(el.dataset.tTitle!);
+  for (const el of Array.from(document.querySelectorAll<HTMLElement>('[data-t-aria]'))) el.setAttribute('aria-label', t(el.dataset.tAria!));
+  document.documentElement.classList.remove('vertaalt');
+}
+
 /* ---------- start ---------- */
 
 // pxt-blockly van EduBlocks toont tooltips als Markdown via een globale `marked`; wij tonen ze als platte tekst.
 (window as any).marked ||= { parse: (s: string) => String(s).replace(/[&<>"]/g, (t) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[t]!) };
 
-nederlands();
+vertaalBlokken();
+vertaalSchil();
 vensters();
 // Lange tekst in een blok (een plaatje als data:) wordt afgekort met …; bij het bewerken staat hij er helemaal.
 Blockly.Field.prototype.maxDisplayLength = 40;
@@ -375,12 +380,16 @@ window.addEventListener('resize', () => Blockly.svgResize(ws));
 
 (window as any).EduEditor = {
   modus: () => modus,
-  /** De categorieën van de werkbalk die nu te zien zijn: {id, naam}. */
+  /** De taal van de editor (uit `?taal=`): nl, en, de, fr of es. */
+  taal: () => taal,
+  /** Een zin van de schil in die taal (voor brug.js). */
+  tekst: (sleutel: string) => t(sleutel),
+  /** De categorieën van de werkbalk die nu te zien zijn: {id (Engels, taalloos), naam (in de taal van de editor)}. */
   categorieen: () => {
     const zicht = werkbalk(modus, categorieen);
     return MODI[modus].categorieen.filter((c) => zicht.includes(c.xml)).map((c) => ({ id: c.id, naam: c.naam }));
   },
-  /** `kies`: alleen deze categorieën in de werkbalk (id of naam, zie modi.ts); leeg of weg = alle. */
+  /** `kies`: alleen deze categorieën in de werkbalk (Engelse id, of naam; zie modi.ts); leeg of weg = alle. */
   laad(m: Modus | undefined, xml: string, kies?: string[] | null) {
     const nieuw: Modus = m === 'html' || m === 'python' ? m : modus;
     const oudeBalk = werkbalk(modus, categorieen);

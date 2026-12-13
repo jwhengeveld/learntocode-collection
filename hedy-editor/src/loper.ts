@@ -5,6 +5,7 @@
  * Eén Skulpt per venster: de editor gebruikt de loper zichtbaar (uitvoer, tekenveld, invoerveld), en een verborgen
  * iframe (stil.html) gebruikt een eigen loper om na te kijken zonder het scherm van het kind te storen.
  */
+import { T } from './taal';
 import { normal_prefix, turtle_prefix, pressed_prefix, music_prefix } from '../bron/hedy-js/pythonPrefixes';
 
 declare const Sk: any;
@@ -149,14 +150,14 @@ function soortVan(err: any): string {
 function vertaalLooptijdfout(err: any): { code: string; tekst: string } {
   const soort = soortVan(err);
   const bericht = skulptBericht(err);
-  if (soort === 'TimeoutError') return { code: 'Program too long', tekst: 'Je programma duurt te lang. Zit er een herhaling in die nooit stopt?' };
-  if (soort === 'ZeroDivisionError') return { code: 'Runtime Zero Division', tekst: 'Je deelt door nul. Dat kan niet.' };
-  if (soort === 'IndexError') return { code: 'Runtime Index Error', tekst: 'Je gebruikt een plek in een lijst die niet bestaat, of de lijst is leeg.' };
-  if (soort === 'RecursionError' || soort === 'RangeError') return { code: 'Runtime Recursion', tekst: 'Je programma roept zichzelf te vaak aan.' };
-  if (soort === 'NameError') return { code: 'Var Undefined', tekst: 'Je gebruikt een naam die nog geen waarde heeft.' };
+  if (soort === 'TimeoutError') return { code: 'Program too long', tekst: T('teLang') };
+  if (soort === 'ZeroDivisionError') return { code: 'Runtime Zero Division', tekst: T('nul') };
+  if (soort === 'IndexError') return { code: 'Runtime Index Error', tekst: T('lijst') };
+  if (soort === 'RecursionError' || soort === 'RangeError') return { code: 'Runtime Recursion', tekst: T('zichzelf') };
+  if (soort === 'NameError') return { code: 'Var Undefined', tekst: T('naam') };
   if (soort === 'Exception' && bericht) return { code: 'Runtime Value Error', tekst: bericht };
   if (bericht && /[`]/.test(bericht)) return { code: 'Runtime Value Error', tekst: bericht };
-  return { code: 'Runtime ' + soort, tekst: 'Er ging iets mis tijdens het uitvoeren van je programma.' + (bericht ? ' (' + bericht + ')' : '') };
+  return { code: 'Runtime ' + soort, tekst: T('misLopen') + (bericht ? ' (' + bericht + ')' : '') };
 }
 
 function hedyRegel(err: any, prefixRegels: number, regels: [number, number, number][] = []): number | null {

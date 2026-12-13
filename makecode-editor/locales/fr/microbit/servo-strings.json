@@ -1,0 +1,16 @@
+{
+  "servos.P0|block": "servomoteur P0",
+  "servos.P1|block": "servomoteur P1",
+  "servos.P2|block": "servomoteur P2",
+  "servos.Servo.run|block": "%servo à rotation continue fonctionne à %speed=speedPicker \\%",
+  "servos.Servo.setAngle|block": "règle l'angle du %servo à %degrees=protractorPicker °",
+  "servos.Servo.setPulse|block": "règle la largeur d'impulsion du %servo à %micros μs",
+  "servos.Servo.setRange|block": "définir l'intervalle de %servo de %minAngle à %maxAngle",
+  "servos.Servo.setStopOnNeutral|block": "mettre arrêt du %servo à %enabled",
+  "servos.Servo.setStopOnNeutral|param|enabled|label": "activée",
+  "servos.Servo.stop|block": "arrêter %servo",
+  "{id:category}Servos": "Servos",
+  "{id:group}Configuration": "Configuration",
+  "{id:group}Continuous": "En continu",
+  "{id:group}Positional": "Positionnel"
+}

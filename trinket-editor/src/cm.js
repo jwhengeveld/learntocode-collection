@@ -93,7 +93,7 @@ function maakState(tekst, naam, opWijziging) {
       syntaxHighlighting(kleuren),
       thema,
       foutVeld,
-      EditorView.contentAttributes.of({ 'aria-label': 'Code: ' + naam, spellcheck: 'false', autocapitalize: 'off', autocorrect: 'off' }),
+      EditorView.contentAttributes.of({ 'aria-label': (window.TrinketTaal ? window.TrinketTaal.T('aria.code') : 'Code') + ': ' + naam, spellcheck: 'false', autocapitalize: 'off', autocorrect: 'off' }),
       EditorView.updateListener.of((u) => { if (u.docChanged && opWijziging) opWijziging(); }),
     ],
   });

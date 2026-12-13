@@ -1,0 +1,160 @@
+// Taalronde over alle editors (13-12-2026): opent elke editor met ?taal=en|de|fr|es (MakeCode: ?lang=) in een iframe
+// op een andere oorsprong, zoals de app, en kijkt naar de zichtbare tekst (ook in geneste iframes en in title- en
+// aria-label-attributen). Meldt per editor en taal: Nederlandse woorden die nog zichtbaar zijn, en of de verwachte
+// blok- of commandowoorden van die taal er staan.
+//
+// Gebruik: eerst de site bouwen (sh scripts/<editor>.sh), dan node scripts/talen-check.mjs [editor ...]
+// Start zelf scripts/serve.mjs op 8610 als die niet draait. Chrome for Testing uit ~/.cache/qa-chrome.
+import http from 'node:http';
+import path from 'node:path';
+import { spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
+
+const hier = path.dirname(fileURLToPath(import.meta.url));
+const require = createRequire(path.join(hier, '..', 'hedy-editor', 'package.json'));
+const puppeteer = require('puppeteer-core');
+const CHROME = process.env.CHROME || path.join(process.env.HOME, '.cache/qa-chrome/Chrome.app/Contents/MacOS/Google Chrome for Testing');
+const SITE = 'http://localhost:8610';
+const TALEN = (process.env.TALEN || 'en,de,fr,es').split(',');
+
+/*
+ * Per editor: het adres, hoe lang wachten, en per taal woorden die er moeten staan (blokken, categorieën, commando's).
+ * Een woord met een | is "een van deze".
+ */
+const EDITORS = {
+  scratch: {
+    pad: (t) => `/scratch/?taal=${t}`,
+    wacht: 12000,
+    // Zonder geladen project staat het speelveld geselecteerd: geen bewegingsblokken, en de categorienamen toont
+    // scratch-gui dan (ook in nl) in het Engels. Dus: blokken die ook bij het speelveld staan.
+    moet: { en: ['repeat', 'wait'], de: ['wiederhole', 'warte'], fr: ['répéter', 'attendre'], es: ['repetir', 'esperar'] },
+  },
+  scratchjr: {
+    pad: (t) => `/scratchjr/?taal=${t}&los=1`,
+    wacht: 8000,
+    moet: { en: ['Meerkat'], de: ['Erdmännchen'], fr: ['Suricate'], es: ['Suricata'] },
+  },
+  hedy: {
+    pad: (t) => `/hedy/?taal=${t}&level=2`,
+    wacht: 9000,
+    moet: { en: ['Run'], de: ['Ausführen'], fr: ['Exécuter'], es: ['Ejecutar'] },
+  },
+  edublocks: {
+    pad: (t) => `/edublocks/?taal=${t}`,
+    wacht: 6000,
+    moet: { en: ['Statements|Variables'], de: ['Variablen'], fr: ['Variables'], es: ['Variables'] },
+  },
+  trinket: {
+    pad: (t) => `/trinket/?taal=${t}`,
+    wacht: 5000,
+    moet: { en: ['Run'], de: ['Starten'], fr: ['Lancer'], es: ['Ejecutar'] },
+  },
+  stroom: {
+    pad: (t) => `/stroom/?taal=${t}`,
+    wacht: 5000,
+    moet: {},
+  },
+  makecode: {
+    pad: (t) => `/makecode/?lang=${t}`,
+    wacht: 25000,
+    moet: { en: ['Basic', 'Input'], de: ['Grundlagen', 'Eingabe'], fr: ['Base', 'Entrée'], es: ['Básico', 'Entrada'] },
+  },
+  ontwerp: {
+    pad: (t) => `/ontwerp/?taal=${t}`,
+    wacht: 12000,
+    moet: {},
+  },
+};
+
+/*
+ * Woorden die alleen Nederlands zijn (niet ook Engels, Duits, Frans of Spaans). Bewust zonder je, als, de, en, is,
+ * van, die, was, man, dan, regel, bestand, laden, hallo, anders, hier, bord, begin, mag, wit: die bestaan in een van de
+ * andere talen ook.
+ */
+const NL = [
+  'het', 'een', 'niet', 'jouw', 'uitvoer', 'voer', 'bewaar', 'bewaren', 'kies', 'klik', 'maak', 'nieuwe', 'programma',
+  'wereld', 'opdrachten', 'herhaal', 'herhalen', 'verander', 'wacht', 'zeg', 'sluiten', 'licenties', 'vormen',
+  'blokken', 'geluid', 'achtergrond', 'figuur', 'schildpad', 'vooruit', 'draai', 'tekenen', 'gelukt', 'lukte', 'opnieuw', 'alleen', 'werkt', 'ontwerp', 'vastzetten', 'samenvoegen', 'breedte', 'hoogte', 'lengte', 'schakelaar', 'lampje', 'batterij',
+  'onderdelen', 'stroom', 'variabelen', 'rekenen', 'herhaling', 'invoer', 'tekst', 'kleur', 'groen', 'rood', 'geel',
+  'zwart', 'blauw', 'pagina', 'kop', 'alinea', 'voorbeeld', 'gestopt', 'leeg', 'kies',
+  'toets', 'antwoord', 'vraag', 'typ', 'jij', 'wij', 'jullie', 'zijn', 'wordt', 'heeft', 'hebt', 'kun', 'kunt', 'moet',
+];
+const NL_RE = new RegExp(`(^|[^\\p{L}])(${[...new Set(NL)].join('|')})(?=[^\\p{L}]|$)`, 'giu');
+
+async function bereikbaar(url) {
+  try {
+    return (await fetch(url)).ok;
+  } catch {
+    return false;
+  }
+}
+let server = null;
+if (!(await bereikbaar(SITE + '/index.html'))) {
+  server = spawn(process.execPath, [path.join(hier, 'serve.mjs')], { stdio: 'ignore', env: { ...process.env, PORT: '8610' } });
+  for (let i = 0; i < 50 && !(await bereikbaar(SITE + '/index.html')); i++) await new Promise((r) => setTimeout(r, 100));
+}
+const gast = http.createServer((req, res) => {
+  const src = new URL(req.url, 'http://x').searchParams.get('src') || '';
+  res.setHeader('Content-Type', 'text/html; charset=utf-8');
+  res.end(`<!DOCTYPE html><html><body style="margin:0"><iframe id="ed" src="${SITE}${src.replace(/"/g, '')}" allow="usb; autoplay" style="width:1280px;height:800px;border:0"></iframe></body></html>`);
+});
+await new Promise((r) => gast.listen(8699, r));
+
+/** Alle zichtbare tekst van een frame: innerText plus title, aria-label en placeholder van zichtbare elementen. */
+async function tekstVan(frame) {
+  try {
+    return await frame.evaluate(() => {
+      const delen = [document.body ? document.body.innerText : ''];
+      for (const el of document.querySelectorAll('[title],[aria-label],[placeholder]')) {
+        const r = el.getBoundingClientRect();
+        if (!r.width || !r.height) continue;
+        for (const a of ['title', 'aria-label', 'placeholder']) if (el.getAttribute(a)) delen.push(el.getAttribute(a));
+      }
+      // SVG-tekst (Blockly, Scratch-blokken)
+      for (const t of document.querySelectorAll('svg text')) if (t.getBoundingClientRect().width) delen.push(t.textContent);
+      return delen.join('\n');
+    });
+  } catch {
+    return '';
+  }
+}
+
+const browser = await puppeteer.launch({ executablePath: CHROME, headless: true, args: ['--no-first-run', '--autoplay-policy=no-user-gesture-required'] });
+const kies = process.argv.slice(2);
+let mis = 0;
+const restanten = {};
+try {
+  for (const [naam, e] of Object.entries(EDITORS)) {
+    if (kies.length && !kies.includes(naam)) continue;
+    for (const taal of TALEN) {
+      const page = await browser.newPage();
+      await page.setViewport({ width: 1280, height: 800 });
+      await page.goto(`http://localhost:8699/?src=${encodeURIComponent(e.pad(taal))}`, { waitUntil: 'load' });
+      await new Promise((r) => setTimeout(r, e.wacht));
+      const frames = page.frames().filter((f) => f !== page.mainFrame());
+      const tekst = (await Promise.all(frames.map(tekstVan))).join('\n');
+      const lang = await frames[0]?.evaluate(() => document.documentElement.lang).catch(() => '?');
+      const nl = [...new Set([...tekst.matchAll(NL_RE)].map((m) => m[2].toLowerCase()))];
+      const ontbreekt = (e.moet[taal] || []).filter((w) => !w.split('|').some((x) => tekst.includes(x)));
+      const regelsMetNl = [...new Set(tekst.split('\n').filter((r) => NL_RE.test(r) && (NL_RE.lastIndex = 0, true)).map((r) => r.trim().slice(0, 80)))].slice(0, 6);
+      NL_RE.lastIndex = 0;
+      const goed = !nl.length && !ontbreekt.length && tekst.trim().length > 0;
+      if (!goed) mis++;
+      if (nl.length) restanten[`${naam} ${taal}`] = regelsMetNl;
+      console.log(`${goed ? 'GOED' : 'FOUT'}  ${naam.padEnd(9)} ${taal}  lang=${lang}  ${tekst.length} tekens` + (nl.length ? `  NL: ${nl.join(', ')}` : '') + (ontbreekt.length ? `  ontbreekt: ${ontbreekt.join(', ')}` : ''));
+      if (process.env.TOON) console.log(tekst.replace(/\s+/g, ' ').slice(0, Number(process.env.TOON) || 600));
+      await page.close();
+    }
+  }
+} finally {
+  await browser.close();
+  gast.close();
+  if (server) server.kill();
+}
+if (Object.keys(restanten).length) {
+  console.log('\nRegels met Nederlandse woorden:');
+  for (const [k, v] of Object.entries(restanten)) console.log(`  ${k}:\n    ` + v.join('\n    '));
+}
+console.log(mis ? `\n${mis} mislukt` : '\nAlles goed');
+process.exit(mis ? 1 : 0);

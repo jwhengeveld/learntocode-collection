@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import vm from 'node:vm';
 import puppeteer from 'puppeteer-core';
 
 const hier = path.dirname(fileURLToPath(import.meta.url));
@@ -63,6 +64,41 @@ function meld(goed, naam, detail) {
 }
 
 try {
+  // ---------- Talen: dekking (zonder browser) ----------
+  // Elke zin bestaat in nl, en, de, fr en es, met dezelfde placeholders en evenveel backticks; elke sleutel die de
+  // code of index.html gebruikt, bestaat.
+  const pub = path.join(hier, '..', 'public');
+  const ctx = { window: {}, location: { search: '' }, URLSearchParams };
+  vm.runInNewContext(fs.readFileSync(path.join(pub, 'talen.js'), 'utf8'), ctx);
+  const TT = ctx.window.TrinketTaal;
+  const W = TT.woorden;
+  const sleutels = Object.keys(W.nl);
+  const ph = (t) => (t.match(/\{\w+\}/g) || []).map((x) => x.toLowerCase()).sort().join(',');
+  const bt = (t) => (t.match(/`/g) || []).length;
+  for (const taal of ['en', 'de', 'fr', 'es']) {
+    const fout = [];
+    for (const k of sleutels) {
+      const t = W[taal][k];
+      if (typeof t !== 'string' || !t.trim()) { fout.push(k + ' ontbreekt'); continue; }
+      if (ph(t) !== ph(W.nl[k])) fout.push(k + ' placeholders ' + ph(t) + ' ≠ ' + ph(W.nl[k]));
+      if (bt(t) !== bt(W.nl[k])) fout.push(k + ' backticks');
+    }
+    const extra = Object.keys(W[taal]).filter((k) => !(k in W.nl));
+    meld(fout.length === 0 && extra.length === 0, `talen: ${taal} dekt 100% (${sleutels.length} zinnen)`, fout.concat(extra.map((k) => k + ' te veel')).slice(0, 6).join(' | '));
+  }
+  const gebruikt = new Set();
+  for (const f of ['editor.js', 'python.js', 'brug.js', 'html.js']) {
+    for (const m of fs.readFileSync(path.join(pub, f), 'utf8').matchAll(/\bT\('([\w.]+)'/g)) gebruikt.add(m[1]);
+  }
+  for (const m of fs.readFileSync(path.join(hier, '..', 'src/cm.js'), 'utf8').matchAll(/\.T\('([\w.]+)'/g)) gebruikt.add(m[1]);
+  for (const m of fs.readFileSync(path.join(pub, 'index.html'), 'utf8').matchAll(/data-t(?:-title|-aria|-leeg)?="([\w.]+)"/g)) gebruikt.add(m[1]);
+  // T('soort.' + t) kiest de sleutel zelf: die soorten moeten er allemaal zijn.
+  gebruikt.delete('soort.');
+  for (const t of ['int', 'float', 'str', 'list', 'dict', 'NoneType', 'bool', 'anders']) gebruikt.add('soort.' + t);
+  const zoek = [...gebruikt].filter((k) => !(k in W.nl));
+  meld(gebruikt.size > 60 && zoek.length === 0, `talen: alle ${gebruikt.size} gebruikte sleutels bestaan`, zoek.join(', '));
+  meld(TT.taal === 'nl' && TT.T('py.hoofdletter', { naam: '{x}' }) === 'Python let op hoofdletters: schrijf `{x}`.', 'talen: standaard nl, waarden worden niet opnieuw vervangen');
+
   const page = await browser.newPage();
   await page.setViewport({ width: 1366, height: 768 });
   const fouten = [];
@@ -238,6 +274,68 @@ try {
   const p2sk = await p2.evaluate(() => typeof window.Sk);
   meld(p2sk === 'undefined' && !p2verzoeken.some((u) => /skulpt|stil\.html/.test(u)), 'html-modus laadt geen Skulpt', p2verzoeken.filter((u) => /vendor|stil/.test(u)).map((u) => u.split('/').pop()).join(', '));
   await p2.close();
+
+  // ---------- Talen in de browser: ?taal=en|de|fr|es ----------
+  // Geen Nederlandse UI-tekst in knoppen/titels/meldingen, foutuitleg (NameError zichtbaar, SyntaxError via het
+  // nakijkvenster) in die taal, JS-fout in de voorvertoning met het eigen woord voor 'regel'.
+  const NL = /\b(Voer uit|Regel|Bestanden|Uitvoer|Voorvertoning|Nakijken|Gestopt|niet|kent|haakje|dubbele punt|inspringen|spaties|Hier komt|programma|Hoe heet je|Mijn pagina|wereld|een|het)\b/;
+  const VERWACHT = {
+    en: { naam: /Python does not know naam \(yet\)/, syntax: /colon/, regel: 'Line 2: ' },
+    de: { naam: /Python kennt naam \(noch\) nicht/, syntax: /Doppelpunkt/, regel: 'Zeile 2: ' },
+    fr: { naam: /Python ne connaît pas \(encore\) naam\./, syntax: /deux-points/, regel: 'Ligne 2 : ' },
+    es: { naam: /Python no conoce \(todavía\) naam\./, syntax: /dos puntos/, regel: 'Línea 2: ' },
+  };
+  for (const taal of Object.keys(VERWACHT)) {
+    const v = VERWACHT[taal];
+    const pt = await browser.newPage();
+    const ptFouten = [];
+    pt.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') ptFouten.push(m.text()); });
+    pt.on('pageerror', (e) => ptFouten.push(String(e)));
+    await pt.goto(EDITOR + '/index.html?taal=' + taal, { waitUntil: 'load' });
+    const ui = await pt.evaluate(() => {
+      const t = [document.title];
+      document.querySelectorAll('button, label').forEach((el) => t.push(el.textContent.trim()));
+      document.querySelectorAll('[title]').forEach((el) => t.push(el.title));
+      document.querySelectorAll('[aria-label]').forEach((el) => t.push(el.getAttribute('aria-label')));
+      t.push(document.getElementById('tekst').getAttribute('data-leeg'));
+      return { lang: document.documentElement.lang, teksten: t.filter(Boolean), voorbeeld: window.TrinketEditor.bestanden()['main.py'] };
+    });
+    const nlUi = ui.teksten.filter((t) => NL.test(t));
+    meld(ui.lang === taal && nlUi.length === 0 && !NL.test(ui.voorbeeld), `taal ${taal}: UI zonder Nederlands`, ui.teksten.join(' | ') + (nlUi.length ? ' || NL: ' + nlUi.join(', ') : ''));
+
+    // NameError zichtbaar (knop; backticks worden <code>, dus zonder backticks in de tekst), uitleg met regel in die taal; de Engelse foutsoort blijft erachter.
+    const mel = await pt.evaluate(async () => {
+      window.TrinketEditor.laad('python', { 'main.py': "print('a')\nprint(naam)" });
+      await window.TrinketEditor.voerUit();
+      return document.getElementById('melding').textContent;
+    });
+    meld(mel.startsWith(v.regel) && v.naam.test(mel) && /\(NameError: name 'naam' is not defined\)/.test(mel) && !NL.test(mel.replace(/naam/g, '')), `taal ${taal}: NameError-uitleg`, JSON.stringify(mel));
+
+    // SyntaxError via het verborgen nakijkvenster (stil.html krijgt ?taal= mee).
+    const syn = await pt.evaluate(() => window.TrinketEditor.controleer({}).then((r) => r));
+    const synFout = await pt.evaluate(async () => {
+      window.TrinketEditor.laad('python', { 'main.py': "print('a')\nif True\n    print('b')" });
+      return (await window.TrinketEditor.controleer({})).fout;
+    });
+    meld(syn && synFout && synFout.regel === 2 && synFout.soort === 'SyntaxError' && v.syntax.test(synFout.tekst) && !NL.test(synFout.tekst), `taal ${taal}: SyntaxError-uitleg bij nakijken`, JSON.stringify(synFout && synFout.tekst));
+
+    // Stop-melding en JS-fout in de voorvertoning
+    const web = await pt.evaluate(async (w) => {
+      window.TrinketEditor.laad('html', { 'index.html': '<p>x</p>\n<script>nietBestaand();</script>' });
+      for (let i = 0; i < 40 && !document.getElementById('webfouten').textContent; i++) await new Promise((r) => setTimeout(r, 50));
+      return document.getElementById('webfouten').textContent;
+    });
+    const regelWoord = { en: 'line', de: 'Zeile', fr: 'ligne', es: 'línea' }[taal];
+    meld(new RegExp('\\(' + regelWoord + ' \\d+\\)').test(web), `taal ${taal}: JS-fout in voorvertoning met '${regelWoord}'`, JSON.stringify(web.trim()));
+    meld(ptFouten.length === 0, `taal ${taal}: geen consolefouten`, ptFouten.slice(0, 3).join(' || '));
+    await pt.close();
+  }
+  // Onbekende taal → nl
+  const pq = await browser.newPage();
+  await pq.goto(EDITOR + '/index.html?taal=it', { waitUntil: 'load' });
+  const pqUi = await pq.evaluate(() => ({ lang: document.documentElement.lang, knop: document.getElementById('voeruit').textContent.trim() }));
+  meld(pqUi.lang === 'nl' && pqUi.knop === 'Voer uit', 'onbekende taal (it) valt terug op nl', JSON.stringify(pqUi));
+  await pq.close();
 
   const csp = (await fetch(EDITOR + '/')).headers.get('content-security-policy') || '';
   const csp2 = (await fetch(EDITOR + '/voorbeeld.html')).headers.get('content-security-policy') || '';

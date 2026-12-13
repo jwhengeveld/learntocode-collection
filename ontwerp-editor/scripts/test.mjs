@@ -2,6 +2,8 @@
 // headers uit vercel.json (dus ook de CSP), achter een kleine ouderpagina die Leerbrug spreekt.
 // Bouwt een sleutelhanger (plaat, rond gat samengevoegd, tekst) en kijkt: hallo, laad + beperk, controleer, project,
 // printbestand, opnieuw laden, gewijzigd, en de printcontrole bij een zwevend en een te groot ontwerp.
+// Talen (13-12-2026): eerst zonder browser de dekking (elke tekst in nl, en, de, fr, es), daarna per taal (de, fr, es)
+// de zichtbare kinderlaag: geen Engelse of Nederlandse tekst meer.
 // PUPPETEER = pad naar puppeteer-core (standaard dat van sommie), CHROME = de browser, SHOTS = map voor screenshots.
 import fs from 'node:fs';
 import http from 'node:http';
@@ -17,6 +19,49 @@ if (!fs.existsSync(path.join(pub, 'index.html'))) throw new Error('eerst bouwen:
 const conf = JSON.parse(fs.readFileSync(path.join(hier, '..', 'vercel.json'), 'utf8'));
 const regels = conf.headers.map((h) => ({ re: new RegExp('^' + h.source.replace(/\(\.\*\)/g, '.*') + '$'), headers: h.headers }));
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.wasm': 'application/wasm', '.txt': 'text/plain; charset=utf-8' };
+
+/* ------------------------------------------------------------------ dekking van de talen (zonder browser) */
+const { NL, NL_KERN, NL_PATRONEN } = await import(path.join(hier, 'src/nl.mjs'));
+const { DE_FR_ES, GROEP_KOP } = await import(path.join(hier, 'src/talen.mjs'));
+const TALEN = ['de', 'fr', 'es'];
+const vol = (r, n) => Array.isArray(r) && r.length === n && r.every((x) => typeof x === 'string' && x.trim());
+/** Uit NL_PATRONEN: [Engels, Nederlands] per `__T("…","…")` in een vervanging. */
+const patroonTeksten = NL_PATRONEN.flatMap(([, naar]) => [...naar.matchAll(/__T\(("(?:[^"\\]|\\.)*"),("(?:[^"\\]|\\.)*")\)/g)].map((m) => [JSON.parse(m[1]), JSON.parse(m[2])]));
+{
+  const dabble = [...Object.keys(NL), ...Object.keys(NL_KERN), ...patroonTeksten.map((x) => x[0])];
+  const mis = dabble.filter((en) => !vol(DE_FR_ES[en], 3));
+  assert.deepEqual(mis, [], 'DabbleCAD-teksten zonder de/fr/es in talen.mjs');
+  assert.ok(vol(GROEP_KOP, 5), 'GROEP_KOP heeft vijf talen');
+  console.log(`  ok dekking DabbleCAD: ${dabble.length} teksten in nl, de, fr en es (100%)`);
+}
+/* De eigen teksten van kind.js: TEKST (Nederlands → [en, de, fr, es]) en MELDING ([nl, en, de, fr, es] per melding). */
+const kindBron = fs.readFileSync(path.join(hier, 'src/kind.js'), 'utf8');
+const blok = (begin) => { const i = kindBron.indexOf(begin); assert.ok(i >= 0, begin); const j = kindBron.indexOf('\n  };', i); return kindBron.slice(i + begin.length - 1, j + 4); };
+const TEKST = new Function('return ' + blok('var TEKST = {'))();
+const MELDING = new Function('return ' + blok('var MELDING = {'))();
+{
+  const mis = Object.keys(TEKST).filter((nl) => !vol(TEKST[nl], 4));
+  assert.deepEqual(mis, [], 'kinderlaag: zinnen zonder en/de/fr/es');
+  /* elke Nederlandse tekst die kind.js aan L() of een venster geeft, staat in TEKST */
+  const gebruikt = new Set();
+  for (const m of kindBron.matchAll(/\b(?:L|venster|p|item)\('((?:[^'\\]|\\.)+)'/g)) gebruikt.add(m[1]);
+  for (const m of kindBron.matchAll(/(?:tekst|uitleg): '((?:[^'\\]|\\.)+)'/g)) gebruikt.add(m[1]);
+  /* en de namen in de tabellen: vormen, categorieën, instellingen, gereedschap */
+  for (const naam of ['VORMEN', 'NAMEN', 'SOORT', 'CATS', 'PARAMS', 'ALGEMEEN', 'GEVORDERD_PARAMS']) {
+    const i = kindBron.indexOf(`var ${naam} = `); assert.ok(i >= 0, naam);
+    const tabel = kindBron.slice(i, kindBron.indexOf(';\n', i));
+    for (const m of tabel.matchAll(/(?:: |, |\[)'([^']+)'\]?/g)) if (/[A-Z]/.test(m[1][0]) || /^[a-z]+ /.test(m[1])) gebruikt.add(m[1]);
+  }
+  const namen = kindBron.slice(kindBron.indexOf('var namen = {'), kindBron.indexOf('};', kindBron.indexOf('var namen = {')));
+  for (const m of namen.matchAll(/: '([^']+)'/g)) gebruikt.add(m[1]);
+  /* catalogus-id's en sleutels zijn geen tekst */
+  const geenTekst = (t) => /^[a-z0-9-]+$/.test(t) && !TEKST[t];
+  const zonder = [...gebruikt].filter((t) => !geenTekst(t) && !TEKST[t]);
+  assert.deepEqual(zonder, [], 'kinderlaag: teksten in kind.js die niet in TEKST staan');
+  const melding = Object.keys(MELDING).filter((k) => MELDING[k].length !== 5 || MELDING[k].some((f) => typeof f !== 'function' || !f({ min: 1, x: 1, y: 1, z: 1, nu: [1, 1, 1] }).trim()));
+  assert.deepEqual(melding, [], 'printmeldingen zonder vijf talen');
+  console.log(`  ok dekking kinderlaag: ${Object.keys(TEKST).length} zinnen en ${Object.keys(MELDING).length} meldingen in nl, en, de, fr en es (100%)`);
+}
 
 const puppeteer = createRequire(process.env.PUPPETEER || '/Volumes/JWH/Developer/Webapps/sommie/package.json')('puppeteer-core');
 const CHROME = process.env.CHROME || path.join(os.homedir(), '.cache/qa-chrome/Chrome.app/Contents/MacOS/Google Chrome for Testing');
@@ -329,6 +374,112 @@ try {
   await pe.close();
   await ctx.close();
   stap('Engels: knoppen, vormen, categorieën en de printcontrole');
+
+  // Duits, Frans, Spaans (13-12-2026): dezelfde bundel met ?taal=de|fr|es, in de stand Gevorderd (de meeste teksten).
+  // Elke zichtbare tekst (en title/aria-label) in de kinderlaag mag geen Engelse of Nederlandse tekst zijn, tenzij die
+  // in de taal zelf hetzelfde is (Ring, Plus, Vase). Engels = de bron van DabbleCAD (sleutels van nl.mjs, de catalogus,
+  // de soortnamen) en de Engelse kolom van kind.js; Nederlands = de waarden van nl.mjs en de sleutels van kind.js.
+  {
+    const schoon = (t) => String(t).trim();
+    const ENGELS = new Set([...Object.keys(NL), ...Object.keys(NL_KERN), ...Object.keys(DE_FR_ES), GROEP_KOP[0], ...Object.values(TEKST).map((r) => r[0])].map(schoon));
+    const NEDERLANDS = new Set([...Object.values(NL), ...Object.values(NL_KERN), ...patroonTeksten.map((x) => x[1]), GROEP_KOP[1], ...Object.keys(TEKST)].map(schoon));
+    /* stukjes uit de patronen ('shapes', 'drag onto the workplane, …'): ook niet ín een langere tekst */
+    const stukjes = patroonTeksten.flatMap(([en, nl]) => [en, nl]).filter((x) => x.length > 4);
+    const VERWACHT = {
+      de: { printer: 'Zum Drucker', bestand: 'Datei', cat: 'Grundformen', tegels: ['Eigene Form zeichnen', 'Würfel', 'Zylinder', 'Kugel'], naam: 'Mein Design', titel: '3D-Design', kopie: 'Kopieren', venster: /^Noch nicht druckbar \| Dein Design schwebt/ },
+      fr: { printer: 'Vers l’imprimante', bestand: 'Fichier', cat: 'Formes de base', tegels: ['Dessiner ta forme', 'Cube', 'Cylindre', 'Sphère'], naam: 'Ma création', titel: 'Création 3D', kopie: 'Copier', venster: /^Pas encore prêt à imprimer \| Ta création flotte/ },
+      es: { printer: 'A la impresora', bestand: 'Archivo', cat: 'Formas básicas', tegels: ['Dibujar tu forma', 'Cubo', 'Cilindro', 'Esfera'], naam: 'Mi diseño', titel: 'Diseño 3D', kopie: 'Copiar', venster: /^Todavía no se puede imprimir \| Tu diseño flota/ },
+    };
+    for (const taal of TALEN) {
+      const k = TALEN.indexOf(taal);
+      const EIGEN = new Set([...Object.values(DE_FR_ES).map((r) => r[k]), GROEP_KOP[2 + k], ...Object.values(TEKST).map((r) => r[1 + k])].map(schoon));
+      const fout = (t) => (ENGELS.has(t) || NEDERLANDS.has(t)) && !EIGEN.has(t);
+      const cx = browser.createBrowserContext ? await browser.createBrowserContext() : await browser.createIncognitoBrowserContext();
+      const pt = await cx.newPage();
+      await pt.setViewport({ width: 1366, height: 768 });
+      pt.on('pageerror', (e) => fouten.push(taal + ': ' + e.message));
+      pt.on('console', (m) => { if (m.type() === 'error' && !/favicon/.test(m.text())) fouten.push(taal + ': ' + m.text()); });
+      await pt.goto(`${ORIGIN}/ontwerp/?taal=${taal}&modus=gevorderd`, { waitUntil: 'networkidle0' });
+      await pt.waitForFunction(() => window.dabble && window.dabble.designId && document.querySelector('.shape-tile'), { timeout: 30000 });
+      const v = VERWACHT[taal];
+      const kop = await pt.evaluate(() => ({
+        printer: document.querySelector('.kind-printer').textContent,
+        bestand: document.querySelector('.kind-bestand').textContent,
+        cat: document.querySelector('.side-filter option').textContent,
+        tegels: [...document.querySelectorAll('.shape-tile')].slice(0, 4).map((t) => t.getAttribute('aria-label')),
+        naam: window.dabble.editor.doc.name, lang: document.documentElement.lang, titel: document.title, taal: window.OntwerpTaal,
+      }));
+      assert.deepEqual(kop, { printer: v.printer, bestand: v.bestand, cat: v.cat, tegels: v.tegels, naam: v.naam, lang: taal, titel: v.titel, taal }, taal);
+
+      /* Alles wat zichtbaar is, na elke handeling: tekst, title, aria-label en placeholder van zichtbare elementen. */
+      const gezien = new Map();
+      const neem = async (waar) => {
+        const t = await pt.evaluate(() => {
+          const uit = [];
+          const zichtbaar = (el) => { const r = el.getBoundingClientRect(); if (!r.width || !r.height) return false; const cs = getComputedStyle(el); return cs.visibility !== 'hidden' && cs.display !== 'none' && (el.offsetParent !== null || cs.position === 'fixed'); };
+          const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+          let n;
+          while ((n = w.nextNode())) { const x = n.textContent.trim(); if (x && n.parentElement && !n.parentElement.closest('script,style') && zichtbaar(n.parentElement)) uit.push(x); }
+          document.querySelectorAll('[title],[aria-label],[placeholder]').forEach((el) => { if (zichtbaar(el)) ['title', 'aria-label', 'placeholder'].forEach((a) => { const x = (el.getAttribute(a) || '').trim(); if (x) uit.push(x); }); });
+          document.querySelectorAll('select option').forEach((o) => { if (zichtbaar(o.parentElement)) uit.push(o.textContent.trim()); });
+          return uit;
+        });
+        t.forEach((x) => { if (!gezien.has(x)) gezien.set(x, waar); });
+      };
+      await neem('start');
+      await pt.evaluate(() => { const ed = window.dabble.editor, S = window.dabbleLib.shapes; for (const id of ['box', 'star', 'cylinder-hole', 'text']) ed.addNode(S.nodeFromCatalog(S.CATALOG.find((e) => e.id === id))); ed.select([ed.doc.nodes[0].id]); window.dabble.inspector.render(); });
+      await new Promise((r) => setTimeout(r, 400));
+      await neem('vormpaneel');
+      for (const i of [1, 3]) { await pt.evaluate((i) => { const ed = window.dabble.editor; ed.select([ed.doc.nodes[i].id]); window.dabble.inspector.render(); }, i); await neem('vormpaneel ' + i); }
+      await pt.evaluate(() => document.querySelector('.insp-kind .kind-btn').click());
+      await neem('kleurpalet');
+      await pt.evaluate(() => document.querySelectorAll('.color-pop').forEach((x) => x.remove()));
+      await pt.evaluate(() => { const ed = window.dabble.editor; ed.select(ed.doc.nodes.slice(0, 3).map((n) => n.id)); ed.group('union'); window.dabble.inspector.render(); });
+      await new Promise((r) => setTimeout(r, 600));
+      await neem('samengevoegd');
+      const menuT = await pt.evaluate(() => { const ed = window.dabble.editor; ed.select([ed.doc.nodes[0].id]); const c = document.querySelector('.viewport canvas'); const r = c.getBoundingClientRect(); window.dabble._contextMenu({ clientX: r.left + r.width / 2, clientY: r.top + r.height / 2, preventDefault() {}, target: c }); return [...document.querySelectorAll('.menu .menu-label')].map((x) => x.textContent); });
+      assert.ok(menuT.includes(v.kopie) && !menuT.some((m) => /Select faces|Sculpt|Creations|Details|Mesh/.test(m)), taal + ': ' + menuT.join(' | '));
+      await neem('rechtermuismenu');
+      await pt.evaluate(() => document.querySelectorAll('.menu').forEach((m) => m.remove()));
+      await pt.evaluate(() => { window.dabble.editor.select([]); const c = document.querySelector('.viewport canvas'); const r = c.getBoundingClientRect(); window.dabble._contextMenu({ clientX: r.left + 5, clientY: r.top + 5, preventDefault() {}, target: c }); });
+      await neem('rechtermuismenu leeg');
+      await pt.evaluate(() => document.querySelectorAll('.menu').forEach((m) => m.remove()));
+      for (const c of ['more', 'flat', 'structural', 'generators', 'text', 'starters', 'all']) {
+        await pt.evaluate((c) => { const s = document.querySelector('.side-filter select'); s.value = c; s.dispatchEvent(new Event('change')); }, c);
+        await neem('categorie ' + c);
+      }
+      await pt.evaluate(() => { const s = document.querySelector('.side-filter select'); s.value = 'basic'; s.dispatchEvent(new Event('change')); });
+      await pt.evaluate(() => document.querySelector('.kind-bestand').click());
+      await neem('menu Bestand');
+      await pt.evaluate(() => document.querySelector('.kind-menu').remove());
+      await pt.evaluate(() => document.querySelector('.kind-printer').click());
+      await neem('naar de printer');
+      await pt.evaluate(() => document.querySelector('.kind-venster').remove());
+      await pt.evaluate(() => { const ed = window.dabble.editor; ed.select(ed.doc.nodes.map((n) => n.id)); ed.setPosition('z', 10); document.querySelector('.kind-printer').click(); });
+      assert.match(await pt.evaluate(() => document.querySelector('.kind-venster h2').textContent + ' | ' + document.querySelector('.kind-venster .kind-fout').textContent), v.venster);
+      await neem('printcontrole');
+      if (SHOTS) await pt.screenshot({ path: path.join(SHOTS, `ontwerp-${taal}.png`) });
+      await pt.evaluate(() => document.querySelector('.kind-venster').remove());
+
+      /* Ook wat niet tegelijk in beeld staat: elke vorm uit de catalogus, elke soort, elke instelling, de categorieën. */
+      const lijsten = await pt.evaluate(() => {
+        const S = window.dabbleLib.shapes, K = window.OntwerpKind;
+        const vormen = K.vormen(S.CATALOG, 'all').map((e) => e.name);
+        const soorten = Object.keys(S.KINDS).map((kind) => K.soortNaam({ kind }) || S.kindName({ kind })).concat([K.soortNaam({ type: 'group' }), K.soortNaam({ kind: 'box', hole: true }), K.soortNaam({ kind: 'cylinder', hole: true })]);
+        const labels = Object.keys(S.KINDS).flatMap((kind) => K.params(kind, S.KINDS[kind].params || []).map((d) => d.label));
+        return { vormen, soorten, labels, cats: K.categorieen().map((c) => c.name), kleuren: K.kleuren().map((c) => c.naam), catalogus: S.CATALOG.filter((e) => !/^char-/.test(e.id)).map((e) => e.name), mist: K.mist() };
+      });
+      assert.ok(lijsten.vormen.length > 80, 'alle vormen');
+      lijsten.catalogus.forEach((x) => ENGELS.add(schoon(x)));
+      ['vormen', 'soorten', 'labels', 'cats', 'kleuren'].forEach((w) => lijsten[w].forEach((x) => { if (!gezien.has(x)) gezien.set(x, w); }));
+      assert.deepEqual(lijsten.mist, [], taal + ': eigen teksten zonder vertaling');
+      const rest = [...gezien.keys()].filter((t) => fout(schoon(t)) || stukjes.some((x) => new RegExp('(^|\\W)' + x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '($|\\W)').test(t)));
+      assert.deepEqual(rest.map((t) => `${t} (${gezien.get(t)})`), [], taal + ': Engelse of Nederlandse tekst in beeld');
+      await pt.close();
+      await cx.close();
+      stap(`${taal}: ${gezien.size} zichtbare teksten (vormpaneel, categorieën, knoppen, menu's, meldingen), geen Engels of Nederlands`);
+    }
+  }
 
   assert.deepEqual(fouten, [], 'geen fouten in de console');
   stap('geen fouten in de console (met de CSP van vercel.json)');

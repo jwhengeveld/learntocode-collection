@@ -1,16 +1,21 @@
 # Hedy-editor
 
-Een editor voor de programmeertaal **Hedy** (levels 1–12, Nederlandse sleutelwoorden) die in een iframe in de app
+Een editor voor de programmeertaal **Hedy** (levels 1–12, trefwoorden in nl, en, de, fr of es) die in een iframe in de app
 draait en via postMessage met de app praat, naar het voorbeeld van `../scratch-editor`. Geen enkele afhankelijkheid
 van de servers van hedy.org of van een CDN: alles staat in `public/`.
 
+- **Taal:** `?taal=nl|en|de|fr|es` in het adres (de app kiest; anders nl). Die taal bepaalt de trefwoorden die Hedy
+  leest en kleurt (Hedy leest in elke taal ook de Engelse), de foutteksten en de teksten van de editor zelf
+  (`src/taal.ts`). De editor geeft hem door aan de vertaler (`vertaler.js?taal=`, en per vertaling `taal`) en aan het
+  nakijk-iframe (`stil.html?taal=`).
 - **Hoe het werkt**
   - `src/editor.ts` → `public/editor.js`: CodeMirror 6 met Hedy's eigen Lezer-parsers per level (`bron/hedy-js/`),
     de knoppen, de uitvoer (tekst, tekenveld, invoerveld bij `vraag`). API op `window.HedyEditor`.
   - `public/vertaler.js`: een Web Worker met **Pyodide** 314.0.8 die de echte Hedy-transpiler draait
-    (`bron/python/hedy`, uit hedyorg/hedylang, alleen nl en en). `bron/python/hedy_brug` zet de uitkomst om in JSON
-    en maakt de foutteksten Nederlands (uit Hedy's `messages.po`, `scripts/foutteksten.py`; plus een paar eigen
-    teksten in `EIGEN`). Pyodide laadt meteen bij het openen; tot dan staat er "Even laden…".
+    (`bron/python/hedy`, uit hedyorg/hedylang, met de trefwoorden van nl, en, de, fr en es). `bron/python/hedy_brug`
+    zet de uitkomst om in JSON en geeft de foutteksten in de taal van de editor (uit Hedy's eigen `messages.po` per
+    taal, `scripts/foutteksten.py` met een paar reparaties van tikfouten en backticks; plus eigen teksten in `EIGEN`
+    waar Hedy's vertaling ontbreekt, zoals een deel van de Duitse en Franse foutcodes). Pyodide laadt meteen bij het openen; tot dan staat er "Even laden…".
   - `src/loper.ts` → `public/loper.js`: draait de Python in **Skulpt** (Hedy's eigen bouw, `bron/skulpt/`) met
     Hedy's voorvoegsels (`bron/hedy-js/pythonPrefixes.ts`): uitvoer, `vraag` via een Promise, de schildpad op een
     canvas, `slaap`, `wis`, `als … ingedrukt`, `speel` (een simpele toon).
@@ -31,9 +36,11 @@ van de servers van hedy.org of van een CDN: alles staat in `public/`.
 - **Online:** `npm run bouw`, dan in deze map `vercel build --prod` en `vercel deploy --prebuilt --prod` (niets wordt
   bij Vercel gebouwd). `"git": { "deploymentEnabled": false }` blijft staan. Er is nog geen Vercel-project.
 - **Bijwerken van Hedy:** `bron/python/hedy` vervangen door `src/hedy` uit hedylang (houd alleen
-  `keywords-nl/en.lark` en `keywords/nl,en.yaml`), `bron/hedy-js/` uit `static/js/lezer-parsers/` en
+  `keywords-{nl,en,de,fr,es}.lark` en `keywords/{nl,en,de,fr,es}.yaml`; nu van commit `abb93181cf`, 10-12-2026), `bron/hedy-js/` uit `static/js/lezer-parsers/` en
   `pythonPrefixes.ts` van hedyorg/hedy (in `tokens.ts` het pad naar `highlighting-trad.json` naar `./` zetten;
-  die json alleen met nl en en), en `python3 scripts/foutteksten.py <hedy>/translations/nl/LC_MESSAGES/messages.po`.
+  die json maakt `python3 scripts/kleurwoorden.py` uit de trefwoordbestanden), en per taal
+  `python3 scripts/foutteksten.py <hedy>/translations/<taal>/LC_MESSAGES/messages.po <taal>` (en, de, fr, es van
+  hedyorg/hedy commit `7d3ebed`, 12-12-2026; nl is ouder en bewust niet opnieuw opgehaald).
   Pyodide bijwerken: versie in `package.json` en de regex-wheel in `bron/wheels/` (zelfde versie als in
   `pyodide-lock.json`); `npm run bouw` zet de versie in `sw.js`.
 - **Let op:** Hedy's `skulpt.min.js` is aangepast: `asyncToPromise` stopt een programma als
@@ -57,7 +64,7 @@ Berichten van de app: `{hedy: 1, soort, id?, ...}`, naar de oorsprong van de edi
 
 `fout` = `{code, regel, tekst}`: `code` is Hedy's foutcode (`Invalid`, `Unquoted Text`, `Too Many Indents`, …) of
 `Runtime …`/`Program too long` voor fouten tijdens het draaien, `regel` het Hedy-regelnummer (of `null`), `tekst` de
-Nederlandse uitleg met woorden uit de code tussen backticks. `turtlePad` alleen als de code de schildpad gebruikt:
+uitleg in de taal van de editor met woorden uit de code tussen backticks. `turtlePad` alleen als de code de schildpad gebruikt:
 de punten na elke `vooruit`, afgerond, hoogstens 500. `getekend` = er is minstens één keer `vooruit` gedaan.
 
 Gebeurtenissen aan de app (zonder `id`): `gewijzigd {code}` (800 ms na het laatste toetsaanslag van het kind, niet na

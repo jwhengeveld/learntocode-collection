@@ -7,12 +7,18 @@
   'use strict';
 
   var $ = function (id) { return document.getElementById(id); };
+  // Teksten in de taal van ?taal= (talen.js); de statische HTML krijgt ze via data-t-attributen.
+  var TT = window.TrinketTaal;
+  var T = TT.T;
+  TT.vertaalPagina(document);
+  document.title = T('titel');
+  // De teksten in de voorbeeldcode volgen de taal; de code zelf (Python, HTML, CSS, JS) niet.
   var VOORBEELDEN = {
-    python: { 'main.py': "naam = input('Hoe heet je? ')\nprint('Hallo ' + naam + '!')\n\nimport turtle\nt = turtle.Turtle()\nt.color('blue')\nfor i in range(4):\n    t.forward(100)\n    t.left(90)\n" },
+    python: { 'main.py': T('vb.pyBegin') + "\n\nimport turtle\nt = turtle.Turtle()\nt.color('blue')\nfor i in range(4):\n    t.forward(100)\n    t.left(90)\n" },
     html: {
-      'index.html': '<!DOCTYPE html>\n<html>\n<head>\n  <link rel="stylesheet" href="style.css">\n</head>\n<body>\n  <h1>Mijn pagina</h1>\n  <p>Hallo wereld!</p>\n  <script src="script.js"></script>\n</body>\n</html>\n',
+      'index.html': '<!DOCTYPE html>\n<html lang="' + TT.taal + '">\n<head>\n  <link rel="stylesheet" href="style.css">\n</head>\n<body>\n  <h1>' + T('vb.kop') + '</h1>\n  <p>' + T('vb.alinea') + '</p>\n  <script src="script.js"></script>\n</body>\n</html>\n',
       'style.css': 'body {\n  font-family: sans-serif;\n  background: #eef6ff;\n}\nh1 {\n  color: navy;\n}\n',
-      'script.js': "document.querySelector('p').textContent += ' (met JavaScript)';\n",
+      'script.js': "document.querySelector('p').textContent += '" + T('vb.metJs') + "';\n",
     },
   };
   var CV = window.CodeVeld;
@@ -25,7 +31,7 @@
       var s = document.createElement('script');
       s.src = src;
       s.onload = ok;
-      s.onerror = function () { nee(new Error('Python kon niet laden. Laad de pagina opnieuw.')); };
+      s.onerror = function () { nee(new Error(T('fout.pythonLaden'))); };
       document.head.appendChild(s);
     });
   }
@@ -43,15 +49,15 @@
       stilBelofte = new Promise(function (ok, nee) {
         var f = document.createElement('iframe');
         f.id = 'stil';
-        f.title = 'nakijken';
+        f.title = T('titel.nakijken');
         f.setAttribute('aria-hidden', 'true');
         f.tabIndex = -1;
         f.addEventListener('load', function () {
           var w = f.contentWindow;
           if (w && w.nakijken) ok(w);
-          else { stilBelofte = null; f.remove(); nee(new Error('Nakijken kon niet laden.')); }
+          else { stilBelofte = null; f.remove(); nee(new Error(T('fout.nakijkenLaden'))); }
         }, { once: true });
-        f.src = 'stil.html';
+        f.src = 'stil.html?taal=' + TT.taal; // foutuitleg bij nakijken in dezelfde taal
         document.body.appendChild(f);
       });
     }
@@ -103,7 +109,7 @@
   }
 
   function zet(nieuweModus, nieuweBestanden) {
-    if (nieuweModus !== 'python' && nieuweModus !== 'html') throw new Error("modus moet 'python' of 'html' zijn");
+    if (nieuweModus !== 'python' && nieuweModus !== 'html') throw new Error(T('fout.modus'));
     var namen = Object.keys(nieuweBestanden || {});
     if (!namen.length) nieuweBestanden = VOORBEELDEN[nieuweModus];
     stop();
@@ -111,7 +117,7 @@
     modus = nieuweModus;
     document.body.className = 'modus-' + modus;
     Object.keys(nieuweBestanden).forEach(function (naam) {
-      if (!/^[\w.\- ]{1,60}$/.test(naam)) { laden = false; throw new Error('ongeldige bestandsnaam: ' + naam); }
+      if (!/^[\w.\- ]{1,60}$/.test(naam)) { laden = false; throw new Error(T('fout.bestandsnaam', { naam: naam })); }
     });
     sessies = {};
     actief = null;
@@ -179,7 +185,7 @@
   });
 
   function voerUitPython() {
-    if (draait) return Promise.resolve({ ok: false, fout: { regel: null, tekst: 'Er draait al een programma.' } });
+    if (draait) return Promise.resolve({ ok: false, fout: { regel: null, tekst: T('fout.draaitAl') } });
     wisUitvoer();
     draait = true;
     $('voeruit').disabled = true;
@@ -213,8 +219,8 @@
       $('voeruit').disabled = false;
       $('invoer').hidden = true;
       if (r.fout) {
-        if (r.fout.soort === 'KeyboardInterrupt') $('melding').textContent = 'Gestopt.';
-        else metCode($('melding'), (r.fout.regel ? 'Regel ' + r.fout.regel + ': ' : '') + r.fout.tekst);
+        if (r.fout.soort === 'KeyboardInterrupt') $('melding').textContent = T('melding.gestopt');
+        else metCode($('melding'), r.fout.regel ? T('melding.regel', { regel: r.fout.regel, tekst: r.fout.tekst }) : r.fout.tekst);
         if (r.fout.regel && actief === hoofd) CV.foutRegel(view, r.fout.regel);
       }
       return r;

@@ -2,7 +2,10 @@
  * 3D-ontwerpen: de kinderlaag over DabbleCAD (Apache-2.0). Gewoon script, geladen vóór de app.
  *
  * - Zet de instellingen van DabbleCAD voor een kind (licht, geen welkomstvenster, automatisch bewaren).
- * - Alle vormen van DabbleCAD in Nederlandse categorieën (Basisvormen eerst); een les kan ze beperken, ook tot vormen
+ * - Vijf talen (13-12-2026): nl, en, de, fr, es (`?taal=`, anders de site, anders nl). Onze eigen teksten staan
+ *   Nederlands in de code en in TEKST hieronder ([en, de, fr, es]), de printmeldingen in MELDING; de teksten van
+ *   DabbleCAD zelf in src/nl.mjs en src/talen.mjs (de bouw zet ze als `__T("English", [nl, de, fr, es])` in de bundel).
+ * - Alle vormen van DabbleCAD in eigen categorieën (Basisvormen eerst); een les kan ze beperken, ook tot vormen
  *   buiten de basis. Geen tekenvensters (krabbel, schets, reliëf uit een foto): die zijn er niet in kindertaal.
  * - Een vaste bouwplaat per 3D-printer (PRINTERS): de leerkracht kiest die in de app (Leerbrug `instellingen`), los
  *   met ?printer=<id>. Het werkvlak krijgt de maat van de plaat, de controle kijkt of het erop past.
@@ -27,8 +30,8 @@
 
   /*
    * De taal (9-12-2026): `?taal=` (de app geeft hem mee), anders de site waar de bezoeker vandaan komt (`?van=` of de
-   * herkomst, zoals merkbalk.js), anders Nederlands. Alleen 'nl' heeft eigen teksten; elke andere taal krijgt Engels
-   * (DabbleCAD is van zichzelf Engels).
+   * herkomst, zoals merkbalk.js), anders Nederlands. Vijf talen sinds 13-12-2026: nl, en, de, fr, es (DabbleCAD is van
+   * zichzelf Engels).
    */
   var TAAL = (function () {
     var SITE_TAAL = { 'oefenen.app': 'nl', 'learnbits.app': 'en', 'xn--ben-goa.app': 'de', 'ueben.app': 'de', 'entrainer.app': 'fr', 'repasar.app': 'es' };
@@ -47,55 +50,297 @@
     return 'nl';
   })();
   var NL = TAAL === 'nl';
-  window.OntwerpTaal = NL ? 'nl' : 'en';
-  /* De teksten van DabbleCAD zelf: bij het bouwen `__T("English", "Nederlands")` (scripts/bouw.mjs). */
-  window.__T = function (en, nl) { return NL ? nl : en; };
-  /* Onze eigen teksten: Nederlands in de code, Engels uit deze lijst. */
-  var EN = {
-    'Basisvormen': 'Basic shapes', 'Meer vormen': 'More shapes', 'Symbolen': 'Symbols', 'Bouwen en techniek': 'Building and engineering',
-    'Onderdelen op maat': 'Parts made to measure', 'Letters en cijfers': 'Letters and numbers', 'Voorbeelden': 'Examples', 'Alle vormen': 'All shapes',
-    'Tekst': 'Text', 'Afronding': 'Rounding', 'Punten': 'Points', 'Binnenkant': 'Inside', 'Wanddikte': 'Wall thickness', 'Dikte': 'Thickness',
-    'Hoeken': 'Corners', 'Bovenkant': 'Top', 'Onderkant': 'Base', 'Tanden': 'Teeth', 'Windingen': 'Turns', 'Opening': 'Opening', 'Diepte': 'Depth',
-    'Gat in het midden': 'Hole in the middle', 'Draaiing (°)': 'Twist (°)', 'Bovenkant (%)': 'Top size (%)', 'Draaddikte': 'Wire thickness',
-    'Schuine rand': 'Bevel', 'Straal': 'Radius', 'Lettertype': 'Font', 'Draaihoek (°)': 'Spin angle (°)',
-    'Kopie': 'Copy', 'Weg': 'Delete', 'Neerzetten': 'Drop', 'Samenvoegen': 'Group', 'Uit elkaar': 'Ungroup', 'Uitlijnen': 'Align',
-    'Spiegelen': 'Mirror', 'Overlap': 'Intersect', 'Patroon': 'Pattern', 'Meer': 'More', 'Meten': 'Measure',
-    'Bestand': 'File', 'Naar de printer': 'To the printer', 'Controleer je ontwerp en bewaar het als bestand voor de 3D-printer': 'Check your design and save it as a file for the 3D printer',
-    'De naam van je ontwerp': 'The name of your design', 'Nieuw ontwerp': 'New design', 'Open een ontwerp…': 'Open a design…',
-    'Een bestand dat eindigt op .dabble': 'A file that ends in .dabble', 'Bewaar als bestand': 'Save as a file', 'Om mee te nemen of door te sturen': 'To take with you or send on',
-    'Voeg een 3D-model toe…': 'Add a 3D model…', 'STL, 3MF of OBJ': 'STL, 3MF or OBJ', 'Gevorderd gereedschap': 'Advanced tools',
-    'Schetsen, patronen, afronden, buigen': 'Sketching, patterns, rounding, bending',
-    'Dat bestand lukt niet': 'That file does not work', 'Dit is geen ontwerp van 3D-ontwerpen. Kies een bestand dat eindigt op .dabble.': 'This is not a 3D design file. Choose a file that ends in .dabble.',
-    'Oké': 'OK', 'Te groot': 'Too big', 'Dit model is groter dan 15 MB. Kies een kleiner bestand.': 'This model is bigger than 15 MB. Choose a smaller file.',
-    'Nog niet te printen': 'Not ready to print yet', 'Terug naar mijn ontwerp': 'Back to my design', 'Bijna goed': 'Almost right',
-    'Je ontwerp kan geprint worden': 'Your design can be printed', 'Je krijgt een bestand. Je leerkracht zet het op de 3D-printer.': 'You get a file. Your teacher puts it on the 3D printer.',
-    'Bewaar het bestand': 'Save the file', 'Nog niet': 'Not yet', 'Dat lukte niet': 'That did not work', 'Grootte: ': 'Size: ', 'Printer: ': 'Printer: ',
-    'Elke printer (18 × 18 cm)': 'Any printer (18 × 18 cm)', 'Eigen printer': 'Own printer', 'Mijn ontwerp': 'My design', 'Eigen vorm tekenen': 'Draw your own shape',
-    'Kies een kleur': 'Choose a colour', 'Kleuren: ': 'Colours: ', 'Er staat nog niets om te printen': 'There is nothing to print yet',
-    'De printer print in de kleuren van je ontwerp.': 'The printer prints in the colours of your design.',
+  var EN = TAAL === 'en';
+  window.OntwerpTaal = TAAL;
+  /* Plek in de rijen hieronder: TEKST = [en, de, fr, es], de bundel = [nl, de, fr, es]. */
+  var KOLOM = { en: 0, de: 1, fr: 2, es: 3 }[TAAL];
+  var BUNDEL = { nl: 0, de: 1, fr: 2, es: 3 }[TAAL];
+  /* Vertaald → Engels, voor het rechtermuismenu (dat kiest op de Engelse tekst, in elke taal). */
+  var ENGELS = {};
+  /*
+   * De teksten van DabbleCAD zelf: bij het bouwen `__T("English", ["nl", "de", "fr", "es"])` (scripts/bouw.mjs, met
+   * src/nl.mjs en src/talen.mjs). Een losse Nederlandse tekst (oude vorm) geldt alleen voor nl. Ontbreekt er een, dan
+   * Engels.
+   */
+  window.__T = function (en, t) {
+    var uit = en;
+    if (!EN && t != null) uit = typeof t === 'string' ? (NL ? t : en) : (t[BUNDEL] || en);
+    if (uit !== en) ENGELS[uit] = en;
+    return uit;
   };
-  var L = function (s) { return NL ? s : (EN[s] || s); };
-  /* De meldingen van de printcontrole, met getallen erin. */
+  /*
+   * Onze eigen teksten: Nederlands in de code, de andere talen uit deze lijst: [en, de, fr, es]. Ontbreekt een taal,
+   * dan Engels, dan Nederlands. De vormnamen (VORMEN, NAMEN, SOORT) staan hier ook; in het Engels gebruiken we die van
+   * DabbleCAD zelf. scripts/test.mjs eist dat elke rij vier talen heeft.
+   */
+  var TEKST = {
+    // categorieën
+    'Basisvormen': ['Basic shapes', 'Grundformen', 'Formes de base', 'Formas básicas'],
+    'Meer vormen': ['More shapes', 'Mehr Formen', 'Plus de formes', 'Más formas'],
+    'Symbolen': ['Symbols', 'Symbole', 'Symboles', 'Símbolos'],
+    'Bouwen en techniek': ['Building and engineering', 'Bauen und Technik', 'Construction et technique', 'Construcción y técnica'],
+    'Onderdelen op maat': ['Parts made to measure', 'Teile nach Maß', 'Pièces sur mesure', 'Piezas a medida'],
+    'Letters en cijfers': ['Letters and numbers', 'Buchstaben und Zahlen', 'Lettres et chiffres', 'Letras y números'],
+    'Voorbeelden': ['Examples', 'Beispiele', 'Exemples', 'Ejemplos'],
+    'Alle vormen': ['All shapes', 'Alle Formen', 'Toutes les formes', 'Todas las formas'],
+    // instellingen in het vormpaneel
+    'Tekst': ['Text', 'Text', 'Texte', 'Texto'],
+    'Afronding': ['Rounding', 'Abrundung', 'Arrondi', 'Redondeo'],
+    'Punten': ['Points', 'Zacken', 'Branches', 'Puntas'],
+    'Binnenkant': ['Inside', 'Innen', 'Intérieur', 'Interior'],
+    'Wanddikte': ['Wall thickness', 'Wanddicke', 'Épaisseur de paroi', 'Grosor de pared'],
+    'Dikte': ['Thickness', 'Dicke', 'Épaisseur', 'Grosor'],
+    'Hoeken': ['Corners', 'Ecken', 'Coins', 'Esquinas'],
+    'Bovenkant': ['Top', 'Oberseite', 'Dessus', 'Parte de arriba'],
+    'Onderkant': ['Base', 'Unterseite', 'Dessous', 'Base'],
+    'Tanden': ['Teeth', 'Zähne', 'Dents', 'Dientes'],
+    'Windingen': ['Turns', 'Windungen', 'Tours', 'Vueltas'],
+    'Opening': ['Opening', 'Öffnung', 'Ouverture', 'Abertura'],
+    'Diepte': ['Depth', 'Tiefe', 'Profondeur', 'Profundidad'],
+    'Gat in het midden': ['Hole in the middle', 'Loch in der Mitte', 'Trou au milieu', 'Agujero en el centro'],
+    'Draaiing (°)': ['Twist (°)', 'Drehung (°)', 'Torsion (°)', 'Giro (°)'],
+    'Bovenkant (%)': ['Top size (%)', 'Oberseite (%)', 'Dessus (%)', 'Parte de arriba (%)'],
+    'Draaddikte': ['Wire thickness', 'Drahtdicke', 'Épaisseur du fil', 'Grosor del alambre'],
+    'Schuine rand': ['Bevel', 'Schräge Kante', 'Biseau', 'Bisel'],
+    'Straal': ['Radius', 'Radius', 'Rayon', 'Radio'],
+    'Lettertype': ['Font', 'Schriftart', 'Police', 'Fuente'],
+    'Draaihoek (°)': ['Spin angle (°)', 'Drehwinkel (°)', 'Angle de rotation (°)', 'Ángulo de giro (°)'],
+    // gereedschap
+    'Kopie': ['Copy', 'Kopie', 'Copie', 'Copia'],
+    'Weg': ['Delete', 'Löschen', 'Supprimer', 'Borrar'],
+    'Neerzetten': ['Drop', 'Absetzen', 'Poser', 'Apoyar'],
+    'Samenvoegen': ['Group', 'Zusammenfügen', 'Assembler', 'Unir'],
+    'Uit elkaar': ['Ungroup', 'Trennen', 'Séparer', 'Separar'],
+    'Uitlijnen': ['Align', 'Ausrichten', 'Aligner', 'Alinear'],
+    'Spiegelen': ['Mirror', 'Spiegeln', 'Symétrie', 'Reflejar'],
+    'Overlap': ['Intersect', 'Überlappung', 'Commun', 'Común'],
+    'Patroon': ['Pattern', 'Muster', 'Motif', 'Patrón'],
+    'Meer': ['More', 'Mehr', 'Plus', 'Más'],
+    'Meten': ['Measure', 'Messen', 'Mesurer', 'Medir'],
+    // bovenbalk en menu Bestand
+    '3D-ontwerpen': ['3D design', '3D-Design', 'Création 3D', 'Diseño 3D'],
+    'Even laden…': ['Loading…', 'Einen Moment…', 'Chargement…', 'Cargando…'],
+    'Bestand': ['File', 'Datei', 'Fichier', 'Archivo'],
+    'Naar de printer': ['To the printer', 'Zum Drucker', 'Vers l’imprimante', 'A la impresora'],
+    'Controleer je ontwerp en bewaar het als bestand voor de 3D-printer': ['Check your design and save it as a file for the 3D printer', 'Prüfe dein Design und speichere es als Datei für den 3D-Drucker', 'Vérifie ta création et enregistre-la comme fichier pour l’imprimante 3D', 'Revisa tu diseño y guárdalo como archivo para la impresora 3D'],
+    'De naam van je ontwerp': ['The name of your design', 'Der Name deines Designs', 'Le nom de ta création', 'El nombre de tu diseño'],
+    'Nieuw ontwerp': ['New design', 'Neues Design', 'Nouvelle création', 'Diseño nuevo'],
+    'Open een ontwerp…': ['Open a design…', 'Design öffnen…', 'Ouvrir une création…', 'Abrir un diseño…'],
+    'Een bestand dat eindigt op .dabble': ['A file that ends in .dabble', 'Eine Datei, die auf .dabble endet', 'Un fichier qui finit par .dabble', 'Un archivo que acaba en .dabble'],
+    'Bewaar als bestand': ['Save as a file', 'Als Datei speichern', 'Enregistrer comme fichier', 'Guardar como archivo'],
+    'Om mee te nemen of door te sturen': ['To take with you or send on', 'Zum Mitnehmen oder Weiterschicken', 'Pour l’emporter ou l’envoyer', 'Para llevártelo o enviarlo'],
+    'Voeg een 3D-model toe…': ['Add a 3D model…', '3D-Modell hinzufügen…', 'Ajouter un modèle 3D…', 'Añadir un modelo 3D…'],
+    'STL, 3MF of OBJ': ['STL, 3MF or OBJ', 'STL, 3MF oder OBJ', 'STL, 3MF ou OBJ', 'STL, 3MF u OBJ'],
+    'Gevorderd gereedschap': ['Advanced tools', 'Profi-Werkzeuge', 'Outils avancés', 'Herramientas avanzadas'],
+    'Schetsen, patronen, afronden, buigen': ['Sketching, patterns, rounding, bending', 'Skizzen, Muster, Abrunden, Biegen', 'Croquis, motifs, arrondis, pliage', 'Bocetos, patrones, redondeo, doblado'],
+    'Dat bestand lukt niet': ['That file does not work', 'Diese Datei geht nicht', 'Ce fichier ne marche pas', 'Ese archivo no funciona'],
+    'Dit is geen ontwerp van 3D-ontwerpen. Kies een bestand dat eindigt op .dabble.': ['This is not a 3D design file. Choose a file that ends in .dabble.', 'Das ist keine Datei von 3D-Design. Wähle eine Datei, die auf .dabble endet.', "Ce n'est pas un fichier de Création 3D. Choisis un fichier qui finit par .dabble.", 'No es un archivo de Diseño 3D. Elige un archivo que acabe en .dabble.'],
+    'Oké': ['OK', 'OK', 'OK', 'Vale'],
+    'Te groot': ['Too big', 'Zu groß', 'Trop grand', 'Demasiado grande'],
+    'Dit model is groter dan 15 MB. Kies een kleiner bestand.': ['This model is bigger than 15 MB. Choose a smaller file.', 'Dieses Modell ist größer als 15 MB. Wähle eine kleinere Datei.', 'Ce modèle fait plus de 15 Mo. Choisis un fichier plus petit.', 'Este modelo ocupa más de 15 MB. Elige un archivo más pequeño.'],
+    // naar de printer
+    'Nog niet te printen': ['Not ready to print yet', 'Noch nicht druckbar', 'Pas encore prêt à imprimer', 'Todavía no se puede imprimir'],
+    'Terug naar mijn ontwerp': ['Back to my design', 'Zurück zu meinem Design', 'Retour à ma création', 'Volver a mi diseño'],
+    'Bijna goed': ['Almost right', 'Fast richtig', 'Presque bon', 'Casi bien'],
+    'Je ontwerp kan geprint worden': ['Your design can be printed', 'Dein Design kann gedruckt werden', 'Ta création peut être imprimée', 'Tu diseño se puede imprimir'],
+    'Je krijgt een bestand. Je leerkracht zet het op de 3D-printer.': ['You get a file. Your teacher puts it on the 3D printer.', 'Du bekommst eine Datei. Deine Lehrkraft gibt sie an den 3D-Drucker.', 'Tu reçois un fichier. Ton enseignant le lance sur l’imprimante 3D.', 'Recibes un archivo. Tu profe lo pone en la impresora 3D.'],
+    'Bewaar het bestand': ['Save the file', 'Datei speichern', 'Enregistrer le fichier', 'Guardar el archivo'],
+    'Nog niet': ['Not yet', 'Noch nicht', 'Pas encore', 'Todavía no'],
+    'Dat lukte niet': ['That did not work', 'Das hat nicht geklappt', 'Ça n’a pas marché', 'No ha funcionado'],
+    'Grootte: ': ['Size: ', 'Größe: ', 'Taille : ', 'Tamaño: '],
+    'Printer: ': ['Printer: ', 'Drucker: ', 'Imprimante : ', 'Impresora: '],
+    'Elke printer (18 × 18 cm)': ['Any printer (18 × 18 cm)', 'Jeder Drucker (18 × 18 cm)', 'Toute imprimante (18 × 18 cm)', 'Cualquier impresora (18 × 18 cm)'],
+    'Eigen printer': ['Own printer', 'Eigener Drucker', 'Imprimante perso', 'Impresora propia'],
+    'Mijn ontwerp': ['My design', 'Mein Design', 'Ma création', 'Mi diseño'],
+    'Kies een kleur': ['Choose a colour', 'Wähle eine Farbe', 'Choisis une couleur', 'Elige un color'],
+    'Kleuren: ': ['Colours: ', 'Farben: ', 'Couleurs : ', 'Colores: '],
+    'Er staat nog niets om te printen': ['There is nothing to print yet', 'Es gibt noch nichts zu drucken', "Il n'y a encore rien à imprimer", 'Todavía no hay nada que imprimir'],
+    'De printer print in de kleuren van je ontwerp.': ['The printer prints in the colours of your design.', 'Der Drucker druckt in den Farben deines Designs.', "L'imprimante imprime dans les couleurs de ta création.", 'La impresora imprime con los colores de tu diseño.'],
+    // de standaardkleuren van de klas
+    'wit': ['white', 'weiß', 'blanc', 'blanco'],
+    'zwart': ['black', 'schwarz', 'noir', 'negro'],
+    'rood': ['red', 'rot', 'rouge', 'rojo'],
+    'blauw': ['blue', 'blau', 'bleu', 'azul'],
+    'kleur ': ['colour ', 'Farbe ', 'couleur ', 'color '],
+    // vormen: basis
+    'Blok': ['Box', 'Würfel', 'Cube', 'Cubo'],
+    'Cilinder': ['Cylinder', 'Zylinder', 'Cylindre', 'Cilindro'],
+    'Bol': ['Sphere', 'Kugel', 'Sphère', 'Esfera'],
+    'Kegel': ['Cone', 'Kegel', 'Cône', 'Cono'],
+    'Gat (blok)': ['Box hole', 'Loch (Würfel)', 'Trou (cube)', 'Agujero (cubo)'],
+    'Gat (rond)': ['Cylinder hole', 'Loch (rund)', 'Trou (rond)', 'Agujero (redondo)'],
+    'Hart': ['Heart', 'Herz', 'Cœur', 'Corazón'],
+    'Ster': ['Star', 'Stern', 'Étoile', 'Estrella'],
+    'Dak': ['Roof', 'Dach', 'Toit', 'Tejado'],
+    'Piramide': ['Pyramid', 'Pyramide', 'Pyramide', 'Pirámide'],
+    'Halve bol': ['Half sphere', 'Halbkugel', 'Demi-sphère', 'Media esfera'],
+    'Buis': ['Tube', 'Rohr', 'Tube', 'Tubo'],
+    'Ring': ['Ring', 'Ring', 'Anneau', 'Anillo'],
+    'Donut': ['Torus', 'Donut', 'Donut', 'Dónut'],
+    'Wig': ['Wedge', 'Keil', 'Coin', 'Cuña'],
+    'Veelhoek': ['Polygon', 'Vieleck', 'Polygone', 'Polígono'],
+    'Rond dak': ['Round roof', 'Runddach', 'Toit rond', 'Tejado redondo'],
+    // vormen: de rest van DabbleCAD
+    'Bakje': ['Box shell', 'Schale', 'Barquette', 'Bandeja'],
+    'Paraboloïde': ['Paraboloid', 'Paraboloid', 'Paraboloïde', 'Paraboloide'],
+    'Twintigvlak': ['Icosahedron', 'Zwanzigflächner', 'Icosaèdre', 'Icosaedro'],
+    'Diamant': ['Diamond', 'Diamant', 'Diamant', 'Diamante'],
+    'Twaalfvlak': ['Dodecahedron', 'Zwölfflächner', 'Dodécaèdre', 'Dodecaedro'],
+    'Achtvlak': ['Octahedron', 'Achtflächner', 'Octaèdre', 'Octaedro'],
+    'Viervlak': ['Tetrahedron', 'Vierflächner', 'Tétraèdre', 'Tetraedro'],
+    'Capsule': ['Capsule', 'Kapsel', 'Capsule', 'Cápsula'],
+    'Ruitprisma': ['Diamond prism', 'Rautenprisma', 'Prisme losange', 'Prisma de rombo'],
+    'Ei': ['Egg', 'Ei', 'Œuf', 'Huevo'],
+    'Kom': ['Bowl', 'Schüssel', 'Bol', 'Cuenco'],
+    'Beker': ['Cup', 'Becher', 'Gobelet', 'Vaso'],
+    'Open doos': ['Open box', 'Offene Kiste', 'Boîte ouverte', 'Caja abierta'],
+    'Veer': ['Spring', 'Feder', 'Ressort', 'Muelle'],
+    'Knoop': ['Torus knot', 'Knoten', 'Nœud', 'Nudo'],
+    'Ster met 6 punten': ['6-point star', 'Stern mit 6 Zacken', 'Étoile à 6 branches', 'Estrella de 6 puntas'],
+    'Zon': ['Burst', 'Sonne', 'Soleil', 'Sol'],
+    'Zeshoek': ['Hexagonal prism', 'Sechseck', 'Hexagone', 'Hexágono'],
+    'Driehoek': ['Triangular prism', 'Dreieck', 'Triangle', 'Triángulo'],
+    'Afgeknotte kegel': ['Truncated cone', 'Kegelstumpf', 'Cône tronqué', 'Cono truncado'],
+    'Rond blok': ['Rounded box', 'Runder Würfel', 'Cube arrondi', 'Cubo redondeado'],
+    'Ronde cilinder': ['Rounded cylinder', 'Runder Zylinder', 'Cylindre arrondi', 'Cilindro redondeado'],
+    'Pijl': ['Arrow', 'Pfeil', 'Flèche', 'Flecha'],
+    'Plus': ['Plus', 'Plus', 'Plus', 'Más'],
+    'Maan': ['Moon', 'Mond', 'Lune', 'Luna'],
+    'Bliksem': ['Lightning', 'Blitz', 'Éclair', 'Rayo'],
+    'Druppel': ['Drop', 'Tropfen', 'Goutte', 'Gota'],
+    'Tekstballon': ['Speech bubble', 'Sprechblase', 'Bulle', 'Bocadillo'],
+    'Sleuf': ['Rounded slot', 'Schlitz', 'Fente', 'Ranura'],
+    'Trapezium': ['Trapezoid', 'Trapez', 'Trapèze', 'Trapecio'],
+    'Parallellogram': ['Parallelogram', 'Parallelogramm', 'Parallélogramme', 'Paralelogramo'],
+    'Halve cirkel': ['Semicircle', 'Halbkreis', 'Demi-cercle', 'Semicírculo'],
+    'Kwart cirkel': ['Quarter circle', 'Viertelkreis', 'Quart de cercle', 'Cuarto de círculo'],
+    'Tandwiel': ['Gear', 'Zahnrad', 'Roue dentée', 'Engranaje'],
+    'Moer (plat)': ['Hex nut', 'Mutter (flach)', 'Écrou (plat)', 'Tuerca (plana)'],
+    'Sluitring': ['Washer', 'Unterlegscheibe', 'Rondelle', 'Arandela'],
+    'Trap': ['Stairs', 'Treppe', 'Escalier', 'Escalera'],
+    'Boog': ['Arch', 'Bogen', 'Arche', 'Arco'],
+    'L-profiel': ['L bracket', 'L-Profil', 'Profilé en L', 'Perfil en L'],
+    'U-profiel': ['U channel', 'U-Profil', 'Profilé en U', 'Perfil en U'],
+    'T-profiel': ['T beam', 'T-Profil', 'Profilé en T', 'Perfil en T'],
+    'I-profiel': ['I beam', 'I-Profil', 'Profilé en I', 'Perfil en I'],
+    'Z-profiel': ['Z profile', 'Z-Profil', 'Profilé en Z', 'Perfil en Z'],
+    'Bout': ['Bolt', 'Schraube', 'Vis', 'Tornillo'],
+    'Moer': ['Nut', 'Mutter', 'Écrou', 'Tuerca'],
+    'Afstandsbus': ['Standoff', 'Abstandshalter', 'Entretoise', 'Separador'],
+    'Scharnier': ['Hinge', 'Scharnier', 'Charnière', 'Bisagra'],
+    'Klikclip': ['Snap clip', 'Klick-Clip', 'Clip à pression', 'Clip a presión'],
+    'Doos met deksel': ['Box with lid', 'Kiste mit Deckel', 'Boîte avec couvercle', 'Caja con tapa'],
+    'Tandwiel op maat': ['Custom gear', 'Zahnrad nach Maß', 'Roue dentée sur mesure', 'Engranaje a medida'],
+    'Tandheugel': ['Gear rack', 'Zahnstange', 'Crémaillère', 'Cremallera'],
+    'Rasterbakje': ['Grid bin', 'Rasterkästchen', 'Bac à grille', 'Cajita de rejilla'],
+    'Rasterplaat': ['Grid base', 'Rasterplatte', 'Plaque à grille', 'Placa de rejilla'],
+    'Draaiknop': ['Knob', 'Drehknopf', 'Bouton rotatif', 'Botón giratorio'],
+    'Hoeksteun': ['Bracket', 'Winkel', 'Équerre', 'Escuadra'],
+    'Honingraat': ['Vent panel', 'Wabenmuster', 'Nid d’abeilles', 'Panal'],
+    'Schroefgat': ['Screw hole', 'Schraubenloch', 'Trou de vis', 'Agujero de tornillo'],
+    'Riemschijf': ['Pulley', 'Riemenscheibe', 'Poulie', 'Polea'],
+    'Spiraalveer': ['Coil spring', 'Spiralfeder', 'Ressort en spirale', 'Muelle en espiral'],
+    'Projectdoos': ['Enclosure', 'Gehäuse', 'Boîtier', 'Caja de proyecto'],
+    'Wandhaak': ['Wall hook', 'Wandhaken', 'Crochet mural', 'Gancho de pared'],
+    'Kabelclip': ['Cable clip', 'Kabelclip', 'Clip à câble', 'Clip para cables'],
+    'Vaas': ['Vase', 'Vase', 'Vase', 'Jarrón'],
+    'Bout en moer': ['Bolt and nut', 'Schraube und Mutter', 'Vis et écrou', 'Tornillo y tuerca'],
+    'Dobbelsteen': ['Dice', 'Spielwürfel', 'Dé', 'Dado'],
+    'Mok': ['Mug', 'Tasse', 'Tasse', 'Taza'],
+    'Naambordje': ['Name tag', 'Namensschild', 'Porte-nom', 'Placa con nombre'],
+    'Huis': ['House', 'Haus', 'Maison', 'Casa'],
+    'Tafel': ['Table', 'Tisch', 'Table', 'Mesa'],
+    'Raket': ['Rocket', 'Rakete', 'Fusée', 'Cohete'],
+    'Sleutelhanger': ['Key tag', 'Schlüsselanhänger', 'Porte-clés', 'Llavero'],
+    'Sneeuwpop': ['Snowman', 'Schneemann', 'Bonhomme de neige', 'Muñeco de nieve'],
+    'Eigen vorm tekenen': ['Draw your own shape', 'Eigene Form zeichnen', 'Dessiner ta forme', 'Dibujar tu forma'],
+    // soortnamen (vormpaneel, statusbalk)
+    'Groep': ['Group', 'Gruppe', 'Groupe', 'Grupo'],
+    'Profiel': ['Profile', 'Profil', 'Profilé', 'Perfil'],
+    'Vlakke vorm': ['Flat shape', 'Flache Form', 'Forme plate', 'Forma plana'],
+    'Eigen vorm': ['Own shape', 'Eigene Form', 'Forme perso', 'Forma propia'],
+    'Ingeladen vorm': ['Imported shape', 'Geladene Form', 'Forme importée', 'Forma importada'],
+  };
+  /** Een eigen tekst in de taal: de taal zelf, anders Engels, anders Nederlands. Wat ontbreekt staat in MIST (test). */
+  var MIST = {};
+  var L = function (s) {
+    if (NL) return s;
+    var r = TEKST[s];
+    if (!r) MIST[s] = 1;
+    return (r && (r[KOLOM] || r[0])) || s;
+  };
+  /** Een vormnaam: in het Engels die van DabbleCAD zelf (null), anders uit TEKST. */
+  var vormNaam = function (s) { return EN || !s ? null : L(s); };
+  /** Een getal met een komma (nl, de, fr, es) of een punt (en). */
+  var getal = function (x) { var s = String(Math.round(x * 10) / 10); return EN ? s : s.replace('.', ','); };
+  /* De meldingen van de printcontrole, met getallen erin: [nl, en, de, fr, es]. */
   var MELDING = {
-    leeg: [function () { return 'Er is nog niets om te printen. Sleep eerst een vorm op het werkvlak.'; }, function () { return 'There is nothing to print yet. First drag a shape onto the workplane.'; }],
-    zweeft: [function () { return 'Je ontwerp zweeft boven de plaat. Kies Neerzetten, dan zakt het naar beneden.'; }, function () { return 'Your design floats above the plate. Choose Drop and it moves down.'; }],
-    onder: [function () { return 'Een stuk zit onder de plaat. Kies Neerzetten, dan staat alles erop.'; }, function () { return 'A part is below the plate. Choose Drop and everything stands on it.'; }],
-    los: [function () { return 'Een deel hangt in de lucht. Zet het op de plaat, of laat het een ander deel raken.'; }, function () { return 'A part is hanging in the air. Put it on the plate, or let it touch another part.'; }],
-    dun: [function (m) { return 'Een stuk is dunner dan ' + m.min + ' mm. Dat breekt snel. Maak het wat dikker.'; }, function (m) { return 'A part is thinner than ' + m.min + ' mm. That breaks easily. Make it a bit thicker.'; }],
-    overhang: [function () { return 'Een stuk hangt schuin naar buiten. De printer heeft daar steun nodig. Vraag je leerkracht.'; }, function () { return 'A part sticks out at an angle. The printer needs support there. Ask your teacher.'; }],
+    leeg: [
+      function () { return 'Er is nog niets om te printen. Sleep eerst een vorm op het werkvlak.'; },
+      function () { return 'There is nothing to print yet. First drag a shape onto the workplane.'; },
+      function () { return 'Es gibt noch nichts zu drucken. Zieh zuerst eine Form auf die Arbeitsebene.'; },
+      function () { return "Il n'y a encore rien à imprimer. Fais d'abord glisser une forme sur le plan de travail."; },
+      function () { return 'Todavía no hay nada que imprimir. Primero arrastra una forma al plano de trabajo.'; },
+    ],
+    zweeft: [
+      function () { return 'Je ontwerp zweeft boven de plaat. Kies Neerzetten, dan zakt het naar beneden.'; },
+      function () { return 'Your design floats above the plate. Choose Drop and it moves down.'; },
+      function () { return 'Dein Design schwebt über der Platte. Wähle Absetzen, dann sinkt es nach unten.'; },
+      function () { return 'Ta création flotte au-dessus du plateau. Choisis Poser et elle descend.'; },
+      function () { return 'Tu diseño flota sobre la placa. Elige Apoyar y bajará.'; },
+    ],
+    onder: [
+      function () { return 'Een stuk zit onder de plaat. Kies Neerzetten, dan staat alles erop.'; },
+      function () { return 'A part is below the plate. Choose Drop and everything stands on it.'; },
+      function () { return 'Ein Teil ist unter der Platte. Wähle Absetzen, dann steht alles darauf.'; },
+      function () { return 'Une partie est sous le plateau. Choisis Poser et tout sera dessus.'; },
+      function () { return 'Una parte está debajo de la placa. Elige Apoyar y todo quedará encima.'; },
+    ],
+    los: [
+      function () { return 'Een deel hangt in de lucht. Zet het op de plaat, of laat het een ander deel raken.'; },
+      function () { return 'A part is hanging in the air. Put it on the plate, or let it touch another part.'; },
+      function () { return 'Ein Teil hängt in der Luft. Stell es auf die Platte oder lass es ein anderes Teil berühren.'; },
+      function () { return "Une partie flotte en l'air. Pose-la sur le plateau ou fais-lui toucher une autre partie."; },
+      function () { return 'Una parte está en el aire. Ponla sobre la placa o haz que toque otra parte.'; },
+    ],
+    dun: [
+      function (m) { return 'Een stuk is dunner dan ' + m.min + ' mm. Dat breekt snel. Maak het wat dikker.'; },
+      function (m) { return 'A part is thinner than ' + m.min + ' mm. That breaks easily. Make it a bit thicker.'; },
+      function (m) { return 'Ein Teil ist dünner als ' + m.min + ' mm. Das bricht schnell. Mach es etwas dicker.'; },
+      function (m) { return 'Une partie fait moins de ' + m.min + ' mm. Ça casse vite. Rends-la un peu plus épaisse.'; },
+      function (m) { return 'Una parte mide menos de ' + m.min + ' mm. Se rompe fácilmente. Hazla un poco más gruesa.'; },
+    ],
+    overhang: [
+      function () { return 'Een stuk hangt schuin naar buiten. De printer heeft daar steun nodig. Vraag je leerkracht.'; },
+      function () { return 'A part sticks out at an angle. The printer needs support there. Ask your teacher.'; },
+      function () { return 'Ein Teil steht schräg nach außen. Der Drucker braucht dort eine Stütze. Frag deine Lehrkraft.'; },
+      function () { return "Une partie dépasse en biais. L'imprimante a besoin d'un support à cet endroit. Demande à ton enseignant."; },
+      function () { return 'Una parte sobresale inclinada. La impresora necesita un soporte ahí. Pregunta a tu profe.'; },
+    ],
     teGroot: [
       function (m) { return 'Je ontwerp is te groot voor de printer. Het mag hooguit ' + m.x + ' bij ' + m.y + ' cm zijn en ' + m.z + ' cm hoog.' + (m.nu ? ' Nu is het ' + m.nu[0] + ' bij ' + m.nu[1] + ' cm en ' + m.nu[2] + ' cm hoog.' : ''); },
       function (m) { return 'Your design is too big for the printer. It may be at most ' + m.x + ' by ' + m.y + ' cm and ' + m.z + ' cm high.' + (m.nu ? ' Now it is ' + m.nu[0] + ' by ' + m.nu[1] + ' cm and ' + m.nu[2] + ' cm high.' : ''); },
+      function (m) { return 'Dein Design ist zu groß für den Drucker. Es darf höchstens ' + m.x + ' mal ' + m.y + ' cm groß und ' + m.z + ' cm hoch sein.' + (m.nu ? ' Jetzt ist es ' + m.nu[0] + ' mal ' + m.nu[1] + ' cm groß und ' + m.nu[2] + ' cm hoch.' : ''); },
+      function (m) { return "Ta création est trop grande pour l'imprimante. Elle peut faire au maximum " + m.x + ' sur ' + m.y + ' cm et ' + m.z + ' cm de haut.' + (m.nu ? ' Là, elle fait ' + m.nu[0] + ' sur ' + m.nu[1] + ' cm et ' + m.nu[2] + ' cm de haut.' : ''); },
+      function (m) { return 'Tu diseño es demasiado grande para la impresora. Puede medir como mucho ' + m.x + ' por ' + m.y + ' cm y ' + m.z + ' cm de alto.' + (m.nu ? ' Ahora mide ' + m.nu[0] + ' por ' + m.nu[1] + ' cm y ' + m.nu[2] + ' cm de alto.' : ''); },
     ],
-    open: [function () { return 'Een vorm is niet helemaal dicht. Haal hem weg en maak hem opnieuw.'; }, function () { return 'A shape is not completely closed. Delete it and make it again.'; }],
+    open: [
+      function () { return 'Een vorm is niet helemaal dicht. Haal hem weg en maak hem opnieuw.'; },
+      function () { return 'A shape is not completely closed. Delete it and make it again.'; },
+      function () { return 'Eine Form ist nicht ganz geschlossen. Lösch sie und mach sie neu.'; },
+      function () { return "Une forme n'est pas complètement fermée. Supprime-la et refais-la."; },
+      function () { return 'Una forma no está del todo cerrada. Bórrala y hazla otra vez.'; },
+    ],
   };
-  var melding = function (code, m) { return MELDING[code][NL ? 0 : 1](m || {}); };
-  /* De taal op de pagina zelf: <html lang> en het laadscherm. */
+  var MELDING_KOLOM = { nl: 0, en: 1, de: 2, fr: 3, es: 4 }[TAAL];
+  var melding = function (code, m) { var r = MELDING[code]; return (r[MELDING_KOLOM] || r[1])(m || {}); };
+  /* De taal op de pagina zelf: <html lang>, de titel en het laadscherm. */
   document.documentElement.lang = TAAL;
+  document.title = L('3D-ontwerpen');
   document.addEventListener('DOMContentLoaded', function () {
     var logo = document.querySelector('.boot-logo'), sub = document.querySelector('.boot-sub');
-    if (logo) logo.textContent = NL ? '3D-ontwerpen' : '3D design';
-    if (sub) sub.textContent = NL ? 'Even laden…' : 'Loading…';
+    if (logo) logo.textContent = L('3D-ontwerpen');
+    if (sub) sub.textContent = L('Even laden…');
   });
 
   /*
@@ -129,14 +374,12 @@
    * De kleuren van de klas: de filamenten die de leerkracht heeft (in de AMS, CFS of MMU, of op de plank). In het
    * printbestand is filament n = de n-de kleur van deze lijst (Bambu Studio: extruder n).
    */
-  var STANDAARD_FILAMENTEN = NL
-    ? [{ naam: 'wit', kleur: '#FFFFFF' }, { naam: 'zwart', kleur: '#1A1A1A' }, { naam: 'rood', kleur: '#E53935' }, { naam: 'blauw', kleur: '#1E88E5' }]
-    : [{ naam: 'white', kleur: '#FFFFFF' }, { naam: 'black', kleur: '#1A1A1A' }, { naam: 'red', kleur: '#E53935' }, { naam: 'blue', kleur: '#1E88E5' }];
+  var STANDAARD_FILAMENTEN = [{ naam: L('wit'), kleur: '#FFFFFF' }, { naam: L('zwart'), kleur: '#1A1A1A' }, { naam: L('rood'), kleur: '#E53935' }, { naam: L('blauw'), kleur: '#1E88E5' }];
   var MAX_FILAMENTEN = 16;
   var FILAMENTEN = STANDAARD_FILAMENTEN.slice();
   function zetFilamenten(lijst) {
     var goed = (Array.isArray(lijst) ? lijst : []).filter(function (f) { return f && /^#?[0-9a-f]{6}$/i.test(String(f.kleur || '')); }).slice(0, MAX_FILAMENTEN)
-      .map(function (f, i) { var k = String(f.kleur); return { naam: String(f.naam || (NL ? 'kleur ' : 'colour ') + (i + 1)).slice(0, 24), kleur: '#' + k.replace('#', '').toUpperCase() }; });
+      .map(function (f, i) { var k = String(f.kleur); return { naam: String(f.naam || L('kleur ') + (i + 1)).slice(0, 24), kleur: '#' + k.replace('#', '').toUpperCase() }; });
     FILAMENTEN = goed.length ? goed : STANDAARD_FILAMENTEN.slice();
   }
   var rgb = function (h) { h = String(h || '#cccccc').replace('#', ''); if (h.length === 3) h = h.replace(/./g, function (x) { return x + x; }); return [0, 2, 4].map(function (i) { return parseInt(h.slice(i, i + 2), 16) || 0; }); };
@@ -260,10 +503,11 @@
     extrusion: 'Eigen vorm', mesh: 'Ingeladen vorm',
   };
   function soortNaam(n) {
-    if (!NL) return null; /* DabbleCAD noemt ze zelf, in het Engels */
-    if (n.type === 'group') return 'Groep';
-    if (n.hole && (n.kind === 'box' || n.kind === 'cylinder')) return n.kind === 'box' ? 'Gat (blok)' : 'Gat (rond)';
-    return SOORT[n.kind] || null;
+    if (EN) return null; /* DabbleCAD noemt ze zelf, in het Engels */
+    if (n.type === 'group') return L('Groep');
+    if (n.hole && (n.kind === 'box' || n.kind === 'cylinder')) return L(n.kind === 'box' ? 'Gat (blok)' : 'Gat (rond)');
+    /* de onderdelen op maat (bout, scharnier, …) hebben de soort van hun catalogus-id zonder 'gen-' */
+    return vormNaam(SOORT[n.kind] || NAMEN['gen-' + n.kind]);
   }
 
   /* De instellingen per vorm die een kind snapt: [soort of '*', sleutel, label]. De rest valt weg. */
@@ -296,7 +540,10 @@
    * vallen weg: boetseren, vlakken kiezen, eigen vormen bewaren, details, bundelen, doorzichtig, werkvlak op een vorm,
    * verbergen en hernoemen. Losse scheidingslijnen ruimen we op.
    */
-  var MEER_MAG = ['Plat leggen op een vlak…', 'Buigen, draaien of smaller maken…', 'Hier plakken', 'Lay flat on a face…', 'Bend, twist or taper…', 'Paste here'];
+  /* Op de Engelse tekst (ENGELS: vertaald → Engels), zodat het in elke taal werkt. */
+  var MEER_MAG = ['Lay flat on a face…', 'Bend, twist or taper…', 'Paste here'];
+  /* Vlakken kiezen opent het boetseerpaneel (Engels, met veel knoppen): niet voor kinderen. */
+  var MENU_WEG_TEKST = ['Select faces'];
   var MENU_WEG = { mesh: 1, star: 1, stats: 1, bundle: 1, eyeOff: 1, pencil: 1, workplane: 1, select: 0 };
   function menu(items) {
     var uit = [];
@@ -305,8 +552,10 @@
       if (it === 'sep') { if (uit.length && uit[uit.length - 1] !== 'sep') uit.push('sep'); return; }
       if (it.icon && MENU_WEG[it.icon]) return;
       if (it.shortcut === 'T' || it.shortcut === 'Shift+W' || it.shortcut === 'Ctrl+Shift+H') return;
-      /* Uit Meer gereedschap alleen wat in het Nederlands is (de rest opent Engelse vensters). */
-      if (/…$/.test(it.label || '') && MEER_MAG.indexOf(it.label) < 0) return;
+      /* Uit Meer gereedschap alleen wat vertaald is (de rest opent Engelse vensters). */
+      var en = ENGELS[it.label] || it.label;
+      if (/…$/.test(it.label || '') && MEER_MAG.indexOf(en) < 0) return;
+      if (MENU_WEG_TEKST.indexOf(en) >= 0) return;
       if (it.icon === 'camera' || it.icon === 'help') return;
       uit.push(it);
     });
@@ -328,7 +577,7 @@
   var app = null, lib = null, wachtrij = [], wijzigLuisteraars = [];
 
   var catalogus = [];
-  var metNaam = function (e) { return NL ? Object.assign({}, e, { name: NAAM[e.id] || e.name }) : e; };
+  var metNaam = function (e) { var n = vormNaam(NAAM[e.id]); return n ? Object.assign({}, e, { name: n }) : e; };
   /** De vormen in het paneel: in een les de vormen van de les, anders die van de gekozen categorie. */
   function vormen(cat, categorie) {
     catalogus = cat;
@@ -418,7 +667,7 @@
       bar.appendChild(b);
     }
     if (app.nameInput) app.nameInput.title = L('De naam van je ontwerp');
-    document.title = NL ? '3D-ontwerpen' : '3D design';
+    document.title = L('3D-ontwerpen');
   }
 
   function labelOp(knop, tekst) {
@@ -522,7 +771,7 @@
   function controleerPrint() {
     var r = lib.printcheck.analyzePrint(app.editor, { bed: BED, minWall: MIN_WAND });
     var regels = [];
-    var mm = function (x) { var s = String(Math.round(x * 10) / 10); return NL ? s.replace('.', ',') : s; };
+    var mm = getal;
     var maat = r.summary ? r.summary.size : null;
     var losseDelen = 1;
     r.items.forEach(function (it) {
@@ -543,9 +792,9 @@
   }
 
   function bestandsnaam() {
-    var n = (app.editor.doc.name || (NL ? 'mijn-ontwerp' : 'my-design')).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
+    var n = (app.editor.doc.name || L('Mijn ontwerp')).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
       .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);
-    return (n || (NL ? 'mijn-ontwerp' : 'my-design')) + '.' + BESTAND;
+    return (n || 'ontwerp') + '.' + BESTAND;
   }
 
   /** Het printbestand (3MF of STL, zoals de leerkracht koos): {naam, data: ArrayBuffer, soort}. */
@@ -724,18 +973,20 @@
     return v;
   }
 
-  function p(tekst, cls) {
+  /** Een alinea met een eigen tekst (vertaald), of met `ruw` een tekst die al klaar is (melding, foutmelding). */
+  function p(tekst, cls, ruw) {
     var el = document.createElement('p');
-    el.textContent = L(tekst);
+    el.textContent = ruw ? tekst : L(tekst);
     if (cls) el.className = cls;
     return el;
   }
 
   /** De printer in het venster: los geopend kiest het kind (of de leerkracht) hem hier; in de app staat hij vast. */
   function printerRegel() {
-    var maat = function (x) { return String(Math.round(x) / 10).replace('.', ','); };
-    var tekst = function (q) { return L(q.naam) + (q.id === 'standaard' ? '' : ' (' + maat(q.x) + ' × ' + maat(q.y) + ' cm)'); };
-    if (vastGezet) return p(L('Printer: ') + tekst(printer));
+    var maat = function (x) { return getal(x / 10); };
+    /* merknamen blijven zoals ze zijn; alleen 'Elke printer' en 'Eigen printer' zijn van ons */
+    var tekst = function (q) { return (TEKST[q.naam] ? L(q.naam) : q.naam) + (q.id === 'standaard' ? '' : ' (' + maat(q.x) + ' × ' + maat(q.y) + ' cm)'); };
+    if (vastGezet) return p(L('Printer: ') + tekst(printer), null, true);
     var lab = document.createElement('label');
     lab.className = 'kind-printerkeuze';
     lab.appendChild(document.createTextNode(L('Printer: ')));
@@ -759,7 +1010,7 @@
   async function naarDePrinter() {
     var c;
     try { c = controleerPrint(); } catch (e) { console.error(e); c = { ok: true, regels: [] }; }
-    var lijst = c.regels.map(function (r) { return p(r.tekst, r.niveau === 'fout' ? 'kind-fout' : 'kind-letop'); });
+    var lijst = c.regels.map(function (r) { return p(r.tekst, r.niveau === 'fout' ? 'kind-fout' : 'kind-letop', true); });
     var fix = c.regels.some(function (r) { return r.fix === 'drop'; });
     if (!c.ok) {
       venster('Nog niet te printen', lijst.concat(c.regels.some(function (r) { return r.code === 'te-groot'; }) ? [printerRegel()] : []), [
@@ -769,15 +1020,15 @@
       return;
     }
     var kl = gebruikteKleuren();
-    var kleurRegel = kl.length ? p(L('Kleuren: ') + kl.map(function (k) { return k.naam; }).join(', ')) : null;
+    var kleurRegel = kl.length ? p(L('Kleuren: ') + kl.map(function (k) { return k.naam; }).join(', '), null, true) : null;
     if (kleurRegel) {
       kleurRegel.className = 'kind-kleurregel';
       kl.forEach(function (k) { var v = document.createElement('span'); v.className = 'kind-stip'; v.style.background = k.kleur; v.title = k.naam; kleurRegel.appendChild(v); });
     }
-    var maat = c.maat ? p(L('Grootte: ') + [c.maat[0], c.maat[1], c.maat[2]].map(function (x) { return String(Math.round(x / 10 * 10) / 10).replace('.', ','); }).join(' × ') + ' cm') : null;
+    var maat = c.maat ? p(L('Grootte: ') + [c.maat[0], c.maat[1], c.maat[2]].map(function (x) { return getal(x / 10); }).join(' × ') + ' cm', null, true) : null;
     venster(lijst.length ? 'Bijna goed' : 'Je ontwerp kan geprint worden', [maat, kleurRegel, printerRegel()].concat(lijst).concat([p('Je krijgt een bestand. Je leerkracht zet het op de 3D-printer.')]).filter(Boolean), [
       { tekst: 'Bewaar het bestand', hoofd: true, doe: async function () {
-        try { var b = await printbestand(); bewaar(b); melden('geprint', { naam: b.naam }); } catch (e) { venster('Dat lukte niet', [p(String(e && e.message || e))], [{ tekst: 'Oké', hoofd: true }]); }
+        try { var b = await printbestand(); bewaar(b); melden('geprint', { naam: b.naam }); } catch (e) { venster('Dat lukte niet', [p(String(e && e.message || e), null, true)], [{ tekst: 'Oké', hoofd: true }]); }
       } },
       { tekst: 'Nog niet' },
     ]);
@@ -897,8 +1148,11 @@
     gewijzigd: gewijzigd,
     kleuren: function () { return FILAMENTEN.map(function (f) { return { naam: f.naam, kleur: f.kleur.toLowerCase() }; }); },
     kleurKop: function () { return L('Kies een kleur'); },
+    ontwerpNaam: function () { return L('Mijn ontwerp'); },
     kleurNieuw: kleurNieuw,
     taal: TAAL,
+    /* Voor de test: eigen teksten die in de gekozen taal ontbraken (sinds het laden). */
+    mist: function () { return Object.keys(MIST); },
     api: {
       klaar: klaar,
       laad: laad,

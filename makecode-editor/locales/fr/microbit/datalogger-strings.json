@@ -1,0 +1,9 @@
+{
+  "datalogger.DeleteType.Full|block": "plein",
+  "datalogger.createCV|param|column|label": "colonne",
+  "datalogger.createCV|param|value|label": "valeur",
+  "datalogger.logData|param|data|label": "valeur",
+  "datalogger.mirrorToSerial|param|on|label": "valeur",
+  "datalogger.setColumns|param|cols|label": "valeur",
+  "{id:group}micro:bit (V2)": "micro:bit (V2)"
+}

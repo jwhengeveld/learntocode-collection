@@ -1,0 +1,6 @@
+{
+  "record.AudioLevels.High|block": "haut",
+  "record.AudioLevels.Low|block": "bas",
+  "record.AudioLevels.Medium|block": "moyen",
+  "record.BlockingState.Blocking|block": "jusqu'à la fin"
+}

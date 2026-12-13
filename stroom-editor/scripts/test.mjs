@@ -73,6 +73,80 @@ assert.ok(K.doelGehaald({ soort: 'gelijk', bord: K.bordTekst(ring([sch])) }, rin
 assert.equal(K.bordTekst(K.leesKring(JSON.parse(JSON.stringify({ breed: B, hoog: H, delen: serie }))).delen), t);
 console.log('oplosser: goed');
 
+/* ---- 1b. de talen: elke taal heeft elke zin, en Nederlands blijft de standaard ---- */
+await esbuild.build({ entryPoints: [path.join(hier, 'src/talen.ts')], bundle: true, format: 'esm', outfile: path.join(tmp, 'talen.mjs'), logLevel: 'warning' });
+const TL = await import(pathToFileURL(path.join(tmp, 'talen.mjs')).href);
+const TALEN = K.TALEN;
+assert.deepEqual(TALEN, ['nl', 'en', 'de', 'fr', 'es']);
+assert.equal(K.leesTaal('DE'), 'de');
+assert.equal(K.leesTaal('pt'), 'nl');
+assert.equal(K.leesTaal(undefined), 'nl');
+assert.equal(TL.taalUitAdres('?taal=fr'), 'fr');
+assert.equal(TL.taalUitAdres('?taal=xx'), 'nl');
+assert.equal(TL.taalUitAdres(''), 'nl');
+const plekjes = (t) => new Set([...t.matchAll(/\{(\w+)\}/g)].map((m) => m[1].toLowerCase()));
+const sleutels = Object.keys(TL.UI.nl);
+for (const taal of TALEN) {
+  const ui = TL.UI[taal];
+  const mist = sleutels.filter((k) => typeof ui[k] !== 'string' || ui[k].trim() === '');
+  assert.deepEqual(mist, [], `dekking ${taal}: ontbreekt ${mist.join(', ')}`);
+  assert.deepEqual(Object.keys(ui).filter((k) => !sleutels.includes(k)), [], `dekking ${taal}: onbekende sleutels`);
+  // Dezelfde {plekjes} als in het Nederlands; alleen de naam van het onderdeel mag een taal weglaten (de/fr/es bij "draai").
+  for (const k of sleutels) {
+    const [hier, nl] = [plekjes(ui[k]), plekjes(TL.UI.nl[k])];
+    assert.ok([...hier].every((x) => nl.has(x)) && [...nl].every((x) => x === 'naam' || hier.has(x)), `plekjes ${taal}.${k}`);
+  }
+  const w = K.WOORDEN[taal];
+  for (const soort of K.SOORTEN) assert.ok(w.naam[soort]?.[0] && w.naam[soort]?.[1], `naam ${taal}.${soort}`);
+  for (const c of K.CATEGORIEEN) assert.ok(K.categorieNaam(c.id, taal), `categorie ${taal}.${c.id}`);
+}
+// Ontbreekt een zin, dan Engels, dan Nederlands.
+assert.equal(TL.vertaal('de', 'bouwen'), 'Bauen');
+assert.equal(TL.vertaal('nl', 'nog', { n: 3 }), 'nog 3');
+// Alle zinnen van de kring in een taal: onderdeelnamen, categorieën, doelen, waarom niet, de kring in woorden.
+const DOELEN = [];
+for (const wie of ['lampen', 'leds', 'motoren', 'zoemers', '6163']) for (const hoe of ['aan', 'fel', 'zwak', 'uit']) DOELEN.push({ soort: 'licht', wie, hoe });
+for (const bij of [{ knop: true }, { knop: false }, { magneet: true }, { magneet: false }, { vinger: true }, { vinger: false }, { licht: true }, { licht: false }, { knop: true, licht: false }]) DOELEN.push({ soort: 'licht', wie: '6163', hoe: 'fel', bij });
+for (const richting of ['ja', 'nee', 'links', 'rechts']) DOELEN.push({ soort: 'draait', wie: 'motoren', richting, bij: { knop: true } });
+DOELEN.push({ soort: 'zoemt', wie: 'zoemers', aan: true }, { soort: 'zoemt', wie: 'zoemers', aan: false }, { soort: 'veilig' }, { soort: 'gelijk', bord: '' });
+for (const delen of K.SOORTEN) DOELEN.push({ soort: 'aantal', delen, min: 1, max: 1 }, { soort: 'aantal', delen, max: 2 }, { soort: 'aantal', delen, min: 3 });
+const alleSoorten = K.SOORTEN.map((soort, i) => K.legDeel(soort, [0, i % 10], [2, i % 10]));
+const kringZinnen = (taal) => {
+  const z = [];
+  for (const b of K.BAK_SOORTEN) z.push(K.bakNaam(b, false, taal), K.bakNaam(b, true, taal));
+  for (const c of K.CATEGORIEEN) z.push(K.categorieNaam(c.id, taal));
+  for (const d of DOELEN) z.push(K.doelTekst(d, { 6163: 'A' }, taal), K.doelTekst(d, undefined, taal));
+  z.push(K.kringTekst(alleSoorten, taal), K.kringTekst([...alleSoorten, K.draaiDeel(K.legDeel('schakelaar', [3, 0], [5, 0]))], taal));
+  const bezet = { breed: B, hoog: H, delen: [K.legDeel('lamp', [2, 1], [4, 1])] };
+  for (const soort of K.SOORTEN) z.push(K.waaromNietErbij({ breed: B, hoog: H, delen: [K.legDeel(soort, [2, 1], [4, 1])] }, K.legDeel('draad', [2, 1], [4, 1]), taal));
+  z.push(K.waaromNietErbij(bezet, K.legDeel('lamp', [7, 1], [9, 1]), taal));
+  const o = (doelen, extra = {}) => ({ breed: B, hoog: H, begin: '', bak: {}, doelen, ...extra });
+  z.push(K.waaromNiet(o([]), '', taal), K.waaromNiet(o([], { begin: 'l.2141', vast: ['2141'] }), K.bordTekst(kring), taal));
+  z.push(K.waaromNiet(o([]), K.bordTekst(kort), taal), K.waaromNiet(o([]), K.bordTekst(twee), taal), K.waaromNiet(o([{ soort: 'licht', wie: '6163', hoe: 'uit' }]), K.bordTekst(kring), taal));
+  for (const x of z) assert.ok(typeof x === 'string' && x && !/undefined|null|\{\w+\}/.test(x), `zin ${taal}: ${x}`);
+  return z;
+};
+// Zonder taal precies het Nederlands van vroeger (de app kopieert kring.ts en de bestaande aanroepen blijven werken).
+for (const d of DOELEN) assert.equal(K.doelTekst(d, { 6163: 'A' }), K.doelTekst(d, { 6163: 'A' }, 'nl'));
+assert.equal(K.doelTekst({ soort: 'licht', wie: '6163', hoe: 'fel', bij: { knop: true } }, { 6163: 'A' }), 'lampje A brandt fel als de knop is ingedrukt');
+assert.equal(K.kringTekst(ring([sch])), '1 batterijhouder, 4 verbindingsstukken, 1 schakelaar, 1 lampje, schakelaar open');
+assert.equal(K.waaromNiet({ breed: B, hoog: H, begin: '', bak: {}, doelen: [] }, ''), 'Er ligt nog niets op het bord.');
+assert.equal(K.bakNaam('draad3'), 'verbindingsstuk van 3');
+// Woorden die alleen Nederlands zijn: wat in de Nederlandse zinnen staat en niet in die van de taal zelf.
+const woordenVan = (zinnen) => new Set(zinnen.join(' ').toLowerCase().split(/[^a-zà-ÿœ]+/).filter((x) => x.length >= 4));
+const NL_WOORDEN = woordenVan([...Object.values(TL.UI.nl), ...kringZinnen('nl')]);
+const eigenWoorden = {};
+const nlRest = {};
+for (const taal of TALEN.slice(1)) {
+  eigenWoorden[taal] = woordenVan([...Object.values(TL.UI[taal]), ...kringZinnen(taal)]);
+  nlRest[taal] = new Set([...NL_WOORDEN].filter((x) => !eigenWoorden[taal].has(x)));
+  // De zoeker moet echt Nederlands herkennen (anders slaagt de test zonder iets te zeggen).
+  for (const x of ['lampje', 'schakelaar', 'kortsluiting', 'uitproberen', 'bouwplaat', 'batterijhouder', 'zoemer', 'brandt', 'onderdeel']) assert.ok(nlRest[taal].has(x), `zoeker ${taal} kent ${x}`);
+  const fout = [...woordenVan(kringZinnen(taal))].filter((x) => nlRest[taal].has(x));
+  assert.deepEqual(fout, [], `Nederlands in de kringzinnen (${taal})`);
+}
+console.log('talen: goed (dekking 100% in', TALEN.join(', ') + ')');
+
 /* ---- 2. de editor in de browser ---- */
 const req = (await import('node:module')).createRequire(import.meta.url);
 const pup = req(process.env.PUPPETEER || '/Volumes/JWH/Developer/Webapps/sommie/node_modules/puppeteer-core');
@@ -95,7 +169,11 @@ const f=document.getElementById('f');const O='http://127.0.0.1:8671';let n=0;con
 addEventListener('message',e=>{if(e.source!==f.contentWindow||e.origin!==O)return;const b=e.data;if(b.id&&wacht[b.id]){wacht[b.id](b);delete wacht[b.id];}else window.gebeurd.push(b);});
 window.vraag=(soort,extra={})=>new Promise(ok=>{const id='t'+(++n);wacht[id]=ok;f.contentWindow.postMessage({...extra,leerbrug:1,editor:'stroom',soort,id},O);});
 </script>`;
-const ouderServer = http.createServer((q, r) => r.writeHead(200, { 'Content-Type': 'text/html' }).end(ouder)).listen(8672);
+// ?taal=xx op de ouderpagina gaat mee naar het adres van de editor (zoals de app dat straks doet).
+const ouderServer = http.createServer((q, r) => {
+  const taal = new URL(q.url, 'http://x').searchParams.get('taal');
+  r.writeHead(200, { 'Content-Type': 'text/html' }).end(taal ? ouder.replace('8671/"', `8671/?taal=${encodeURIComponent(taal)}"`) : ouder);
+}).listen(8672);
 
 const browser = await pup.launch({ executablePath: CHROME, headless: true, args: ['--no-sandbox'] });
 try {
@@ -441,6 +519,84 @@ try {
   // een verkeerd project geeft een nette fout
   const fout = await page.evaluate(() => window.vraag('laad', { project: { editor: 'stroom', formaat: 'stroomkring', data: { breed: 4, hoog: 4, delen: [{ soort: 'lamp', van: [0, 0], naar: [3, 0] }] } } }));
   assert.equal(fout.soort, 'fout');
+  // In elke andere taal: geen Nederlandse tekst in de editor (knoppen, categorieën, meldingen, verslag, doelzinnen).
+  const laadIn = (fr, data, extra = {}) => page.evaluate(([data, extra]) => window.vraag('laad', { project: { editor: 'stroom', formaat: 'stroomkring', data }, ...extra }), [data, extra]);
+  const alleTekst = (fr) => fr.evaluate(() => {
+    const z = [document.title, document.body.innerText];
+    for (const e of document.querySelectorAll('[aria-label], [title]')) z.push(e.getAttribute('aria-label') || '', e.getAttribute('title') || '');
+    for (const e of document.querySelectorAll('.alleen-voorlezen, svg text')) z.push(e.textContent);
+    return z.join('\n');
+  });
+  const wereldData = { breed: 10, hoog: 7, delen: [
+    K.legDeel('batterij', [0, 3], [0, 1]), K.legDeel('draad', [0, 1], [2, 1]), K.legDeel('knop', [2, 1], [4, 1]), K.legDeel('magneet', [4, 1], [6, 1]),
+    K.legDeel('aanraak', [6, 1], [8, 1]), K.legDeel('draad', [8, 1], [9, 1]), K.legDeel('sensor', [9, 1], [9, 3]), K.legDeel('draad', [0, 3], [2, 3]),
+    K.legDeel('motor', [2, 3], [4, 3]), K.legDeel('zoemer', [4, 3], [6, 3]), K.legDeel('led', [6, 3], [8, 3]), K.legDeel('lamp', [7, 3], [9, 3], true),
+  ].filter((d) => K.plekVan(d) !== '7393') };
+  for (const taal of TALEN.slice(1)) {
+    await page.setViewport({ width: 1100, height: 760 });
+    await page.goto(`http://localhost:8672/?taal=${taal}`);
+    let h;
+    for (let i = 0; i < 40 && !h; i++) h = await page.evaluate(() => Promise.race([window.vraag('hallo'), new Promise((ok) => setTimeout(() => ok(null), 250))]));
+    assert.equal(h?.taal, taal, 'hallo geeft de taal');
+    const fr = page.frames().find((x) => x.url().startsWith('http://127.0.0.1:8671'));
+    assert.equal(await fr.evaluate(() => document.documentElement.lang), taal, 'html lang');
+    const stukken = [];
+    // Bouwen: de bak met alle categorieën, een gekozen onderdeel met zijn werkbalk, een kaartje uit de bak.
+    await laadIn(fr, { breed: B, hoog: H, delen: ring([K.legDeel('schakelaar', [2, 1], [4, 1])]) }, { namen: { 6163: 'A' }, beperk: { vast: ['0103'] } });
+    stukken.push(await alleTekst(fr));
+    assert.ok((await fr.$eval('[data-stand="bouwen"]', (b) => b.textContent)) === TL.vertaal(taal, 'bouwen'), 'knop Bouwen vertaald');
+    // Eerst een tik naast het bord: in een vers geladen iframe gaat de eerste muisklik van puppeteer verloren.
+    await fr.click('.melding');
+    await fr.click('.deel[data-plek="2141"]');
+    await wacht(100);
+    stukken.push(await alleTekst(fr));
+    await fr.click('.deelbalk [data-qa="schakel"]');
+    await fr.click('.deel[data-plek="0103"]');
+    await wacht(100);
+    stukken.push(await alleTekst(fr));
+    await fr.click('.deel[data-plek="6163"]');
+    await fr.click('.deelbalk [data-qa="draai"]');
+    await wacht(100);
+    stukken.push(await alleTekst(fr));
+    await fr.click('[data-bak="lamp"]');
+    stukken.push(await alleTekst(fr));
+    await fr.click('.tik[data-punt="21"]');
+    stukken.push(await alleTekst(fr));
+    await fr.click('[data-bak="lamp"]');
+    await laadIn(fr, { breed: B, hoog: H, delen: [] }, { beperk: { bak: { lamp: 1, draad3: 2 } } });
+    stukken.push(await alleTekst(fr));
+    // Uitproberen: de wereld (knop, magneet, vinger, licht), het verslag, en de schema-weergave.
+    await laadIn(fr, wereldData, { stand: 'uitproberen' });
+    stukken.push(await alleTekst(fr));
+    // Elke wereldknop één keer (de balk wordt na elke klik opnieuw getekend), dan staat de andere tekst erop.
+    const nWereld = (await fr.$$('.balk.wereld button')).length;
+    assert.equal(nWereld, 4, 'vier wereldknoppen');
+    for (let i = 0; i < nWereld; i++) await fr.evaluate((i) => document.querySelectorAll('.balk.wereld button')[i].click(), i);
+    await fr.click('[data-weergave="schema"]');
+    stukken.push(await alleTekst(fr));
+    await fr.click('[data-weergave="bouwplaat"]');
+    const stroomKnop = await fr.$('[data-qa="stroom"]');
+    await stroomKnop.click();
+    stukken.push(await alleTekst(fr));
+    await laadIn(fr, { breed: B, hoog: H, delen: kort }, { stand: 'uitproberen' });
+    const kortTekst = await alleTekst(fr);
+    assert.ok(kortTekst.includes(TL.vertaal(taal, 'kortsluiting')), 'kortsluiting-melding vertaald');
+    stukken.push(kortTekst);
+    await laadIn(fr, { breed: B, hoog: H, delen: twee }, { stand: 'uitproberen' });
+    stukken.push(await alleTekst(fr));
+    await laadIn(fr, { breed: B, hoog: H, delen: ledFout }, { stand: 'uitproberen' });
+    stukken.push(await alleTekst(fr));
+    const uit = page.evaluate(() => window.gebeurd.filter((b) => b.soort === 'uitgevoerd').map((b) => b.fout?.tekst || '').join('\n'));
+    stukken.push(await uit);
+    // De doelzinnen van controleer.
+    const cc = await page.evaluate((doelen) => window.vraag('controleer', { doelen }), DOELEN.slice(0, 40));
+    stukken.push(cc.doelen.map((d) => d.tekst).join('\n'));
+    const tekst = stukken.join('\n');
+    const nlHier = [...woordenVan([tekst])].filter((x) => nlRest[taal].has(x));
+    assert.deepEqual(nlHier, [], `Nederlandse woorden in de editor (${taal})`);
+    await page.screenshot({ path: path.join(SHOTS, `20-taal-${taal}.png`) });
+  }
+  console.log('talen in de editor: goed (geen Nederlands in', TALEN.slice(1).join(', ') + ')');
   console.log('editor: goed; screenshots in', SHOTS);
 } finally {
   await browser.close();

@@ -8,8 +8,15 @@
 //    - het AI-dieptemodel weglaat (onnxruntime, 15 MB): core/depthai.js wordt een lege module;
 //    - een paar vaste naden legt (NADEN hieronder): elke naad moet precies één keer passen, anders stopt de build,
 //      zodat een nieuwe DabbleCAD-versie nooit stil iets anders doet;
-//    - de teksten die een kind ziet in het Nederlands zet (src/nl.mjs), letterlijk per tekst.
+//    - de teksten die een kind ziet meertalig maakt, letterlijk per tekst: `__T("English", ["nl", "de", "fr", "es"])`
+//      (Nederlands in src/nl.mjs, Duits, Frans en Spaans in src/talen.mjs; kind.js kiest op de taal).
 // 3. In public/index.html: de kinderlaag (kind.css, kind.js), de leerbrug (leerbrug.js, brug.js).
+//
+// Vijf talen (13-12-2026): nl, en, de, fr, es, in één bundel. Waar de teksten staan:
+//   src/nl.mjs     DabbleCAD-teksten in het Nederlands (Engelse tekst als sleutel), NL_PATRONEN, NL_KERN
+//   src/talen.mjs  dezelfde DabbleCAD-teksten in het Duits, Frans en Spaans ([de, fr, es] per Engelse tekst)
+//   src/kind.js    onze eigen teksten (TEKST: Nederlands als sleutel, [en, de, fr, es]) en de printmeldingen
+//   src/bron.html  de bronpagina, per taal een blok (bron.js laat het goede zien)
 //
 // Licht houden: alleen de 3D-werkplaats van DabbleCAD telt mee, de rest valt weg of is één keer gedownload en
 // daarna uit de cache (assets/ heeft een hash in de naam: immutable).
@@ -18,7 +25,8 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { NL, NL_PATRONEN } from '../src/nl.mjs';
+import { NL, NL_PATRONEN, NL_KERN } from '../src/nl.mjs';
+import { DE_FR_ES, GROEP_KOP } from '../src/talen.mjs';
 
 const hier = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const pkg = JSON.parse(fs.readFileSync(path.join(hier, 'package.json'), 'utf8')).dabblecad;
@@ -74,9 +82,20 @@ if (!koppeling) {
 }
 
 /*
- * Tweetalig (9-12-2026): elke vertaalde tekst wordt `__T("English","Nederlands")`; kind.js zet `window.__T` vóór de app
- * start en kiest op `window.OntwerpTaal` ('nl' of anders Engels). Eén bundel voor alle talen.
+ * Meertalig (13-12-2026, eerst tweetalig sinds 9-12): elke vertaalde tekst wordt `__T("English",["nl","de","fr","es"])`;
+ * kind.js zet `window.__T` vóór de app start en kiest op `window.OntwerpTaal` (nl, en, de, fr of es). Eén bundel voor
+ * alle talen. Ontbreekt bij een Nederlandse tekst de Duitse, Franse of Spaanse, dan stopt de bouw.
  */
+const misTaal = [...Object.keys(NL), ...Object.keys(NL_KERN)].filter((en) => !(DE_FR_ES[en] && DE_FR_ES[en].length === 3 && DE_FR_ES[en].every(Boolean)));
+if (misTaal.length) throw new Error(`talen.mjs mist ${misTaal.length} vertaling(en):\n  ` + misTaal.join('\n  '));
+/** De aanroep in de bundel: `__T("English",["nl","de","fr","es"])`. */
+const meertalig = (en, nl) => {
+  const t = DE_FR_ES[en];
+  if (!t || t.length !== 3 || !t.every(Boolean)) throw new Error('talen.mjs mist: ' + en);
+  return `__T(${JSON.stringify(en)},${JSON.stringify([nl, ...t])})`;
+};
+/** In een vervanging (NL_PATRONEN): elke `__T("English","Nederlands")` wordt meertalig. */
+const meertaligIn = (s) => s.replace(/__T\(("(?:[^"\\]|\\.)*"),("(?:[^"\\]|\\.)*")\)/g, (heel, en, nl) => meertalig(JSON.parse(en), JSON.parse(nl)));
 // 2. Vite met de kinderlaag.
 const req = createRequire(path.join(bron, 'package.json'));
 const vite = await import(pathToFileURL(req.resolve('vite')).href);
@@ -92,7 +111,12 @@ const NADEN = [
   // Het rechtermuismenu: alleen wat een kind gebruikt (kind.js › menu).
   ['ui/dom.js', 'export function popupMenu(items, at) {', 'export function popupMenu(items, at) {\n  if (window.OntwerpKind) items = window.OntwerpKind.menu(items);'],
   // De kop boven een groep in het vormpaneel ('Group' wordt elders Samenvoegen).
-  ['ui/inspector.js', "this.host.append(this._section('params', 'Group', rows));", "this.host.append(this._section('params', __T('Group', 'Samengevoegd'), rows));"],
+  // (in backticks, zodat de tekstvervanging hieronder hem niet nog eens vertaalt)
+  ['ui/inspector.js', "this.host.append(this._section('params', 'Group', rows));", `this.host.append(this._section('params', __T(\`${GROEP_KOP[0]}\`, [${GROEP_KOP.slice(1).map((t) => '`' + t + '`').join(', ')}]), rows));`],
+  // Het woord op het werkvlak past altijd op zijn plaatje (in het Spaans is "Plano de trabajo" langer dan "Workplane").
+  ['view/viewport.js', "ctx.fillText('Workplane', 8, 70);", "ctx.fillText('Workplane', 8, 70, 624);"],
+  // De ene tekst in core/ die een kind ziet (het tipje bij een maatvakje), via NL_KERN.
+  ...Object.keys(NL_KERN).map((en) => ['core/expr.js', `'${en}'`, meertalig(en, NL_KERN[en])]),
   // Laat de kinderlaag weten dat de app er staat (en wanneer er iets verandert).
   ['main.js', "import * as printtools from './core/printtools.js';", "import * as printtools from './core/printtools.js';\nimport * as printcheck from './core/printcheck.js';"],
   ['main.js', 'window.dabble = app;', 'window.dabble = app;\nif (window.OntwerpKind) window.OntwerpKind.app(app, { printcheck, io, doc, shapes, platform, geometry });'],
@@ -111,7 +135,7 @@ const NADEN = [
   ['core/io.js', "import { zipSync, strToU8 } from 'three/examples/jsm/libs/fflate.module.js';", "import { zipSync, strToU8 } from 'three/examples/jsm/libs/fflate.module.js';\nexport { zipSync as kindZip, strToU8 as kindTekst };"],
   // Namen van vormen (paneel, statusbalk) en van een nieuw ontwerp in het Nederlands.
   ['core/shapes.js', 'export function kindName(node) {', 'export function kindName(node) {\n  if (typeof window !== \'undefined\' && window.OntwerpKind) { const k = window.OntwerpKind.soortNaam(node); if (k) return k; }'],
-  ['core/doc.js', 'export function randomName() {', 'export function randomName() {\n  if (typeof window !== \'undefined\' && window.OntwerpKind) return window.OntwerpTaal === \'nl\' ? \'Mijn ontwerp\' : \'My design\';'],
+  ['core/doc.js', 'export function randomName() {', 'export function randomName() {\n  if (typeof window !== \'undefined\' && window.OntwerpKind) return window.OntwerpKind.ontwerpNaam();'],
 ];
 const DIEPTE_LEEG = `export const available = () => false;
 export const status = async () => ({ known: false });
@@ -154,19 +178,20 @@ const kindlaag = {
     });
     // Teksten: alleen hele tekenreeksen tussen '…' of "…", zodat code met dezelfde woorden niet verandert.
     if (teksten) {
-      /* Eén doorgang over alle tekenreeksen tussen '…' of "…": een vertaalde wordt `__T("English","Nederlands")`. */
+      /* Eén doorgang over alle tekenreeksen tussen '…' of "…": een vertaalde wordt `__T("English",["nl","de","fr","es"])`. */
       uit = uit.replace(/(['"])((?:\\.|(?!\1)[^\\\n])*)\1/g, (heel, q, inhoud) => {
         const en = q === "'" ? inhoud.replace(/\\'/g, "'") : inhoud.replace(/\\"/g, '"');
         if (!Object.prototype.hasOwnProperty.call(NL, en)) return heel;
         nlGebruikt.add(en);
-        return `__T(${JSON.stringify(en)},${JSON.stringify(NL[en])})`;
+        return meertalig(en, NL[en]);
       });
     }
     // Teksten met een stukje code erin (`Step ${n} of ${m}`): als patroon.
     for (const [re, naar] of teksten ? NL_PATRONEN : []) {
       const r = new RegExp(re, 'g');
       if (r.test(uit)) {
-        uit = uit.replace(new RegExp(re, 'g'), naar);
+        const vervang = meertaligIn(naar);
+        uit = uit.replace(new RegExp(re, 'g'), () => vervang);
         nlGebruikt.add(re);
       }
     }
@@ -188,10 +213,12 @@ await vite.build({
 const misNaad = NADEN.map((n, i) => (nadenGebruikt.has(i) ? null : `${i} (${n[0]})`)).filter(Boolean);
 if (misNaad.length) throw new Error('naden niet gebruikt: ' + misNaad.join(', '));
 const misNl = [...Object.keys(NL), ...NL_PATRONEN.map((p) => p[0])].filter((k) => !nlGebruikt.has(k));
+const ongebruikt = Object.keys(DE_FR_ES).filter((en) => !NL[en] && !NL_KERN[en] && !NL_PATRONEN.some((p) => p[1].includes(JSON.stringify(en))));
+if (ongebruikt.length) console.warn(`let op: ${ongebruikt.length} tekst(en) in talen.mjs zonder Nederlandse tegenhanger:\n  ` + ongebruikt.join('\n  '));
 if (misNl.length) console.warn(`let op: ${misNl.length} vertaling(en) niet gevonden in de bron:\n  ` + misNl.join('\n  '));
 
 // 3. De kinderlaag en de leerbrug erbij.
-for (const f of ['kind.js', 'kind.css', 'brug.js', 'bron.html']) fs.copyFileSync(path.join(hier, 'src', f), path.join(pub, f));
+for (const f of ['kind.js', 'kind.css', 'brug.js', 'bron.html', 'bron.js']) fs.copyFileSync(path.join(hier, 'src', f), path.join(pub, f));
 fs.copyFileSync(brug, path.join(pub, 'leerbrug.js'));
 const idx = path.join(pub, 'index.html');
 let html = fs.readFileSync(idx, 'utf8');

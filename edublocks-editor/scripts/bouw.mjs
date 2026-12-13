@@ -1,5 +1,5 @@
 // Bouwt public/: bundelt src/ + bron/edublocks met esbuild naar public/editor.js en kopieert Blockly (EduBlocks'
-// aangepaste pxt-blockly), de Nederlandse Blockly-teksten, Skulpt en de pictogrammen. Alles wat hier gekopieerd of
+// aangepaste pxt-blockly), de Blockly-teksten (en, nl, de, fr, es), Skulpt en de pictogrammen. Alles wat hier gekopieerd of
 // gebouwd wordt staat niet in git.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -48,7 +48,8 @@ const bundel = await esbuild.build({
 kopie(path.join(hier, 'bron/blockly/blockly_compressed.js'), path.join(pub, 'blockly/blockly_compressed.js'));
 kopie(path.join(hier, 'bron/blockly/python_compressed.js'), path.join(pub, 'blockly/python_compressed.js'));
 kopie(path.join(hier, 'bron/blockly/media'), path.join(pub, 'blockly/media'));
-for (const t of ['en', 'nl']) kopie(path.join(nm, `pxt-blockly/msg/js/${t}.js`), path.join(pub, `blockly/msg/${t}.js`));
+// Blockly's eigen teksten (menu's, 'Nieuwe variabele' …) voor elke taal van de editor; laad.js kiest er één.
+for (const t of ['en', 'nl', 'de', 'fr', 'es']) kopie(path.join(nm, `pxt-blockly/msg/js/${t}.js`), path.join(pub, `blockly/msg/${t}.js`));
 kopie(path.join(nm, 'skulpt/dist/skulpt.min.js'), path.join(pub, 'skulpt/skulpt.min.js'));
 kopie(path.join(nm, 'skulpt/dist/skulpt-stdlib.js'), path.join(pub, 'skulpt/skulpt-stdlib.js'));
 kopie(path.join(hier, 'bron/beeld'), path.join(pub, 'beeld'));

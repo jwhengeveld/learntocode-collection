@@ -19,7 +19,55 @@
   var frame = document.getElementById('makecode');
   var paneel = document.getElementById('flits');
   var params = new URLSearchParams(location.search);
-  var taal = /^[a-z]{2}(-[A-Z]{2})?$/.test(params.get('lang') || '') ? params.get('lang') : 'nl';
+  // De taal: ?lang= (zoals MakeCode zelf) of ?taal= (zoals de andere editors); de app kiest. Standaard Nederlands.
+  var taal = /^[a-z]{2}(-[A-Z]{2})?$/.test(params.get('lang') || '') ? params.get('lang') : /^(nl|en|de|fr|es)$/.test(params.get('taal') || '') ? params.get('taal') : 'nl';
+
+  /* De teksten van de wrapper zelf (het paneel bij het op de micro:bit zetten). MakeCode heeft zijn eigen vertalingen. */
+  var TEKSTEN = {
+    nl: {
+      naam: 'Mijn programma', kies: 'Kies je micro:bit', bewaar: 'Bewaar als bestand', sluit: 'Sluiten', bron: 'Bron en licenties',
+      geenUsb: 'Deze browser kan niet zelf met een micro:bit praten. Bewaar het programma en sleep het naar de micro:bit.',
+      bezig: 'Het programma gaat naar de micro:bit…', gelukt: 'Het programma staat op de micro:bit.',
+      koppelen: 'Sluit de micro:bit aan met een usb-kabel en kies hem.',
+      fout: 'Dat lukte niet. Haal de kabel eruit, steek hem er weer in en probeer het opnieuw.',
+    },
+    en: {
+      naam: 'My program', kies: 'Choose your micro:bit', bewaar: 'Save as file', sluit: 'Close', bron: 'Source and licences',
+      geenUsb: 'This browser cannot talk to a micro:bit by itself. Save the program and drag it onto the micro:bit.',
+      bezig: 'The program is going to the micro:bit…', gelukt: 'The program is on the micro:bit.',
+      koppelen: 'Connect the micro:bit with a USB cable and choose it.',
+      fout: 'That did not work. Unplug the cable, plug it in again and try again.',
+    },
+    de: {
+      naam: 'Mein Programm', kies: 'Wähle deinen micro:bit', bewaar: 'Als Datei speichern', sluit: 'Schließen', bron: 'Quellcode und Lizenzen',
+      geenUsb: 'Dieser Browser kann nicht selbst mit einem micro:bit sprechen. Speichere das Programm und zieh es auf den micro:bit.',
+      bezig: 'Das Programm kommt auf den micro:bit…', gelukt: 'Das Programm ist auf dem micro:bit.',
+      koppelen: 'Schließ den micro:bit mit einem USB-Kabel an und wähle ihn aus.',
+      fout: 'Das hat nicht geklappt. Zieh das Kabel heraus, steck es wieder ein und versuch es noch einmal.',
+    },
+    fr: {
+      naam: 'Mon programme', kies: 'Choisis ta micro:bit', bewaar: 'Enregistrer le fichier', sluit: 'Fermer', bron: 'Code source et licences',
+      geenUsb: 'Ce navigateur ne peut pas parler tout seul à une micro:bit. Enregistre le programme et fais-le glisser sur la micro:bit.',
+      bezig: 'Le programme part vers la micro:bit…', gelukt: 'Le programme est sur la micro:bit.',
+      koppelen: 'Branche la micro:bit avec un câble USB et choisis-la.',
+      fout: 'Ça n’a pas marché. Débranche le câble, rebranche-le et réessaie.',
+    },
+    es: {
+      naam: 'Mi programa', kies: 'Elige tu micro:bit', bewaar: 'Guardar como archivo', sluit: 'Cerrar', bron: 'Código fuente y licencias',
+      geenUsb: 'Este navegador no puede hablar solo con una micro:bit. Guarda el programa y arrástralo a la micro:bit.',
+      bezig: 'El programa va a la micro:bit…', gelukt: 'El programa está en la micro:bit.',
+      koppelen: 'Conecta la micro:bit con un cable USB y elígela.',
+      fout: 'No ha funcionado. Desconecta el cable, vuelve a conectarlo e inténtalo otra vez.',
+    },
+  };
+  var T = TEKSTEN[taal.slice(0, 2)] || TEKSTEN.en;
+  document.documentElement.lang = taal.slice(0, 2);
+  paneel.querySelector('.kies').textContent = T.kies;
+  paneel.querySelector('.bewaar').textContent = T.bewaar;
+  paneel.querySelector('.sluit').textContent = T.sluit;
+  paneel.querySelector('.sluit').setAttribute('aria-label', T.sluit);
+  var bronLink = document.querySelector('a.bron');
+  if (bronLink) bronLink.textContent = T.bron;
 
   var sjabloon = null; // het lege blokkenproject van de micro:bit (sjabloon.json, uit de bouw)
   var huidig = null; // {header, text}: het project zoals de editor het laatst bewaarde
@@ -44,7 +92,7 @@
   function kopVoor(naam, bestanden) {
     var nu = Date.now();
     return {
-      target: 'microbit', targetVersion: '', name: naam || 'Mijn programma', meta: {},
+      target: 'microbit', targetVersion: '', name: naam || T.naam, meta: {},
       editor: bestanden['main.blocks'] != null ? 'blocksprj' : 'tsprj',
       pubId: '', pubCurrent: false, _rev: null, id: uuid(), recentUse: Math.floor(nu / 1000),
       modificationTime: Math.floor(nu / 1000), cloudUserId: null, cloudCurrent: false, cloudVersion: null,
@@ -64,7 +112,7 @@
   function leegProject() {
     var s = sjabloon || { config: { dependencies: { core: '*', radio: '*', microphone: '*' }, files: ['main.blocks', 'main.ts', 'README.md'] }, files: { 'main.blocks': '<xml xmlns="http://www.w3.org/1999/xhtml">\n  <block type="pxt-on-start"></block>\n  <block type="device_forever"></block>\n</xml>', 'main.ts': '\n', 'README.md': '' } };
     var cfg = JSON.parse(JSON.stringify(s.config));
-    cfg.name = 'Mijn programma';
+    cfg.name = T.naam;
     var b = Object.assign({}, s.files, { 'pxt.json': JSON.stringify(cfg, null, 4) });
     return { header: kopVoor(cfg.name, b), text: b };
   }
@@ -76,7 +124,7 @@
     var d = p.data || {};
     var b = bestandenVan(d.bestanden);
     if (b['main.blocks'] == null && b['main.ts'] == null) throw new Error('project zonder main.blocks of main.ts');
-    var naam = typeof d.naam === 'string' && d.naam ? d.naam.slice(0, 60) : 'Mijn programma';
+    var naam = typeof d.naam === 'string' && d.naam ? d.naam.slice(0, 60) : T.naam;
     var cfg;
     try { cfg = JSON.parse(b['pxt.json'] || 'null'); } catch (e) { cfg = null; }
     if (!cfg || typeof cfg !== 'object') cfg = JSON.parse(JSON.stringify(sjabloon ? sjabloon.config : { dependencies: { core: '*', radio: '*', microphone: '*' } }));
@@ -96,7 +144,7 @@
 
   function naarProject(h) {
     var b = bestandenVan(h && h.text);
-    return { editor: 'makecode', formaat: 'makecode', data: { naam: (h && h.header && h.header.name) || 'Mijn programma', bestanden: b } };
+    return { editor: 'makecode', formaat: 'makecode', data: { naam: (h && h.header && h.header.name) || T.naam, bestanden: b } };
   }
 
   function stuur(bericht) {
@@ -236,21 +284,21 @@
   function flits(hex, vraagOmApparaat) {
     laatsteHex = hex;
     if (!window.Flitser || !window.Flitser.kan) {
-      toon('geen-webusb', 'Deze browser kan niet zelf met een micro:bit praten. Bewaar het programma en sleep het naar de micro:bit.');
+      toon('geen-webusb', T.geenUsb);
       return Promise.resolve({ gelukt: false, reden: 'geen-webusb' });
     }
-    toon('bezig', 'Het programma gaat naar de micro:bit…', 0);
+    toon('bezig', T.bezig, 0);
     return window.Flitser.flits(hex.hex, {
       vraag: vraagOmApparaat,
-      opVoortgang: function (p) { toon('bezig', 'Het programma gaat naar de micro:bit…', p); },
+      opVoortgang: function (p) { toon('bezig', T.bezig, p); },
     }).then(function (r) {
       if (r.gelukt) {
-        toon('gelukt', 'Het programma staat op de micro:bit.');
+        toon('gelukt', T.gelukt);
         setTimeout(function () { if (paneel.dataset.stand === 'gelukt') toon(null); }, 4000);
       } else if (r.reden === 'koppelen') {
-        toon('koppelen', 'Sluit de micro:bit aan met een usb-kabel en kies hem.');
+        toon('koppelen', T.koppelen);
       } else {
-        toon('fout', 'Dat lukte niet. Haal de kabel eruit, steek hem er weer in en probeer het opnieuw.');
+        toon('fout', T.fout);
       }
       return r;
     });

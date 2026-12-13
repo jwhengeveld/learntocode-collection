@@ -45,7 +45,7 @@
     if (oud) { if (oud._weg) oud._weg(); else oud.remove(); }
     var f = document.createElement('iframe');
     f.setAttribute('sandbox', opties.modals ? 'allow-scripts allow-modals' : 'allow-scripts');
-    f.setAttribute('title', 'Voorvertoning');
+    f.setAttribute('title', window.TrinketTaal ? window.TrinketTaal.T('titel.voorvertoning') : 'Voorvertoning');
     f.setAttribute('referrerpolicy', 'no-referrer');
     if (opties.klasse) f.className = opties.klasse;
     var verstuurd = false;
@@ -58,7 +58,8 @@
     f.addEventListener('load', function () {
       if (verstuurd) return;
       verstuurd = true;
-      f.contentWindow.postMessage({ trinketVoorbeeld: 1, html: html, wacht: opties.wacht || 50, klik: opties.klik || [] }, '*');
+      // regelWoord: "(regel 3)" bij een JS-fout, in de taal van de editor (de voorvertoning kent ?taal= niet).
+      f.contentWindow.postMessage({ trinketVoorbeeld: 1, regelWoord: window.TrinketTaal ? window.TrinketTaal.T('web.regel') : 'regel', html: html, wacht: opties.wacht || 50, klik: opties.klik || [] }, '*');
     });
     f._weg = function () { window.removeEventListener('message', luister); f.remove(); };
     f.src = 'voorbeeld.html';

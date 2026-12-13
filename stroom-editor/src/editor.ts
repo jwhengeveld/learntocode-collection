@@ -12,6 +12,7 @@
 import {
   BAK_SOORTEN,
   CATEGORIEEN,
+  categorieNaam,
   categorieVan,
   type CategorieId,
   GEWOON,
@@ -31,6 +32,7 @@ import {
   legDeel,
   leesDoel,
   leesKring,
+  pastDeel,
   plekVan,
   puntenVan,
   simuleer,
@@ -42,10 +44,19 @@ import {
   type Kring,
   type Punt,
   type Soort,
+  type Taal,
   type Toestand,
   type Uitkomst,
   type Vorm,
 } from './kring';
+import { taalUitAdres, vertaal, type Sleutel } from './talen';
+
+/** De taal van de editor, uit het adres (`?taal=nl|en|de|fr|es`, anders nl). */
+const TAAL: Taal = taalUitAdres(location.search);
+const T = (sleutel: Sleutel, waarden?: Record<string, string | number>) => vertaal(TAAL, sleutel, waarden);
+document.documentElement.lang = TAAL;
+document.title = T('titel');
+document.getElementById('app')?.setAttribute('aria-label', T('appLabel'));
 
 const NS = 'http://www.w3.org/2000/svg';
 const CEL = 64;
@@ -151,6 +162,8 @@ const px = (p: Punt) => [RAND + p[0] * CEL, RAND + p[1] * CEL] as const;
 const lengteVanBak = (b: BakSoort) => (b.startsWith('draad') ? Number(b.slice(5)) - 1 : 2);
 const soortVanBak = (b: BakSoort): Soort => (b.startsWith('draad') ? 'draad' : (b as Soort));
 const hoofd = (t: string) => t[0].toUpperCase() + t.slice(1);
+/** De naam van een soort uit de bak in de taal van de editor. */
+const naamBak = (b: BakSoort) => bakNaam(b, false, TAAL);
 
 function overInBak(b: BakSoort): number {
   if (!s.bak) return Infinity;
@@ -497,7 +510,7 @@ function tekenDeel(d: Deel, u: Uitkomst | null, til: number, namen: Map<string, 
   const gekozen = s.gekozen === plek;
   const vast = s.vast.includes(plek);
   const naam = namen.get(plek);
-  g.setAttribute('aria-label', `${hoofd(bakNaam(bakSoort(d)))}${naam ? ` ${naam}` : ''}${vast ? ', ligt vast' : ''}`);
+  g.setAttribute('aria-label', `${hoofd(naamBak(bakSoort(d)))}${naam ? ` ${naam}` : ''}${vast ? T('ligtVast') : ''}`);
   if (aan() && (d.soort === 'knop' || d.soort === 'aanraak')) g.setAttribute('aria-pressed', String(dicht));
   const h = plat() ? 0 : til;
   const [bx, by] = [mx, my - h];
@@ -631,13 +644,13 @@ function vinger(x: number, y: number): SVGElement {
   ]);
 }
 function magneetje(x: number, y: number): SVGElement {
-  return svg('g', { class: 'magneetje', role: 'button', tabindex: 0, 'aria-label': s.wereld.magneet ? 'Magneet: ligt bij de schakelaar' : 'Magneet: sleep hem naar de magneetschakelaar' }, [
+  return svg('g', { class: 'magneetje', role: 'button', tabindex: 0, 'aria-label': s.wereld.magneet ? T('magneetBij') : T('magneetSleep') }, [
     svg('rect', { x: x - 24, y: y - 24, width: 48, height: 48, fill: 'transparent' }),
     svg('path', { d: `M${x - 14} ${y + 14} V${y - 2} A14 14 0 0 1 ${x + 14} ${y - 2} V${y + 14}`, fill: 'none', stroke: '#9aa5b5', 'stroke-width': 11 }),
     svg('rect', { x: x - 19.5, y: y + 6, width: 11, height: 10, fill: '#c0392b' }),
     svg('rect', { x: x + 8.5, y: y + 6, width: 11, height: 10, fill: '#2f5fb3' }),
-    tekst(x - 14, y + 30, 'N', 'pool', { 'text-anchor': 'middle' }),
-    tekst(x + 14, y + 30, 'Z', 'pool', { 'text-anchor': 'middle' }),
+    tekst(x - 14, y + 30, T('poolNoord'), 'pool', { 'text-anchor': 'middle' }),
+    tekst(x + 14, y + 30, T('poolZuid'), 'pool', { 'text-anchor': 'middle' }),
   ]);
 }
 
@@ -645,30 +658,30 @@ function magneetje(x: number, y: number): SVGElement {
 
 const app = document.getElementById('app')!;
 const balk = el('div', { class: 'balk' });
-const standKnoppen = el('div', { class: 'wissel', role: 'group', 'aria-label': 'Stand' });
-const knopBouwen = el('button', { class: 'slab', type: 'button', 'data-stand': 'bouwen' }, 'Bouwen');
-const knopProbeer = el('button', { class: 'slab', type: 'button', 'data-stand': 'uitproberen', 'data-qa': 'aan' }, 'Uitproberen');
+const standKnoppen = el('div', { class: 'wissel', role: 'group', 'aria-label': T('stand') });
+const knopBouwen = el('button', { class: 'slab', type: 'button', 'data-stand': 'bouwen' }, T('bouwen'));
+const knopProbeer = el('button', { class: 'slab', type: 'button', 'data-stand': 'uitproberen', 'data-qa': 'aan' }, T('uitproberen'));
 standKnoppen.append(knopBouwen, knopProbeer);
-const weergaveKnoppen = el('div', { class: 'wissel', role: 'group', 'aria-label': 'Weergave' });
-const knopPlaat = el('button', { class: 'slab', type: 'button', 'data-weergave': 'bouwplaat' }, 'Bouwplaat');
-const knopSchema = el('button', { class: 'slab', type: 'button', 'data-weergave': 'schema' }, 'Schema');
+const weergaveKnoppen = el('div', { class: 'wissel', role: 'group', 'aria-label': T('weergave') });
+const knopPlaat = el('button', { class: 'slab', type: 'button', 'data-weergave': 'bouwplaat' }, T('bouwplaat'));
+const knopSchema = el('button', { class: 'slab', type: 'button', 'data-weergave': 'schema' }, T('schema'));
 weergaveKnoppen.append(knopPlaat, knopSchema);
-const knopStroom = el('button', { class: 'slab', type: 'button', 'data-qa': 'stroom' }, 'Laat de stroom zien');
-const knopGeluid = el('button', { class: 'slab', type: 'button', 'data-qa': 'geluid' }, 'Geluid');
-const knopLeeg = el('button', { class: 'slab', type: 'button' }, 'Leeg bord');
-const knopTerug = el('button', { class: 'slab klein', type: 'button', 'aria-label': 'Ongedaan maken (Ctrl+Z)', title: 'Ongedaan maken (Ctrl+Z)', 'data-qa': 'ongedaan' }, '\u21B6');
-const knopVooruit = el('button', { class: 'slab klein', type: 'button', 'aria-label': 'Opnieuw (Shift+Ctrl+Z)', title: 'Opnieuw (Shift+Ctrl+Z)', 'data-qa': 'opnieuw' }, '\u21B7');
-const geschiedKnoppen = el('div', { class: 'wissel', role: 'group', 'aria-label': 'Geschiedenis' });
+const knopStroom = el('button', { class: 'slab', type: 'button', 'data-qa': 'stroom' }, T('toonStroom'));
+const knopGeluid = el('button', { class: 'slab', type: 'button', 'data-qa': 'geluid' }, T('geluid'));
+const knopLeeg = el('button', { class: 'slab', type: 'button' }, T('leegBord'));
+const knopTerug = el('button', { class: 'slab klein', type: 'button', 'aria-label': T('ongedaan'), title: T('ongedaan'), 'data-qa': 'ongedaan' }, '\u21B6');
+const knopVooruit = el('button', { class: 'slab klein', type: 'button', 'aria-label': T('opnieuw'), title: T('opnieuw'), 'data-qa': 'opnieuw' }, '\u21B7');
+const geschiedKnoppen = el('div', { class: 'wissel', role: 'group', 'aria-label': T('geschiedenis') });
 geschiedKnoppen.append(knopTerug, knopVooruit);
 balk.append(standKnoppen, weergaveKnoppen, knopStroom, knopGeluid, geschiedKnoppen, knopLeeg);
 const wereldBalk = el('div', { class: 'balk wereld', hidden: '' });
 const werk = el('div', { class: 'werk' });
-const bakEl = el('div', { class: 'bak', role: 'listbox', 'aria-label': 'Onderdelen' });
+const bakEl = el('div', { class: 'bak', role: 'listbox', 'aria-label': T('onderdelen') });
 const bordVak = el('div', { class: 'bordvak' });
-const bord = svg('svg', { class: 'bord', role: 'application', 'aria-label': 'Grondplaat' }) as SVGSVGElement;
+const bord = svg('svg', { class: 'bord', role: 'application', 'aria-label': T('grondplaat') }) as SVGSVGElement;
 bordVak.appendChild(bord);
 // De werkbalk van het gekozen onderdeel: zwevend bij het onderdeel, in het bordvak.
-const deelBalk = el('div', { class: 'deelbalk', role: 'toolbar', 'aria-label': 'Onderdeel', hidden: '' });
+const deelBalk = el('div', { class: 'deelbalk', role: 'toolbar', 'aria-label': T('onderdeel'), hidden: '' });
 bordVak.appendChild(deelBalk);
 const aankondiging = el('div', { class: 'alleen-voorlezen', role: 'status', 'aria-live': 'polite' });
 const melding = el('div', { class: 'melding', role: 'status', 'aria-live': 'polite' });
@@ -677,10 +690,10 @@ werk.append(bakEl, bordVak);
 app.append(balk, wereldBalk, werk, melding, verslag, aankondiging);
 
 const WERELD: { sleutel: keyof Toestand; soort: Soort; aan: string; uit: string }[] = [
-  { sleutel: 'knop', soort: 'knop', aan: 'Laat de knop los', uit: 'Druk de knop in' },
-  { sleutel: 'magneet', soort: 'magneet', aan: 'Haal de magneet weg', uit: 'Leg de magneet erbij' },
-  { sleutel: 'vinger', soort: 'aanraak', aan: 'Haal je vinger weg', uit: 'Leg je vinger erop' },
-  { sleutel: 'licht', soort: 'sensor', aan: 'Hou je hand ervoor', uit: 'Haal je hand weg' },
+  { sleutel: 'knop', soort: 'knop', aan: T('knopAan'), uit: T('knopUit') },
+  { sleutel: 'magneet', soort: 'magneet', aan: T('magneetAan'), uit: T('magneetUit') },
+  { sleutel: 'vinger', soort: 'aanraak', aan: T('vingerAan'), uit: T('vingerUit') },
+  { sleutel: 'licht', soort: 'sensor', aan: T('lichtAan'), uit: T('lichtUit') },
 ];
 
 /** Een klein icoon per categorie (wit op het gekleurde rondje), zodat je ze niet alleen aan de kleur herkent. */
@@ -761,30 +774,30 @@ function tekenBak() {
   bakEl.removeAttribute('role');
   bakEl.hidden = aan();
   const cats = CATEGORIEEN.map((c) => ({ c, soorten: c.soorten.filter(inBak) })).filter((x) => x.soorten.length > 0);
-  const balkEl = el('div', { class: 'cat-balk', role: 'group', 'aria-label': 'Categorieën' });
-  const lijst = el('div', { class: 'bak-lijst', role: 'listbox', 'aria-label': 'Onderdelen' });
+  const balkEl = el('div', { class: 'cat-balk', role: 'group', 'aria-label': T('categorieen') });
+  const lijst = el('div', { class: 'bak-lijst', role: 'listbox', 'aria-label': T('onderdelen') });
   const knoppen: HTMLButtonElement[] = [];
   for (const { c, soorten } of cats) {
     const kat = el('button', { class: 'cat', type: 'button', 'data-cat': c.id, style: `--cat:${c.kleur}` });
     const rond = el('span', { class: 'cat-rond' });
     rond.appendChild(catIcoon(c.id));
-    kat.append(rond, el('span', { class: 'cat-naam' }, c.naam));
+    kat.append(rond, el('span', { class: 'cat-naam' }, categorieNaam(c.id, TAAL)));
     kat.addEventListener('click', () => {
       const kop = lijst.querySelector<HTMLElement>(`[data-kop="${c.id}"]`);
       if (kop) lijst.scrollTo({ top: kop.offsetTop, behavior: rustig() ? 'auto' : 'smooth' });
     });
     knoppen.push(kat);
     balkEl.appendChild(kat);
-    lijst.appendChild(el('div', { class: 'bak-kop', 'data-kop': c.id, style: `--cat:${c.kleur}` }, c.naam));
+    lijst.appendChild(el('div', { class: 'bak-kop', 'data-kop': c.id, style: `--cat:${c.kleur}` }, categorieNaam(c.id, TAAL)));
     for (const b of soorten) {
       const over = overInBak(b);
       const kaart = el('button', { class: `slab bakdeel${s.keuze === b ? ' gekozen' : ''}`, type: 'button', role: 'option', 'aria-selected': String(s.keuze === b), 'data-bak': b, style: `--cat:${c.kleur}` });
       kaart.appendChild(miniBlok(b));
       const tekstEl = el('span', { class: 'kaart-tekst' });
-      tekstEl.appendChild(el('span', { class: 'naam' }, hoofd(bakNaam(b))));
+      tekstEl.appendChild(el('span', { class: 'naam' }, hoofd(naamBak(b))));
       // Alleen tellen als er echt weinig zijn; anders is het ruis.
       const beperkt = over !== Infinity && (s.bak?.[b] ?? 0) + (s.vastTel?.get(b) ?? 0) <= 9;
-      if (beperkt) tekstEl.appendChild(el('span', { class: 'tel' }, over <= 0 ? 'op' : `nog ${over}`));
+      if (beperkt) tekstEl.appendChild(el('span', { class: 'tel' }, over <= 0 ? T('op') : T('nog', { n: over })));
       kaart.appendChild(tekstEl);
       if (s.labels[b]) kaart.appendChild(el('span', { class: 'label' }, s.labels[b]!));
       if (over <= 0) kaart.setAttribute('disabled', '');
@@ -958,7 +971,7 @@ function teken() {
         const [cx, cy] = px(p);
         if (isBegin) bord.appendChild(svg('circle', { cx, cy, r: 16, class: 'begin' }));
         if (isDoel) bord.appendChild(svg('circle', { cx, cy, r: 16, class: 'doel' }));
-        const vlak = svg('circle', { cx, cy, r: 28, class: 'tik', 'data-punt': `${k}${r}`, role: 'button', 'aria-label': `punt ${k + 1}, ${r + 1}` });
+        const vlak = svg('circle', { cx, cy, r: 28, class: 'tik', 'data-punt': `${k}${r}`, role: 'button', 'aria-label': T('punt', { k: k + 1, r: r + 1 }) });
         vlak.addEventListener('click', () => tikPunt(p));
         bord.appendChild(vlak);
       }
@@ -984,7 +997,7 @@ function tekenBalken(u: Uitkomst | null, namen: Map<string, string>) {
   knopStroom.classList.toggle('gekozen', s.toonStroom);
   knopGeluid.hidden = !aan() || !s.kring.delen.some((d) => d.soort === 'zoemer');
   knopGeluid.setAttribute('aria-pressed', String(s.geluid));
-  knopGeluid.textContent = s.geluid ? 'Geluid staat aan' : 'Geluid staat uit';
+  knopGeluid.textContent = s.geluid ? T('geluidAan') : T('geluidUit');
   knopLeeg.hidden = aan();
   // De wereld: alleen knoppen voor wat er ligt (ook voor wie niet kan slepen of vasthouden).
   wereldBalk.replaceChildren();
@@ -1014,31 +1027,31 @@ function tekenBalken(u: Uitkomst | null, namen: Map<string, string>) {
       s.fout ||
       (s.keuze
         ? s.beginPunt
-          ? 'Tik op een omcirkeld punt: daar komt het andere eind.'
-          : `Tik op het punt waar ${bakNaam(s.keuze)} begint.`
+          ? T('tikEind')
+          : T('tikBegin', { naam: naamBak(s.keuze), Naam: hoofd(naamBak(s.keuze)) })
         : s.kring.delen.length
-          ? 'Tik op een onderdeel om het te draaien of weg te halen. Wil je zien wat er gebeurt? Kies Uitproberen.'
-          : 'Kies een onderdeel en leg het op de plaat.');
+          ? T('tikDeel')
+          : T('kies'));
     if (s.fout) melding.className = 'melding fout';
     return;
   }
   if (u.kortsluiting) {
-    melding.textContent = 'Kortsluiting: de stroom neemt de korte weg van plus naar min, langs geen enkel lampje. De batterij wordt warm. Ga terug naar Bouwen en zoek die korte weg.';
+    melding.textContent = T('kortsluiting');
     melding.className = 'melding fout';
   } else if (u.ledTeVeel.length) {
-    melding.textContent = 'Een LED krijgt veel te veel stroom en gaat stuk. Zet er een weerstand voor.';
+    melding.textContent = T('ledStuk');
     melding.className = 'melding fout';
-  } else melding.textContent = s.toonStroom ? 'Druk, schuif en kijk wat er gebeurt. De stroom loopt van de plus naar de min.' : 'Druk, schuif en kijk wat er gebeurt.';
+  } else melding.textContent = s.toonStroom ? T('probeerStroom') : T('probeer');
   for (const d of s.kring.delen) {
     const x = u.per[plekVan(d)];
     if (!x) continue;
     let w = '';
-    if (x.licht) w = x.stuk ? 'gaat stuk' : x.sper ? 'houdt de stroom tegen' : x.licht === 'uit' ? 'is uit' : x.licht === 'fel' ? 'brandt fel' : 'brandt zwak';
-    else if (d.soort === 'motor') w = x.draait ? `draait ${x.draait === 'rechts' ? 'rechtsom' : 'linksom'}` : 'staat stil';
-    else if (d.soort === 'zoemer') w = x.zoemt ? 'zoemt' : 'is stil';
+    if (x.licht) w = x.stuk ? T('gaatStuk') : x.sper ? T('houdtTegen') : x.licht === 'uit' ? T('isUit') : x.licht === 'fel' ? T('brandtFel') : T('brandtZwak');
+    else if (d.soort === 'motor') w = x.draait ? T(x.draait === 'rechts' ? 'draaitRechts' : 'draaitLinks') : T('staatStil');
+    else if (d.soort === 'zoemer') w = x.zoemt ? T('zoemt') : T('isStil');
     else continue;
     const naam = namen.get(plekVan(d));
-    verslag.appendChild(el('li', {}, `${hoofd(bakNaam(bakSoort(d)))}${naam ? ` ${naam}` : ''}: ${w}`));
+    verslag.appendChild(el('li', {}, T('regel', { naam: `${hoofd(naamBak(bakSoort(d)))}${naam ? ` ${naam}` : ''}`, wat: w })));
   }
 }
 
@@ -1053,7 +1066,9 @@ function knop(t: string, doe: () => void) {
 const terugStapel: Deel[][] = [];
 const vooruitStapel: Deel[][] = [];
 const MAX_STAPPEN = 60;
-const naamVan = (d: Deel) => hoofd(bakNaam(bakSoort(d)));
+const naamVan = (d: Deel) => hoofd(naamBak(bakSoort(d)));
+/** Een zin over een deel: {Naam} met hoofdletter, {naam} klein (fr/es zetten de naam achter een dubbele punt). */
+const overDeel = (sleutel: Sleutel, d: Deel) => T(sleutel, { Naam: naamVan(d), naam: naamBak(bakSoort(d)) });
 function zeg(t: string) {
   aankondiging.textContent = '';
   // Een nieuwe tekst, ook als hij hetzelfde is als de vorige: anders leest een schermlezer hem niet opnieuw voor.
@@ -1081,7 +1096,7 @@ function ongedaan(terug = true) {
   s.kring.delen = vorig;
   if (s.gekozen && !vorig.some((d) => plekVan(d) === s.gekozen)) s.gekozen = null;
   gewijzigd();
-  zeg(terug ? 'Ongedaan gemaakt' : 'Opnieuw gedaan');
+  zeg(terug ? T('ongedaanGemaakt') : T('opnieuwGedaan'));
   teken();
   houFocus();
 }
@@ -1096,7 +1111,7 @@ function vervang(oud: Deel, nieuw: Deel, wat = '') {
   wijzig(s.kring.delen.map((x) => (x === oud ? nieuw : x)), wat, nieuw);
 }
 function haalWeg(d: Deel) {
-  wijzig(s.kring.delen.filter((x) => x !== d), `${naamVan(d)} weggehaald`);
+  wijzig(s.kring.delen.filter((x) => x !== d), overDeel('weggehaald', d));
 }
 const zonder = (d: Deel): Kring => ({ ...s.kring, delen: s.kring.delen.filter((x) => x !== d) });
 /** Een deel op een andere plek, met dezelfde stand. */
@@ -1126,34 +1141,34 @@ function draaiKwart(d: Deel) {
   if (s.vast.includes(plekVan(d))) return;
   const n = gedraaid(d);
   if (!n) {
-    s.fout = `${naamVan(d)} past hier niet als je hem draait. Schuif hem eerst wat op.`;
+    s.fout = overDeel('draaiPastNiet', d);
     zeg(s.fout);
     return teken();
   }
-  vervang(d, n, `${naamVan(d)} gedraaid`);
+  vervang(d, n, overDeel('gedraaid', d));
 }
 function spiegel(d: Deel) {
   if (!MET_KANT.includes(d.soort) || s.vast.includes(plekVan(d))) return;
-  vervang(d, draaiDeel(d), `${naamVan(d)} omgedraaid: de plus zit nu aan de andere kant`);
+  vervang(d, draaiDeel(d), overDeel('omgedraaid', d));
 }
 function verschuif(d: Deel, dk: number, dr: number) {
   if (s.vast.includes(plekVan(d))) return;
   const n = verschoven(d, dk, dr);
   if (!kanErbij(zonder(d), n)) {
-    s.fout = 'Daar past het niet.';
+    s.fout = T('daarPastNiet');
     zeg(s.fout);
     return teken();
   }
-  vervang(d, n, `${naamVan(d)} verplaatst`);
+  vervang(d, n, overDeel('verplaatst', d));
 }
 function kopieer(d: Deel) {
   const b = bakSoort(d);
   if (overInBak(b) <= 0) return;
   for (const [dk, dr] of OM.slice(1)) {
     const n = verschoven(d, dk, dr);
-    if (kanErbij(s.kring, n)) return wijzig([...s.kring.delen, n], `${naamVan(d)} gekopieerd`, n);
+    if (kanErbij(s.kring, n)) return wijzig([...s.kring.delen, n], overDeel('gekopieerd', d), n);
   }
-  s.fout = 'Er is geen plek vlak ernaast voor een kopie.';
+  s.fout = T('geenPlekKopie');
   zeg(s.fout);
   teken();
 }
@@ -1172,15 +1187,15 @@ function tekenWerkbalk() {
     b.addEventListener('click', doe);
     deelBalk.appendChild(b);
   };
-  deelBalk.setAttribute('aria-label', `${naamVan(d)}: wat wil je doen?`);
-  if (vast) deelBalk.appendChild(el('span', { class: 'wat' }, 'Dit onderdeel ligt vast.'));
+  deelBalk.setAttribute('aria-label', overDeel('watWilJe', d));
+  if (vast) deelBalk.appendChild(el('span', { class: 'wat' }, T('ligtVastZin')));
   else {
-    knopje('Draai', 'Draai een kwartslag (R)', () => draaiKwart(d), 'draai');
-    if (MET_KANT.includes(d.soort)) knopje('Spiegel', 'Draai de plus en de min om (F)', () => spiegel(d), 'spiegel');
+    knopje(T('draai'), T('draaiUitleg'), () => draaiKwart(d), 'draai');
+    if (MET_KANT.includes(d.soort)) knopje(T('spiegel'), T('spiegelUitleg'), () => spiegel(d), 'spiegel');
   }
-  if (d.soort === 'schakelaar') knopje(d.stand === '1' ? 'Zet open' : 'Zet dicht', d.stand === '1' ? 'Zet de schakelaar open' : 'Zet de schakelaar dicht', () => vervang(d, draaiDeel(d), d.stand === '1' ? 'Schakelaar open' : 'Schakelaar dicht'), 'schakel');
-  if (!vast && overInBak(bakSoort(d)) > 0) knopje('Kopie', 'Leg er nog een naast', () => kopieer(d), 'kopie');
-  if (!vast) knopje('Weg', 'Haal weg (Delete)', () => haalWeg(d), 'weg');
+  if (d.soort === 'schakelaar') knopje(d.stand === '1' ? T('zetOpen') : T('zetDicht'), d.stand === '1' ? T('zetOpenUitleg') : T('zetDichtUitleg'), () => vervang(d, draaiDeel(d), d.stand === '1' ? T('schakelaarOpen') : T('schakelaarDicht')), 'schakel');
+  if (!vast && overInBak(bakSoort(d)) > 0) knopje(T('kopie'), T('kopieUitleg'), () => kopieer(d), 'kopie');
+  if (!vast) knopje(T('weg'), T('wegUitleg'), () => haalWeg(d), 'weg');
   deelBalk.hidden = false;
   // Boven het onderdeel, of eronder als er boven geen plek is; binnen het bordvak.
   requestAnimationFrame(() => {
@@ -1207,7 +1222,8 @@ function tikPunt(p: Punt) {
       // Zeg waarom het hier niet kan: meestal ligt er al iets.
       const l = lengteVanBak(s.keuze);
       const proef = ([[l, 0], [-l, 0], [0, l], [0, -l]] as const).map(([dk, dr]) => legDeel(soortVanBak(s.keuze!), p, [p[0] + dk, p[1] + dr]));
-      s.fout = proef.map((d) => waaromNietErbij(s.kring, d)).find((x) => x && !x.startsWith('Zo past')) ?? 'Hier past het niet. Kies een ander punt.';
+      const past = (d: Deel) => pastDeel(d.soort, d.van, d.naar, s.kring.breed, s.kring.hoog);
+      s.fout = proef.filter(past).map((d) => waaromNietErbij(s.kring, d, TAAL)).find((x) => x) ?? T('hierPastNiet');
       return teken();
     }
     if (kan.length === 1) return leg(p, kan[0]);
@@ -1220,8 +1236,8 @@ function tikPunt(p: Punt) {
   }
   const d = legDeel(soortVanBak(s.keuze), s.beginPunt, p);
   if (!kanErbij(s.kring, d)) {
-    s.fout = waaromNietErbij(s.kring, d) ?? 'Het andere eind moet op een omcirkeld punt.';
-    if (s.fout.startsWith('Zo past')) s.fout = 'Het andere eind moet op een omcirkeld punt.';
+    // Past het niet op de plaat (scheef, te ver), dan de uitleg over het omcirkelde punt; anders wat er al ligt.
+    s.fout = (pastDeel(d.soort, d.van, d.naar, s.kring.breed, s.kring.hoog) && waaromNietErbij(s.kring, d, TAAL)) || T('andereEind');
     return teken();
   }
   leg(s.beginPunt, p);
@@ -1239,7 +1255,7 @@ function leg(a: Punt, b: Punt) {
   if (overInBak(soortB) <= 0) s.keuze = null;
   s.fout = '';
   gewijzigd();
-  zeg(`${naamVan(d)} gelegd`);
+  zeg(overDeel('gelegd', d));
   teken();
 }
 
@@ -1374,10 +1390,10 @@ bord.addEventListener('pointerdown', (e) => {
     setTimeout(() => (netGesleept = false), 0);
     tekenSpook(null, true);
     const verplaatst = plekVan(n) !== plekVan(d);
-    if (m.type === 'pointerup' && ok && verplaatst) return vervang(d, n, `${naamVan(d)} verplaatst`);
+    if (m.type === 'pointerup' && ok && verplaatst) return vervang(d, n, overDeel('verplaatst', d));
     if (!verplaatst) return teken();
     // Terugveren: het deel glijdt terug naar zijn plek.
-    s.fout = m.type === 'pointerup' ? 'Daar past het niet. Het onderdeel ging terug.' : '';
+    s.fout = m.type === 'pointerup' ? T('terugGeveerd') : '';
     if (s.fout) zeg(s.fout);
     if (rustig()) return teken();
     g.classList.add('veert');
@@ -1507,7 +1523,7 @@ function zetStand(stand: StandNaam) {
   teken();
   if (stand === 'uitproberen' && was !== 'uitproberen') {
     const u = uitkomst()!;
-    const fout = u.kortsluiting ? 'kortsluiting' : u.ledTeVeel.length ? 'een LED gaat stuk' : '';
+    const fout = u.kortsluiting ? T('foutKortsluiting') : u.ledTeVeel.length ? T('foutLed') : '';
     for (const f of uitgevoerdLuisteraars) f(fout ? { ok: false, fout: { regel: null, tekst: fout } } : { ok: true });
   }
 }
@@ -1529,7 +1545,7 @@ knopGeluid.addEventListener('click', () => {
   s.geluid = !s.geluid;
   teken();
 });
-knopLeeg.addEventListener('click', () => wijzig(s.kring.delen.filter((d) => s.vast.includes(plekVan(d))), 'Het bord is leeg'));
+knopLeeg.addEventListener('click', () => wijzig(s.kring.delen.filter((d) => s.vast.includes(plekVan(d))), T('bordLeeg')));
 knopTerug.addEventListener('click', () => ongedaan(true));
 knopVooruit.addEventListener('click', () => ongedaan(false));
 
@@ -1589,7 +1605,7 @@ const StroomEditor = {
     const { breed, hoog, delen } = s.kring;
     const doelen = (Array.isArray(doelenIn) ? doelenIn : []).map(leesDoel);
     if (doelen.some((d) => !d)) throw new Error('een doel klopt niet');
-    const per = doelen.map((d) => ({ tekst: doelTekst(d!, s.namen), gehaald: doelGehaald(d!, delen, breed, hoog) }));
+    const per = doelen.map((d) => ({ tekst: doelTekst(d!, s.namen, TAAL), gehaald: doelGehaald(d!, delen, breed, hoog) }));
     const u = simuleer(breed, hoog, delen, GEWOON);
     const veilig = alleToestanden(delen).every((t) => {
       const x = simuleer(breed, hoog, delen, t);
@@ -1610,6 +1626,8 @@ const StroomEditor = {
   opGewijzigd: (f: (k: Kring) => void) => gewijzigdLuisteraars.push(f),
   opUitgevoerd: (f: (u: { ok: boolean; fout?: { regel: null; tekst: string } }) => void) => uitgevoerdLuisteraars.push(f),
   isLed,
+  /** De taal van de editor (uit `?taal=`). */
+  taal: () => TAAL,
 };
 (window as unknown as { StroomEditor: typeof StroomEditor }).StroomEditor = StroomEditor;
 
