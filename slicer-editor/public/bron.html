@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="nl"><head><meta charset="utf-8"><title>Broncode en licenties: slicer</title>
+<style>body{font-family:system-ui,sans-serif;max-width:44rem;margin:3rem auto;padding:0 1rem;line-height:1.5;color:#172c49}code{font-size:.92em}li{margin:.25rem 0}</style></head>
+<body>
+<h1>Broncode en licenties</h1>
+<p>Deze pagina maakt van een 3D-ontwerp een printklaar bestand (G-code, en voor Bambu Lab een <code>.gcode.3mf</code>). Alles gebeurt in je eigen browser: er gaat geen ontwerp naar een server, er zijn geen trackers en er wordt niets van een andere site geladen.</p>
+
+<h2>De rekenkern</h2>
+<p>Het slicen doet de rekenkern van <strong>Bambu Studio</strong> (libslic3r, versie 02.08.02.61), als WebAssembly gebouwd door het project <a href="https://github.com/gantry3d/slicer-engine-wasm">slicer-engine-wasm</a>, release <a href="https://github.com/gantry3d/slicer-engine-wasm/releases/tag/v0.2.0">v0.2.0</a>, ongewijzigd. Licentie: <strong>AGPL-3.0</strong>. Bambu Studio is van Bambu Lab en is gebaseerd op PrusaSlicer (Prusa Research) en Slic3r (Alessandro Ranellucci), allemaal AGPL-3.0.</p>
+<ul>
+<li>De bestanden op deze site: <a href="engine/bambu-engine.mjs">engine/bambu-engine.mjs</a>, <a href="engine/bambu-engine-worker.mjs">engine/bambu-engine-worker.mjs</a>, <a href="engine/bambu-engine-core.mjs">engine/bambu-engine-core.mjs</a>, <code>engine/engine-st.mjs</code>, <code>engine/engine-st.wasm</code>, <code>engine/profiles.tar</code> (de systeemprofielen van Bambu Lab), met <a href="engine/manifest.json">manifest.json</a> en <a href="engine/SHA256SUMS">SHA256SUMS</a>.</li>
+<li>De volledige bijbehorende broncode (Bambu Studio op de vaste commit plus het bouwrecept en de patches): <a href="https://github.com/gantry3d/slicer-engine-wasm/releases/download/v0.2.0/source.tar.gz">source.tar.gz bij release v0.2.0</a>, en de repository <a href="https://github.com/gantry3d/slicer-engine-wasm">github.com/gantry3d/slicer-engine-wasm</a>. Bambu Studio zelf: <a href="https://github.com/bambulab/BambuStudio/tree/v02.08.02.61">github.com/bambulab/BambuStudio (v02.08.02.61)</a>.</li>
+</ul>
+
+<h2>Printerprofielen van andere merken</h2>
+<p>Voor Prusa, Creality, Flashforge en UltiMaker komen de instellingen uit de profielen van <a href="https://github.com/OrcaSlicer/OrcaSlicer/tree/v2.5.3/resources/profiles">OrcaSlicer v2.5.3</a> (AGPL-3.0), platgeslagen tot één instelling per printer en kwaliteit (<code>profielen/*.json</code>). Wat we daarbij aanpassen zodat Bambu Studio's kern ze leest, staat in <code>scripts/profielen.mjs</code>: lijnbreedtes van procenten naar millimeters, <code>marlin2</code> wordt <code>marlin</code>, en een paar G-code-variabelen die alleen OrcaSlicer kent.</p>
+
+<h2>Onze eigen code</h2>
+<p>De pagina zelf (inlezen van 3MF en STL, de printplaat, het project voor de rekenkern, het <code>.gcode.3mf</code>-bestand, het lagenvoorbeeld, Bambuddy) is eigen code onder de <strong>AGPL-3.0</strong>, net als het deel dat we meeleveren. De bron staat in de map <code>slicer-editor/</code> van <a href="https://github.com/jwhengeveld/learntocode-collection">github.com/jwhengeveld/learntocode-collection</a>; de gebundelde versie op deze site is <a href="slicer.js">slicer.js</a>. De brug naar de app, <a href="leerbrug.js">leerbrug.js</a>, is MIT.</p>
+<ul>
+<li><a href="https://github.com/101arrowz/fflate">fflate</a> 0.8.2 (zip lezen en schrijven), MIT, Copyright (c) 2023 Arjun Barrett.</li>
+</ul>
+
+<h2>Merken</h2>
+<p>Deze slicer is niet verbonden aan Bambu Lab, Prusa Research, Creality, Flashforge, UltiMaker, OrcaSlicer of Bambuddy. De namen van printers en programma's zijn van hun eigenaars en worden alleen gebruikt om te zeggen voor welke printer een bestand is.</p>
+</body></html>

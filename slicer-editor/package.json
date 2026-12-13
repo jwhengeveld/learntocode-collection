@@ -1,0 +1,15 @@
+{
+  "name": "slicer-editor",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "license": "AGPL-3.0-only",
+  "scripts": {
+    "bouw": "node scripts/bouw.mjs",
+    "test": "node scripts/bouw.mjs && node test/test.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "fflate": "0.8.2"
+  }
+}

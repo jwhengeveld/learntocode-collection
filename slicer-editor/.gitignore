@@ -1,0 +1,9 @@
+node_modules/
+bron/
+public/engine/
+public/profielen/
+public/slicer.js
+public/worker.js
+public/leerbrug.js
+spike/
+test/uit/

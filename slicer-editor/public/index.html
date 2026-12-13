@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="nl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Slicer: printklaar maken</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="slicer.css">
+</head>
+<body>
+  <div class="app">
+    <aside class="links" aria-label="Ontwerpen">
+      <h2>Ontwerpen</h2>
+      <p class="hulp" id="hulp-links">Sleep een ontwerp naar de printplaat, of sleep hier 3MF- of STL-bestanden heen.</p>
+      <ul id="ontwerpen" class="ontwerpen"></ul>
+      <label class="knop zacht kies">Bestanden kiezen…<input type="file" id="kies" accept=".stl,.3mf" multiple hidden></label>
+    </aside>
+
+    <main class="midden">
+      <div class="tabs" role="tablist">
+        <button role="tab" id="tab-plaat" aria-selected="true">Printplaat</button>
+        <button role="tab" id="tab-lagen" aria-selected="false" disabled>Lagen</button>
+        <span class="plaatmaat" id="plaatmaat"></span>
+      </div>
+      <div class="doek" id="doek-houder">
+        <canvas id="plaat" aria-label="Printplaat van boven"></canvas>
+        <div class="gereedschap" id="gereedschap" hidden>
+          <span id="gekozen-naam"></span>
+          <button class="knop klein" id="draai" title="Draai een kwartslag (R)">Draai</button>
+          <button class="knop klein" id="eraf" title="Haal van de plaat (Delete)">Van de plaat</button>
+        </div>
+      </div>
+      <div class="lagenbalk" id="lagenbalk" hidden>
+        <label for="laag">Laag <span id="laagnr"></span></label>
+        <input type="range" id="laag" min="1" max="1" value="1">
+      </div>
+      <p class="melding" id="melding" role="status" aria-live="polite"></p>
+    </main>
+
+    <aside class="rechts" aria-label="Printer en printen">
+      <h2>Printer</h2>
+      <label class="veld">Printer
+        <select id="printer"></select>
+      </label>
+      <p class="hulp" id="printer-hulp"></p>
+      <label class="veld">Materiaal
+        <select id="materiaal" disabled><option>PLA</option></select>
+      </label>
+      <fieldset class="veld">
+        <legend>Kwaliteit</legend>
+        <label><input type="radio" name="kwaliteit" value="standaard" checked> Standaard</label>
+        <label><input type="radio" name="kwaliteit" value="fijn"> Fijn (trager)</label>
+      </fieldset>
+      <label class="schakel"><input type="checkbox" id="steun"> Ondersteuning</label>
+      <label class="schakel"><input type="checkbox" id="rand"> Rand (brim)</label>
+
+      <div class="acties">
+        <button class="knop zacht" id="schik">Zet alles erop</button>
+        <button class="knop hoofd" id="slice">Maak printklaar</button>
+      </div>
+      <div class="voortgang" id="voortgang" hidden>
+        <div class="balk"><div id="voortgang-balk"></div></div>
+        <span id="voortgang-tekst"></span>
+      </div>
+      <div class="uitkomst" id="uitkomst" hidden>
+        <p><strong id="tijd"></strong> printen, <strong id="gram"></strong> PLA</p>
+        <p class="hulp" id="uitkomst-hulp"></p>
+        <button class="knop hoofd" id="bewaar">Bewaar</button>
+        <button class="knop link" id="bewaar-gcode" hidden>Alleen de G-code bewaren</button>
+        <details class="bambuddy" id="bambuddy" hidden>
+          <summary>Stuur naar de printer via Bambuddy</summary>
+          <div id="bambuddy-inhoud"></div>
+        </details>
+      </div>
+      <p class="voet"><a href="bron.html" target="_blank" rel="noopener">Bronnen en licenties</a></p>
+    </aside>
+  </div>
+  <script src="leerbrug.js"></script>
+  <script type="module" src="slicer.js"></script>
+</body>
+</html>
