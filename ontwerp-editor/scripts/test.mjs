@@ -127,7 +127,8 @@ try {
   assert.deepEqual(tegels, ['Blok', 'Gat (rond)', 'Tekst']);
   assert.equal(await fr.evaluate(() => window.dabble.editor.doc.name), 'Mijn ontwerp');
   assert.equal(await fr.evaluate(() => document.querySelector('.workspace-bar').offsetParent), null, 'laser/CNC-balk verborgen');
-  assert.equal(await fr.evaluate(() => document.querySelector('.kind-printer').textContent), 'Naar de printer');
+  assert.equal(await fr.evaluate(() => (() => { const b = document.querySelector('.kind-bestand'); b.click(); const i = document.querySelector('[data-qa="kind-printer"]'); const t = i.firstChild.textContent; const u = i.querySelector('small').textContent; b.click(); return { t, u }; })().t), 'Naar de printer…', 'Naar de printer staat in Bestand');
+  assert.equal(await fr.evaluate(() => document.querySelector('.save-state') && getComputedStyle(document.querySelector('.save-state')).display), 'none', 'in de app geen eigen opslagstand');
   stap('laad met beperk: drie vormen, Nederlands, rustige balk');
 
   // Alle vormen: categorieën, en een les mag ook vormen buiten de basis inzetten.
@@ -357,7 +358,7 @@ try {
 
   // Menu Bestand: in de app geen Nieuw ontwerp, wel openen, bewaren en een model toevoegen.
   const menuB = await fr.evaluate(() => { document.querySelector('.kind-bestand').click(); const m = [...document.querySelectorAll('.kind-menu button')].map((b) => b.firstChild.textContent); document.querySelector('.kind-menu').remove(); return m; });
-  assert.deepEqual(menuB, ['Open een ontwerp…', 'Bewaar als bestand', 'Voeg een 3D-model toe…']);
+  assert.deepEqual(menuB, ['Naar de printer…', 'Open een ontwerp…', 'Bewaar als bestand', 'Voeg een 3D-model toe…']);
   stap('menu Bestand');
 
   // In de klas print alleen de leerkracht (13-12-2026): geen printbestand voor het kind, wel "Stuur naar je leerkracht".
@@ -369,8 +370,8 @@ try {
       const oud = HTMLAnchorElement.prototype.click;
       HTMLAnchorElement.prototype.click = function () { if (this.download) { window.__downloads.push(this.download); return; } return oud.call(this); };
     });
-    await fr.evaluate(() => document.querySelector('.kind-printer').click());
-    const v = await fr.evaluate(() => ({ knoppen: [...document.querySelectorAll('.kind-venster button')].map((b) => b.textContent), tekst: document.querySelector('.kind-venster').innerText, titel: document.querySelector('.kind-printer').title }));
+    await fr.evaluate(() => window.OntwerpKind.api.naarDePrinter());
+    const v = await fr.evaluate(() => ({ knoppen: [...document.querySelectorAll('.kind-venster button')].map((b) => b.textContent), tekst: document.querySelector('.kind-venster').innerText, titel: (() => { const b = document.querySelector('.kind-bestand'); b.click(); const i = document.querySelector('[data-qa="kind-printer"]'); const t = i.firstChild.textContent; const u = i.querySelector('small').textContent; b.click(); return { t, u }; })().u }));
     assert.ok(!v.knoppen.includes('Bewaar het bestand') && v.knoppen.includes('Stuur naar je leerkracht'), v.knoppen.join());
     assert.ok(!/Je krijgt een bestand/.test(v.tekst), v.tekst);
     assert.match(v.titel, /stuur het naar je leerkracht/);
@@ -383,11 +384,11 @@ try {
     assert.equal(await fr.evaluate(() => !!document.querySelector('.kind-venster')), false, 'venster dicht na insturen');
     // menu Bestand: alleen het ontwerpbestand, geen printbestand
     const mb = await fr.evaluate(() => { document.querySelector('.kind-bestand').click(); const m = [...document.querySelectorAll('.kind-menu button')].map((b) => b.firstChild.textContent); document.querySelector('.kind-menu').remove(); return m; });
-    assert.ok(!mb.some((x) => /3MF|STL|printer/i.test(x)), mb.join());
+    assert.ok(!mb.some((x) => /3MF|STL|printbestand/i.test(x)), mb.join());
     assert.deepEqual(await fr.evaluate(() => window.__downloads), [], 'geen download');
     // terug naar zelf: dan wel weer het printbestand
     await vraag('instellingen', { printen: 'zelf' });
-    await fr.evaluate(() => document.querySelector('.kind-printer').click());
+    await fr.evaluate(() => window.OntwerpKind.api.naarDePrinter());
     assert.ok(await fr.evaluate(() => [...document.querySelectorAll('.kind-venster button')].some((b) => b.textContent === 'Bewaar het bestand')));
     await fr.evaluate(() => document.querySelector('.kind-venster').remove());
     stap('printen leerkracht: geen downloadknop, "Stuur naar je leerkracht" stuurt insturen {naam}; zelf: weer Bewaar het bestand');
@@ -396,7 +397,7 @@ try {
   // Printcontrole: zwevend, en te groot.
   await fr.evaluate(() => { const ed = window.dabble.editor; ed.select(ed.doc.nodes.map((n) => n.id)); ed.setPosition('z', 10); });
   assert.ok((await vraag('controleer')).print.problemen.includes('zweeft'));
-  await fr.evaluate(() => document.querySelector('.kind-printer').click());
+  await fr.evaluate(() => window.OntwerpKind.api.naarDePrinter());
   const venster = await fr.evaluate(() => document.querySelector('.kind-venster h2').textContent + ' | ' + document.querySelector('.kind-venster .kind-fout').textContent);
   assert.match(venster, /^Nog niet te printen \| Je ontwerp zweeft/);
   if (SHOTS) await p.screenshot({ path: path.join(SHOTS, 'ontwerp-zweeft.png') });
@@ -419,15 +420,15 @@ try {
   await pe.goto(`${ORIGIN}/ontwerp/?taal=en`, { waitUntil: 'networkidle0' });
   await pe.waitForFunction(() => window.dabble && window.dabble.designId && document.querySelector('.shape-tile'), { timeout: 30000 });
   const en = await pe.evaluate(() => ({
-    knop: document.querySelector('.kind-printer').textContent,
+    knop: (() => { const b = document.querySelector('.kind-bestand'); b.click(); const i = document.querySelector('[data-qa="kind-printer"]'); const t = i.firstChild.textContent; const u = i.querySelector('small').textContent; b.click(); return { t, u }; })().t,
     bestand: document.querySelector('.kind-bestand').textContent,
     tegels: [...document.querySelectorAll('.shape-tile')].slice(0, 3).map((t) => t.getAttribute('aria-label')),
     cat: document.querySelector('.side-filter option').textContent,
     lang: document.documentElement.lang,
     naam: window.dabble.editor.doc.name,
   }));
-  assert.deepEqual(en, { knop: 'To the printer', bestand: 'File', tegels: ['Box', 'Cylinder', 'Sphere'], cat: 'Basic shapes', lang: 'en', naam: 'My design' });
-  await pe.evaluate(() => { const ed = window.dabble.editor, S = window.dabbleLib.shapes; const n = S.nodeFromCatalog(S.CATALOG.find((e) => e.id === 'box')); ed.addNode(n); ed.select([n.id]); ed.setPosition('z', 10); document.querySelector('.kind-printer').click(); });
+  assert.deepEqual(en, { knop: 'To the printer…', bestand: 'File', tegels: ['Box', 'Cylinder', 'Sphere'], cat: 'Basic shapes', lang: 'en', naam: 'My design' });
+  await pe.evaluate(() => { const ed = window.dabble.editor, S = window.dabbleLib.shapes; const n = S.nodeFromCatalog(S.CATALOG.find((e) => e.id === 'box')); ed.addNode(n); ed.select([n.id]); ed.setPosition('z', 10); window.OntwerpKind.api.naarDePrinter(); });
   assert.match(await pe.evaluate(() => document.querySelector('.kind-venster').innerText), /Not ready to print yet[\s\S]*floats above the plate/);
   await pe.close();
   await ctx.close();
@@ -444,9 +445,9 @@ try {
     /* stukjes uit de patronen ('shapes', 'drag onto the workplane, …'): ook niet ín een langere tekst */
     const stukjes = patroonTeksten.flatMap(([en, nl]) => [en, nl]).filter((x) => x.length > 4);
     const VERWACHT = {
-      de: { printer: 'Zum Drucker', bestand: 'Datei', cat: 'Grundformen', tegels: ['Eigene Form zeichnen', 'Würfel', 'Zylinder', 'Kugel'], naam: 'Mein Design', titel: '3D-Design', kopie: 'Kopieren', venster: /^Noch nicht druckbar \| Dein Design schwebt/ },
-      fr: { printer: 'Vers l’imprimante', bestand: 'Fichier', cat: 'Formes de base', tegels: ['Dessiner ta forme', 'Cube', 'Cylindre', 'Sphère'], naam: 'Ma création', titel: 'Création 3D', kopie: 'Copier', venster: /^Pas encore prêt à imprimer \| Ta création flotte/ },
-      es: { printer: 'A la impresora', bestand: 'Archivo', cat: 'Formas básicas', tegels: ['Dibujar tu forma', 'Cubo', 'Cilindro', 'Esfera'], naam: 'Mi diseño', titel: 'Diseño 3D', kopie: 'Copiar', venster: /^Todavía no se puede imprimir \| Tu diseño flota/ },
+      de: { printer: 'Zum Drucker…', bestand: 'Datei', cat: 'Grundformen', tegels: ['Eigene Form zeichnen', 'Würfel', 'Zylinder', 'Kugel'], naam: 'Mein Design', titel: '3D-Design', kopie: 'Kopieren', venster: /^Noch nicht druckbar \| Dein Design schwebt/ },
+      fr: { printer: 'Vers l’imprimante…', bestand: 'Fichier', cat: 'Formes de base', tegels: ['Dessiner ta forme', 'Cube', 'Cylindre', 'Sphère'], naam: 'Ma création', titel: 'Création 3D', kopie: 'Copier', venster: /^Pas encore prêt à imprimer \| Ta création flotte/ },
+      es: { printer: 'A la impresora…', bestand: 'Archivo', cat: 'Formas básicas', tegels: ['Dibujar tu forma', 'Cubo', 'Cilindro', 'Esfera'], naam: 'Mi diseño', titel: 'Diseño 3D', kopie: 'Copiar', venster: /^Todavía no se puede imprimir \| Tu diseño flota/ },
     };
     for (const taal of TALEN) {
       const k = TALEN.indexOf(taal);
@@ -461,7 +462,7 @@ try {
       await pt.waitForFunction(() => window.dabble && window.dabble.designId && document.querySelector('.shape-tile'), { timeout: 30000 });
       const v = VERWACHT[taal];
       const kop = await pt.evaluate(() => ({
-        printer: document.querySelector('.kind-printer').textContent,
+        printer: (() => { const b = document.querySelector('.kind-bestand'); b.click(); const i = document.querySelector('[data-qa="kind-printer"]'); const t = i.firstChild.textContent; const u = i.querySelector('small').textContent; b.click(); return { t, u }; })().t,
         bestand: document.querySelector('.kind-bestand').textContent,
         cat: document.querySelector('.side-filter option').textContent,
         tegels: [...document.querySelectorAll('.shape-tile')].slice(0, 4).map((t) => t.getAttribute('aria-label')),
@@ -512,10 +513,10 @@ try {
       await pt.evaluate(() => document.querySelector('.kind-bestand').click());
       await neem('menu Bestand');
       await pt.evaluate(() => document.querySelector('.kind-menu').remove());
-      await pt.evaluate(() => document.querySelector('.kind-printer').click());
+      await pt.evaluate(() => window.OntwerpKind.api.naarDePrinter());
       await neem('naar de printer');
       await pt.evaluate(() => document.querySelector('.kind-venster').remove());
-      await pt.evaluate(() => { const ed = window.dabble.editor; ed.select(ed.doc.nodes.map((n) => n.id)); ed.setPosition('z', 10); document.querySelector('.kind-printer').click(); });
+      await pt.evaluate(() => { const ed = window.dabble.editor; ed.select(ed.doc.nodes.map((n) => n.id)); ed.setPosition('z', 10); window.OntwerpKind.api.naarDePrinter(); });
       assert.match(await pt.evaluate(() => document.querySelector('.kind-venster h2').textContent + ' | ' + document.querySelector('.kind-venster .kind-fout').textContent), v.venster);
       await neem('printcontrole');
       if (SHOTS) await pt.screenshot({ path: path.join(SHOTS, `ontwerp-${taal}.png`) });

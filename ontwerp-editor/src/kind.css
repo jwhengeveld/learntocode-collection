@@ -5,7 +5,9 @@
 .ontwerp-kind .kind-weg,
 .ontwerp-kind .workspace-bar,
 .ontwerp-kind .topbar > .logo,
-.ontwerp-kind .topbar > button:not(.kind-printer):not(.kind-bestand),
+.ontwerp-kind .topbar > button:not(.kind-bestand),
+/* In de app bewaart de app (de wolk in de kop); de stand van de editor zelf zou verwarren. */
+.ontwerp-kind.kind-in-app .save-state,
 .ontwerp-kind .topbar > .segmented,
 .ontwerp-kind .topbar > .sep,
 .ontwerp-kind .side-tabs,
@@ -20,18 +22,6 @@
 .ontwerp-kind .topbar { gap: 10px; padding-left: 14px; }
 .ontwerp-kind .design-name { font-size: 15px; font-weight: 600; max-width: 260px; }
 
-.ontwerp-kind .kind-printer {
-  margin-left: auto;
-  background: var(--kind-navy);
-  color: #fff;
-  border: 0;
-  border-radius: 8px;
-  padding: 8px 16px;
-  font: 600 14px/1.2 system-ui, -apple-system, 'Segoe UI', sans-serif;
-  cursor: pointer;
-}
-.ontwerp-kind .kind-printer:hover { filter: brightness(1.15); }
-.ontwerp-kind .kind-printer:focus-visible { outline: 3px solid #8fb3ff; outline-offset: 2px; }
 
 /* Gereedschap met een woord erbij: een kind leest liever dan dat het een pictogram raadt. */
 .ontwerp-kind .toolbar button .kind-label { margin-left: 6px; font-size: 13px; }
@@ -68,13 +58,12 @@
 /* De paarse balk van Digitaal erboven (merkbalk.js): de editor neemt de rest van de hoogte. */
 body.merkbalk-boven #app { flex: 1; min-height: 0; height: auto; }
 
-/* Menu Bestand: een rustige knop naast Naar de printer. */
+/* Menu Bestand: een rustige knop rechts; Naar de printer staat erin (15-12-2026). */
 .ontwerp-kind .kind-bestand {
   border: 1px solid #c9d0de; background: #fff; color: #1b2233; border-radius: 8px; padding: 7px 14px;
   font: 600 14px/1.2 system-ui, -apple-system, 'Segoe UI', sans-serif; cursor: pointer;
 }
 .ontwerp-kind .kind-bestand:hover { background: #f5f7fb; }
-.ontwerp-kind .kind-printer { margin-left: 0; }
 .ontwerp-kind .topbar .kind-bestand { margin-left: auto; }
 .kind-menu {
   position: fixed; z-index: 9998; min-width: 250px; display: flex; flex-direction: column; gap: 2px; padding: 6px;

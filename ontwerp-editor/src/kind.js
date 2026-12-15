@@ -124,6 +124,10 @@
     'Even laden…': ['Loading…', 'Einen Moment…', 'Chargement…', 'Cargando…'],
     'Bestand': ['File', 'Datei', 'Fichier', 'Archivo'],
     'Naar de printer': ['To the printer', 'Zum Drucker', 'Vers l’imprimante', 'A la impresora'],
+    'Naar de printer…': ['To the printer…', 'Zum Drucker…', 'Vers l’imprimante…', 'A la impresora…'],
+    'Controleer je ontwerp en stuur het naar je leerkracht': ['Check your design and send it to your teacher', 'Prüfe dein Design und schick es an deine Lehrkraft', 'Vérifie ta création et envoie-la à ton enseignant', 'Revisa tu diseño y envíalo a tu profe'],
+    'Open uit Mijn werk…': ['Open from My work…', 'Aus Meine Werke öffnen…', 'Ouvrir depuis Mes travaux…', 'Abrir de Mis trabajos…'],
+    'Je ontwerpen die vanzelf bewaard zijn': ['Your designs that were saved for you', 'Deine Designs, die von selbst gespeichert wurden', 'Tes créations enregistrées toutes seules', 'Tus diseños que se guardaron solos'],
     'Controleer je ontwerp en bewaar het als bestand voor de 3D-printer': ['Check your design and save it as a file for the 3D printer', 'Prüfe dein Design und speichere es als Datei für den 3D-Drucker', 'Vérifie ta création et enregistre-la comme fichier pour l’imprimante 3D', 'Revisa tu diseño y guárdalo como archivo para la impresora 3D'],
     'De naam van je ontwerp': ['The name of your design', 'Der Name deines Designs', 'Le nom de ta création', 'El nombre de tu diseño'],
     'Nieuw ontwerp': ['New design', 'Neues Design', 'Nouvelle création', 'Diseño nuevo'],
@@ -380,6 +384,8 @@
    * Het ontwerpbestand (.dabble) bewaren mag altijd.
    */
   var PRINTEN = 'zelf';
+  /* In de app met een galerij (15-12-2026): Bestand › Open uit Mijn werk… meldt `open-eigen`, de app toont de lijst. */
+  var EIGEN_WERK = false;
 
   /*
    * De kleuren van de klas: de filamenten die de leerkracht heeft (in de AMS, CFS of MMU, of op de plank). In het
@@ -626,7 +632,8 @@
     if (i.printer) { kiesPrinter(i.printer); vastGezet = true; }
     if (i.bestand === 'stl' || i.bestand === '3mf') BESTAND = i.bestand;
     if (i.modus === 'basis' || i.modus === 'gevorderd') zetModus(i.modus, true);
-    if (i.printen === 'leerkracht' || i.printen === 'zelf') { PRINTEN = i.printen; zetPrinterTitel(); }
+    if (i.printen === 'leerkracht' || i.printen === 'zelf') PRINTEN = i.printen;
+    if (typeof i.eigenWerk === 'boolean') EIGEN_WERK = i.eigenWerk;
     return { printer: Object.assign({}, printer), bestand: BESTAND, modus: modus, printen: PRINTEN, printers: PRINTERS.map(function (p) { return Object.assign({}, p); }), filamenten: FILAMENTEN.map(function (f) { return Object.assign({}, f); }) };
   }
 
@@ -669,22 +676,14 @@
       bk.addEventListener('click', function () { bestandMenu(bk); });
       bar.appendChild(bk);
     }
-    if (bar && !bar.querySelector('.kind-printer')) {
-      var b = document.createElement('button');
-      b.type = 'button';
-      b.className = 'kind-printer';
-      b.textContent = L('Naar de printer');
-      b.addEventListener('click', function () { naarDePrinter(); });
-      bar.appendChild(b);
-    }
-    zetPrinterTitel();
+    /* Naar de printer staat sinds 15-12-2026 in het menu Bestand, bij openen en bewaren (de eigenaar). */
+    document.documentElement.classList.toggle('kind-in-app', !los);
     if (app.nameInput) app.nameInput.title = L('De naam van je ontwerp');
     document.title = L('3D-ontwerpen');
   }
 
-  function zetPrinterTitel() {
-    var b = document.querySelector('.kind-printer');
-    if (b) b.title = PRINTEN === 'leerkracht' ? L('Controleer je ontwerp en stuur het naar je leerkracht') : L('Controleer je ontwerp en bewaar het als bestand voor de 3D-printer');
+  function printerUitleg() {
+    return PRINTEN === 'leerkracht' ? 'Controleer je ontwerp en stuur het naar je leerkracht' : 'Controleer je ontwerp en bewaar het als bestand voor de 3D-printer';
   }
 
   function labelOp(knop, tekst) {
@@ -761,11 +760,15 @@
       if (extra && extra.vink !== undefined) b.setAttribute('aria-checked', String(extra.vink));
       b.textContent = (extra && extra.vink ? '✓ ' : '') + L(tekst);
       if (extra && extra.uitleg) { var u = document.createElement('small'); u.textContent = L(extra.uitleg); b.appendChild(u); }
+      if (extra && extra.qa) b.setAttribute('data-qa', extra.qa);
       b.addEventListener('click', function () { m.remove(); doe(); });
       m.appendChild(b);
     };
     var lijn = function () { var l = document.createElement('hr'); m.appendChild(l); };
+    item('Naar de printer…', naarDePrinter, { uitleg: printerUitleg(), qa: 'kind-printer' });
+    lijn();
     if (los) item('Nieuw ontwerp', nieuwOntwerp);
+    if (EIGEN_WERK) item('Open uit Mijn werk…', function () { melden('open-eigen', {}); }, { uitleg: 'Je ontwerpen die vanzelf bewaard zijn', qa: 'kind-open-eigen' });
     item('Open een ontwerp…', openOntwerp, { uitleg: 'Een bestand dat eindigt op .dabble' });
     item('Bewaar als bestand', bewaarOntwerp, { uitleg: 'Om mee te nemen of door te sturen' });
     item('Voeg een 3D-model toe…', voegModelToe, { uitleg: 'STL, 3MF of OBJ' });
@@ -1288,6 +1291,7 @@
       instellingen: instellingen,
       uitkomst: uitkomst,
       bewaarOntwerp: bewaarOntwerp,
+      naarDePrinter: naarDePrinter,
       printbestand: printbestand,
       plaatje: plaatje,
       wijsElement: wijsElement,
