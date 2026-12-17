@@ -31,6 +31,18 @@ await esbuild.build({
   banner: { js: '/* Slicer van programmeren.oefenen.app. AGPL-3.0-only. Bron: slicer-editor/ in learntocode-collection; zie bron.html. */' },
   logLevel: 'warning',
 });
+/* De 3D-weergave apart (17-12-2026): three.js laadt pas als de leerkracht het tabblad 3D opent (`import('./drie.js')`). */
+await esbuild.build({
+  entryPoints: [path.join(hier, 'src/drie.js')],
+  bundle: true,
+  minify: true,
+  format: 'esm',
+  target: ['es2020', 'safari15'],
+  outfile: path.join(pub, 'drie.js'),
+  legalComments: 'none',
+  banner: { js: '/* 3D-weergave van de slicer. AGPL-3.0-only; three.js (MIT). Zie bron.html. */' },
+  logLevel: 'warning',
+});
 const grootte = (p) => fs.statSync(p).size;
 let totaal = 0;
 for (const f of fs.readdirSync(pub, { recursive: true })) {

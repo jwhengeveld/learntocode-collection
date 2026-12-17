@@ -1,7 +1,7 @@
 // De slicerpagina: ontwerpen links, de printplaat in het midden, printer en printen rechts.
 // Alles blijft in de browser: de rekenkern (Bambu Studio's, als WebAssembly) draait in een worker, er gaat niets naar
 // een server. Eigen code, AGPL-3.0 (zie bron.html).
-import { leesModel, centreer, omhullende, volume, gebruikteKleuren, delenVoorSlots } from './model.js';
+import { leesModel, centreer, omhullende, volume, gebruikteKleuren, delenVoorSlots, geschaald } from './model.js';
 import { controleer, schik, vormOpPlaat, draai, marges, torenPlek } from './plaat.js';
 import { maakProject, projectInstellingen } from './project.js';
 import { leesGcode } from './gcode.js';
@@ -306,6 +306,9 @@ function voegToe({ id, naam, titel, data, soort }) {
     naam: naam ? String(naam).replace(/\.(stl|3mf)$/i, '') : model.naam,
     titel: titel ? String(titel) : '',
     model,
+    /* Het ontwerp zoals het binnenkwam, en de maat (1 = 100 %): `zetSchaal` maakt er een geschaald model van. */
+    basis: model,
+    schaal: 1,
     hull: omhullende(model.tri),
     hoog: model.max[2],
     mm3: volume(model.tri),
@@ -321,6 +324,40 @@ function voegToe({ id, naam, titel, data, soort }) {
   staat.ontwerpen = staat.ontwerpen.filter((x) => x.id !== o.id).concat(o);
   koppelAlles();
   return o;
+}
+
+/* ------------------------------------------------------------------ maat */
+/*
+ * Schalen (17-12-2026, de eigenaar: "dat je in de slicer ook kunt schalen zodat een ontwerp op de plaat past"): het
+ * hele ontwerp groter of kleiner, in verhouding, om het midden en met de onderkant op de plaat. Alles daarna (de plaat,
+ * het project, de kern) werkt met het geschaalde model.
+ */
+function zetSchaal(o, s) {
+  s = Math.min(10, Math.max(0.05, Math.round(s * 100) / 100));
+  if (s === o.schaal) return;
+  o.schaal = s;
+  o.model = geschaald(o.basis, s);
+  o.hull = omhullende(o.model.tri);
+  o.hoog = o.model.max[2];
+  o.mm3 = volume(o.model.tri);
+  o.silhouet = maakSilhouet(o.model);
+  o.pastNiet = false;
+  vervalUitkomst();
+}
+/** De grootste maat waarop het ontwerp op een lege plaat past (liggend of een kwartslag gedraaid), met wat ruimte. */
+function grootstePassend(o) {
+  const b = bed();
+  const r = opties().rand ? 14 : 6;
+  const bw = b.max[0] - b.min[0] - r, bh = b.max[1] - b.min[1] - r;
+  const w = Math.max(1e-6, o.basis.max[0] - o.basis.min[0]), d = Math.max(1e-6, o.basis.max[1] - o.basis.min[1]), h = Math.max(1e-6, o.basis.max[2]);
+  const vlak = Math.max(Math.min(bw / w, bh / d), Math.min(bw / d, bh / w));
+  return Math.floor(Math.min(vlak, (b.hoog || Infinity) / h) * 0.97 * 100) / 100;
+}
+/* Zonder gekozen printer is er nog geen plaat om tegen te meten. */
+const teGroot = (o) => Boolean(staat.profiel) && grootstePassend(o) < o.schaal;
+/** Laat passen: kleiner tot het past; wat al past blijft zoals het is. */
+function laatPassen(o) {
+  zetSchaal(o, Math.min(o.schaal, grootstePassend(o)));
 }
 
 /** Het ontwerp van boven, eenmaal getekend (4 px per mm), zodat slepen vlot blijft. */
@@ -396,8 +433,31 @@ function tekenLijst() {
     const st = document.createElement('div');
     st.className = 'stand';
     const maat = `${Math.round(o.model.max[0] - o.model.min[0])} × ${Math.round(o.model.max[1] - o.model.min[1])} × ${Math.round(o.hoog)} mm`;
-    st.textContent = o.opPlaat ? (uit[o.id] && !uit[o.id].ok ? waaromNiet(uit[o.id]) : 'op de plaat') : o.pastNiet ? 'past niet meer' : maat;
+    st.textContent = (o.opPlaat ? (uit[o.id] && !uit[o.id].ok ? waaromNiet(uit[o.id]) : 'op de plaat') : o.pastNiet ? 'past niet meer' : maat) + (o.schaal !== 1 ? ` · ${Math.round(o.schaal * 100)} %` : '');
     tekst.appendChild(st);
+    /* Te groot voor de plaat: één knop die hem verkleint en erop zet. */
+    if (!o.opPlaat && teGroot(o)) {
+      const k = document.createElement('button');
+      k.type = 'button';
+      k.className = 'knop klein verklein';
+      k.textContent = `Verklein tot ${Math.round(grootstePassend(o) * 100)} % zodat het past`;
+      k.addEventListener('pointerdown', (e) => e.stopPropagation());
+      k.addEventListener('click', (e) => {
+        e.stopPropagation();
+        laatPassen(o);
+        zetOpPlaatVrij(o);
+        /* Geen plek naast wat er al ligt: de hele plaat opnieuw schikken. Past het samen nog niet, dan zegt de melding dat. */
+        if (!o.opPlaat) {
+          const ids = staat.ontwerpen.filter((x) => x.opPlaat || x === o).map((x) => x.id);
+          zetAllesErop(ids);
+          if (!o.opPlaat) {
+            staat.pastNietMeer = `${o.naam} past nu op een lege plaat, maar niet samen met de andere ontwerpen. Haal er een van de plaat, of maak voor ${o.naam} nog een printopdracht.`;
+            teken();
+          }
+        }
+      });
+      tekst.appendChild(k);
+    }
     li.append(c, tekst);
     li.addEventListener('pointerdown', (e) => startSleepUitLijst(e, o));
     li.addEventListener('dblclick', () => {
@@ -560,7 +620,15 @@ function teken() {
   $('slice').disabled = !!staat.printer?.nietInBrowser || !op || fouten > 0 || staat.bezig;
   const gk = staat.ontwerpen.find((o) => o.id === staat.gekozen && o.opPlaat);
   $('gereedschap').hidden = !gk;
-  if (gk) $('gekozen-naam').textContent = gk.naam;
+  if (gk) {
+    $('gekozen-naam').textContent = gk.naam;
+    if (document.activeElement !== $('schaal')) $('schaal').value = String(Math.round(gk.schaal * 100));
+    $('pas').hidden = !teGroot(gk);
+  }
+  if (staat.weergave === 'drie') {
+    $('gereedschap').hidden = true;
+    void toonDrie();
+  }
   tekenLijst();
   tekenKleuren();
 }
@@ -582,7 +650,9 @@ function zetAllesErop(ids = null, { stil = false } = {}) {
     Object.assign(o, { opPlaat: true, x: p.x, y: p.y, rot: p.rot });
   }
   for (const p of over) staat.ontwerpen.find((x) => x.id === p.id).pastNiet = true;
-  staat.pastNietMeer = over.length ? `Past niet meer: ${over.length} ${over.length === 1 ? 'ontwerp' : 'ontwerpen'} (${over.map((o) => o.naam).join(', ')}). Maak daarvoor nog een printopdracht.` : '';
+  staat.pastNietMeer = over.length
+    ? `Past niet meer: ${over.length} ${over.length === 1 ? 'ontwerp' : 'ontwerpen'} (${over.map((o) => o.naam).join(', ')}). ${over.some((p) => teGroot(staat.ontwerpen.find((x) => x.id === p.id))) ? 'Te groot voor deze plaat? Kies links "Verklein". ' : ''}Maak voor de rest nog een printopdracht.`
+    : '';
   vervalUitkomst();
   if (!stil) teken();
   return { geplaatst: geplaatst.map((p) => p.id), over: over.map((p) => p.id) };
@@ -911,10 +981,30 @@ function bewaarBestand(b) {
 }
 
 /* ------------------------------------------------------------------ lagen */
+/* ------------------------------------------------------------------ 3D */
+let drie = null;
+let drieLaden = null;
+/** De plaat in 3D (`src/drie.js`, apart gebouwd): pas bij de eerste keer geladen. */
+async function toonDrie() {
+  try {
+    if (!drie) {
+      drieLaden ??= import(new URL('./drie.js', import.meta.url).href).then((m) => (drie = m.maakDrie($('drie'))));
+      await drieLaden;
+    }
+  } catch {
+    meld('De 3D-weergave kon niet laden. Herlaad de pagina en probeer het opnieuw.', true);
+    return;
+  }
+  const fout = new Set(Object.entries(staat.controle || {}).filter(([, c]) => !c.ok).map(([id]) => id));
+  drie.toon({ bed: bed(), ontwerpen: staat.ontwerpen.filter((o) => o.opPlaat), fout });
+}
+
 function wissel(w) {
   staat.weergave = w;
   $('tab-plaat').setAttribute('aria-selected', String(w === 'plaat'));
+  $('tab-drie').setAttribute('aria-selected', String(w === 'drie'));
   $('tab-lagen').setAttribute('aria-selected', String(w === 'lagen'));
+  $('drie').hidden = w !== 'drie';
   $('lagenbalk').hidden = w !== 'lagen';
   teken();
 }
@@ -1021,7 +1111,9 @@ async function leesBestanden(lijst) {
     const { geplaatst, over } = schik(nieuw.map((o) => ({ ...o })), bed(), { rand: opties().rand, houd: op });
     for (const p of geplaatst) if (nieuw.find((o) => o.id === p.id)) Object.assign(staat.ontwerpen.find((o) => o.id === p.id), { opPlaat: true, x: p.x, y: p.y, rot: p.rot });
     for (const p of over) staat.ontwerpen.find((o) => o.id === p.id).pastNiet = true;
-    staat.pastNietMeer = over.length ? `Past niet meer: ${over.length} ${over.length === 1 ? 'ontwerp' : 'ontwerpen'} (${over.map((o) => o.naam).join(', ')}). Maak daarvoor nog een printopdracht.` : '';
+    staat.pastNietMeer = over.length
+    ? `Past niet meer: ${over.length} ${over.length === 1 ? 'ontwerp' : 'ontwerpen'} (${over.map((o) => o.naam).join(', ')}). ${over.some((p) => teGroot(staat.ontwerpen.find((x) => x.id === p.id))) ? 'Te groot voor deze plaat? Kies links "Verklein". ' : ''}Maak voor de rest nog een printopdracht.`
+    : '';
     vervalUitkomst();
     teken();
   }
@@ -1135,6 +1227,21 @@ async function start() {
   $('bewaar').addEventListener('click', async () => bewaarBestand(await printbestand('auto')));
   $('bewaar-gcode').addEventListener('click', async () => bewaarBestand(await printbestand('gcode')));
   $('tab-plaat').addEventListener('click', () => wissel('plaat'));
+  $('tab-drie').addEventListener('click', () => wissel('drie'));
+  /* Maat van het gekozen ontwerp (17-12-2026). */
+  $('schaal').addEventListener('change', () => {
+    const o = staat.ontwerpen.find((x) => x.id === staat.gekozen);
+    const p = Number($('schaal').value);
+    if (!o || !Number.isFinite(p) || p <= 0) return;
+    zetSchaal(o, p / 100);
+    teken();
+  });
+  $('pas').addEventListener('click', () => {
+    const o = staat.ontwerpen.find((x) => x.id === staat.gekozen);
+    if (!o) return;
+    laatPassen(o);
+    teken();
+  });
   $('tab-lagen').addEventListener('click', () => !$('tab-lagen').disabled && wissel('lagen'));
   $('laag').addEventListener('input', () => teken());
   $('draai').addEventListener('click', () => draaiGekozen(90));

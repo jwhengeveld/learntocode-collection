@@ -19,14 +19,18 @@
     <main class="midden">
       <div class="tabs" role="tablist">
         <button role="tab" id="tab-plaat" aria-selected="true">Printplaat</button>
+        <button role="tab" id="tab-drie" aria-selected="false" title="Bekijk de plaat van alle kanten: sleep om te draaien, scroll om te zoomen">3D</button>
         <button role="tab" id="tab-lagen" aria-selected="false" disabled>Lagen</button>
         <span class="plaatmaat" id="plaatmaat"></span>
       </div>
       <div class="doek" id="doek-houder">
         <canvas id="plaat" aria-label="Printplaat van boven"></canvas>
+        <div class="drie" id="drie" hidden></div>
         <div class="gereedschap" id="gereedschap" hidden>
           <span id="gekozen-naam"></span>
           <button class="knop klein" id="draai" title="Draai een kwartslag (R)">Draai</button>
+          <label class="maat" title="Maak het ontwerp groter of kleiner; de verhoudingen blijven gelijk">Maat <input type="number" id="schaal" min="5" max="1000" step="5" inputmode="numeric"> %</label>
+          <button class="knop klein" id="pas" title="Zo groot als het op de plaat past" hidden>Laat passen</button>
           <button class="knop klein" id="eraf" title="Haal van de plaat (Delete)">Van de plaat</button>
         </div>
       </div>

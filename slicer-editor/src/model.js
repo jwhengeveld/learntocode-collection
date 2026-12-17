@@ -248,6 +248,17 @@ export function omhullende(tri) {
   return onder.slice(0, -1).concat(boven.slice(0, -1));
 }
 
+/**
+ * Het model op een andere maat (1 = zoals ontworpen), in verhouding (17-12-2026). Een gecentreerd model blijft om het
+ * midden en met de onderkant op z = 0. Kleuren en delen horen per driehoek en blijven gelijk.
+ */
+export function geschaald(m, s) {
+  if (s === 1) return m;
+  const t = new Float32Array(m.tri.length);
+  for (let i = 0; i < t.length; i++) t[i] = m.tri[i] * s;
+  return metGrenzen({ ...m, tri: t });
+}
+
 /** Het model zo verschoven dat het midden van de grenzen op (0,0) ligt en de onderkant op z = 0. */
 export function centreer(m) {
   const cx = (m.min[0] + m.max[0]) / 2, cy = (m.min[1] + m.max[1]) / 2, cz = m.min[2];
