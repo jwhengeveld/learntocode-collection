@@ -23,6 +23,23 @@ const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
  *   objecten   [{id, naam, bbox: [x0,y0,x1,y1], oppervlak}] voor plate_1.json
  *   laaghoogte, spuitkop, bedType, kleur, eersteFilament (0-based: het eerste filament in de G-code)
  */
+/**
+ * De modelcode van een Bambu-printer (17-12-2026, op een echte P2S: "Fout 0500-4037: het vooringestelde apparaatmodel
+ * in het slice-bestand is incompatibel met het huidige apparaatmodel"). De rekenkern geeft in `printer_model_id` de
+ * naam ("Bambu Lab P2S"), maar Bambu Studio en de firmware gebruiken de code uit het machineprofiel (`model_id` in
+ * BBL/machine/Bambu Lab <model>.json). Onbekend: wat de kern gaf.
+ */
+export const BAMBU_MODEL_ID = {
+  'Bambu Lab A1 mini': 'N1',
+  'Bambu Lab A1': 'N2S',
+  'Bambu Lab P1S': 'C12',
+  'Bambu Lab P1P': 'C11',
+  'Bambu Lab X1 Carbon': 'BL-P001',
+  'Bambu Lab P2S': 'N7',
+  'Bambu Lab H2S': 'O1S',
+};
+export const modelIdVan = (naam) => BAMBU_MODEL_ID[naam] ?? naam ?? '';
+
 export function maakGcode3mf(a) {
   const si = a.info || {};
   const md5 = md5hex(a.gcode).toUpperCase();
@@ -37,7 +54,7 @@ export function maakGcode3mf(a) {
   </header>
   <plate>
     <metadata key="index" value="1"/>
-    <metadata key="printer_model_id" value="${esc(si.printer_model_id ?? '')}"/>
+    <metadata key="printer_model_id" value="${esc(modelIdVan(si.printer_model_id))}"/>
     <metadata key="nozzle_diameters" value="${esc(si.nozzle_diameters ?? a.spuitkop ?? '0.4')}"/>
     <metadata key="timelapse_type" value="0"/>
     <metadata key="prediction" value="${esc(si.prediction ?? '0')}"/>

@@ -182,7 +182,7 @@ try {
   const g = zip['Metadata/plate_1.gcode'];
   assert.equal(strFromU8(zip['Metadata/plate_1.gcode.md5']), crypto.createHash('md5').update(g).digest('hex').toUpperCase());
   const si = strFromU8(zip['Metadata/slice_info.config']);
-  assert.match(si, /key="printer_model_id" value="Bambu Lab A1 mini"/);
+  assert.match(si, /key="printer_model_id" value="N1"/);
   assert.equal((si.match(/<object identify_id=/g) || []).length, 4);
   for (let i = 1; i <= 4; i++) assert.ok(si.includes(`name="Leerling ${i}"`), 'object ' + i);
   assert.match(strFromU8(zip['Metadata/model_settings.config']), /key="gcode_file" value="Metadata\/plate_1.gcode"/);

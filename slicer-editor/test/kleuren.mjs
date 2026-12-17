@@ -120,6 +120,9 @@ for (const id of ['bambu-a1', 'bambu-p1s', 'creality-k1-cfs', 'creality-k2', 'pr
   // Bambu: het .gcode.3mf met de filamenten zoals Bambu Studio ze schrijft
   if (profiel.soort === 'bambu') {
     const g3 = unzipSync(maakGcode3mf({ gcode: new TextEncoder().encode(tekst), info: info.slice_info, instellingen: ps, objecten: [{ id: 'a', naam: 'sleutelhanger', bbox: [0, 0, 10, 10] }], eersteFilament: a.eersteFilament }));
+    /* De modelcode, niet de naam: anders weigert de printer het bestand (17-12-2026, P2S fout 0500-4037). */
+    const modelId = new TextDecoder().decode(g3['Metadata/slice_info.config']).match(/printer_model_id" value="([^"]*)"/)?.[1];
+    if (modelId && / /.test(modelId)) throw new Error(`${id}: printer_model_id is een naam (${modelId}), geen code`);
     const si = strFromU8(g3['Metadata/slice_info.config']);
     const fl = [...si.matchAll(/<filament id="(\d+)" tray_info_idx="([^"]*)" type="PLA" color="([^"]+)" used_m="([\d.]+)" used_g="([\d.]+)"/g)].map((x) => ({ id: +x[1], idx: x[2], kleur: x[3], g: +x[5] }));
     assert.deepEqual(fl.map((f) => [f.id, f.kleur]), [[1, '#FFFFFF'], [2, '#E53935'], [3, '#1E88E5']]);
