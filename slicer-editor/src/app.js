@@ -49,6 +49,7 @@ function opties() {
     steun: $('steun').checked,
     rand: $('rand').checked,
     spoelInVulling: $('spoel-vulling').checked,
+    eenKleur: $('een-kleur').checked,
   };
 }
 function zetOpties(o = {}) {
@@ -56,6 +57,7 @@ function zetOpties(o = {}) {
   if (o.steun != null) $('steun').checked = !!o.steun;
   if (o.rand != null) $('rand').checked = !!o.rand;
   if (o.spoelInVulling != null) $('spoel-vulling').checked = !!o.spoelInVulling;
+  if (o.eenKleur != null) $('een-kleur').checked = !!o.eenKleur;
 }
 
 /* ------------------------------------------------------------------ printer */
@@ -175,15 +177,20 @@ function koppelAlles() {
   }
 }
 /** Per ontwerp: welke sloten het gebruikt. */
+/*
+ * Print alles in één kleur (18-12-2026, de eigenaar): ook met een filamentwisselaar en ontwerpen in meer kleuren één
+ * filament, zonder wissels en zonder prime tower. Op een Bambu kies je bij "Pas het filament aan" welke spoel.
+ */
+const eenKleur = () => Boolean(staat.wisselSloten) && $('een-kleur').checked;
 function slotenVan(o) {
-  if (!staat.wisselSloten) return [1];
+  if (!staat.wisselSloten || eenKleur()) return [1];
   if (o.eenSlot) return [o.eenSlot];
   if (!o.kleuren?.length) return [1];
   return [...new Set(o.kleuren.map((k) => o.koppel?.[k.index] || 1))];
 }
 /** Wordt er in meer dan één filament geprint (of in één ander slot dan 1)? */
 function meerKleuren() {
-  if (!staat.wisselSloten) return false;
+  if (!staat.wisselSloten || eenKleur()) return false;
   const s = new Set(staat.ontwerpen.filter((o) => o.opPlaat).flatMap(slotenVan));
   return s.size > 1 || (s.size === 1 && !s.has(1));
 }
@@ -199,13 +206,16 @@ function tekenKleuren() {
     hulp.textContent = metKleur.length
       ? `${metKleur.length === 1 ? 'Eén ontwerp heeft' : metKleur.length + ' ontwerpen hebben'} meer kleuren. ${w ? `Zonder ${w.naam} wordt` : 'Deze printer heeft geen filamentwisselaar: dan wordt'} alles in één kleur geprint (het filament dat erin zit).`
       : w ? `Heeft de printer een ${w.naam}? Kies hem hier, dan print hij de kleuren van de ontwerpen.` : 'Deze printer print in één kleur.';
+  } else if (eenKleur()) {
+    hulp.textContent = `Alles wordt in één kleur geprint: geen wissels en geen prime tower.${isBambu() ? ' Op de printer kies je bij "Pas het filament aan" welke spoel.' : ''}`;
   } else {
     hulp.textContent = `Wat zit er in elk slot? Klik op een kleur om hem te veranderen. Ontwerpen met dezelfde kleur delen een slot.${meerKleuren() ? ' Achter op de plaat komt een prime tower (om te spoelen bij elke wissel).' : ''}`;
   }
+  $('een-kleur-rij').hidden = !n;
   // de sloten
   const ol = $('sloten');
   ol.textContent = '';
-  ol.hidden = !n;
+  ol.hidden = !n || eenKleur();
   const gebruikt = new Set(op.flatMap(slotenVan));
   for (let i = 1; i <= n; i++) {
     const li = document.createElement('li');
@@ -241,7 +251,7 @@ function tekenKleuren() {
   // per ontwerp: kleur -> slot, of het hele ontwerp in één slot
   const div = $('kleur-ontwerpen');
   div.textContent = '';
-  div.hidden = !n || !op.length;
+  div.hidden = !n || !op.length || eenKleur();
   for (const o of op) {
     const blok = document.createElement('div');
     blok.className = 'kleur-ontwerp';
@@ -911,7 +921,7 @@ function toonUitkomst() {
     }
     $('kleur-uitkomst').append(p1, ul);
   } else if (!$('kleur-uitkomst').hidden) {
-    $('kleur-uitkomst').textContent = staat.wisselSloten ? 'Alles in één slot geprint.' : 'In één kleur geprint (geen filamentwisselaar gekozen).';
+    $('kleur-uitkomst').textContent = eenKleur() ? 'In één kleur geprint (zo gekozen).' : staat.wisselSloten ? 'Alles in één slot geprint.' : 'In één kleur geprint (geen filamentwisselaar gekozen).';
   }
   $('bewaar').textContent = isBambu() ? 'Bewaar printbestand (.gcode.3mf)' : 'Bewaar G-code';
   $('bewaar-gcode').hidden = !isBambu();
@@ -1216,7 +1226,7 @@ async function start() {
     bewaarOpslag();
     teken();
   });
-  for (const el of document.querySelectorAll('input[name=kwaliteit], #steun, #rand, #spoel-vulling'))
+  for (const el of document.querySelectorAll('input[name=kwaliteit], #steun, #rand, #spoel-vulling, #een-kleur'))
     el.addEventListener('change', () => {
       vervalUitkomst();
       bewaarOpslag();
