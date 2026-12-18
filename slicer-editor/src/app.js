@@ -916,7 +916,7 @@ function toonUitkomst() {
   $('bewaar').textContent = isBambu() ? 'Bewaar printbestand (.gcode.3mf)' : 'Bewaar G-code';
   $('bewaar-gcode').hidden = !isBambu();
   $('uitkomst-hulp').textContent = isBambu()
-    ? 'Zet het bestand op de microSD-kaart of USB-stick van de printer en kies het op het scherm. Of open het in Bambu Studio en druk op Print.'
+    ? 'Zet het bestand op de microSD-kaart of USB-stick van de printer en kies het op het scherm: bij "Pas het filament aan" kies je welke spoel of welk AMS-slot elk filament krijgt. Of open het in Bambu Studio en druk op Print.'
     : `Zet het bestand op de SD-kaart of USB-stick van de ${staat.printer.naam}, of open het in het eigen printprogramma.`;
   $('bambuddy').hidden = !isBambu();
   $('tab-lagen').disabled = false;

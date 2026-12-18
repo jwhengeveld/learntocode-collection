@@ -40,6 +40,13 @@ export const BAMBU_MODEL_ID = {
 };
 export const modelIdVan = (naam) => BAMBU_MODEL_ID[naam] ?? naam ?? '';
 
+/*
+ * slice_info.config volgt Bambu Studio's `_add_slice_info_config_file_to_archive` (bbs_3mf.cpp), ook de velden voor
+ * één spuitkop (18-12-2026): extruder_type en nozzle_volume_type (0 = Direct Drive, Standard, zoals in het CONFIG-blok
+ * van de G-code), enable_filament_dynamic_map en has_filament_switcher, en per filament group_id, nozzle_diameter en
+ * volume_type. Met de lijst filamenten kiest de leerkracht op de printer zelf ("Pas het filament aan") welke spoel of
+ * welk AMS-slot elk filament krijgt.
+ */
 export function maakGcode3mf(a) {
   const si = a.info || {};
   const md5 = md5hex(a.gcode).toUpperCase();
@@ -54,6 +61,8 @@ export function maakGcode3mf(a) {
   </header>
   <plate>
     <metadata key="index" value="1"/>
+    <metadata key="extruder_type" value="0"/>
+    <metadata key="nozzle_volume_type" value="0"/>
     <metadata key="printer_model_id" value="${esc(modelIdVan(si.printer_model_id))}"/>
     <metadata key="nozzle_diameters" value="${esc(si.nozzle_diameters ?? a.spuitkop ?? '0.4')}"/>
     <metadata key="timelapse_type" value="0"/>
@@ -65,9 +74,11 @@ export function maakGcode3mf(a) {
     <metadata key="support_used" value="${si.support_used ? 'true' : 'false'}"/>
     <metadata key="label_object_enabled" value="${si.label_object_enabled ? 'true' : 'false'}"/>
     <metadata key="support_material_on_wipe_tower" value="false"/>
+    <metadata key="enable_filament_dynamic_map" value="false"/>
+    <metadata key="has_filament_switcher" value="false"/>
     <metadata key="filament_maps" value="${esc((si.filament_maps || [1]).join(' '))}"/>
 ${(si.objects || []).map((o) => `    <object identify_id="${esc(o.identify_id)}" name="${esc(o.name)}" skipped="${o.skipped ? 'true' : 'false'}" />`).join('\n')}
-${(si.filaments || []).map((x) => `    <filament id="${esc(x.id)}" tray_info_idx="${esc(x.tray_info_idx ?? '')}" type="${esc(x.type ?? 'PLA')}" color="${esc(x.color ?? '#FFFFFF')}" used_m="${Number(x.used_m ?? 0).toFixed(2)}" used_g="${Number(x.used_g ?? 0).toFixed(2)}" used_for_object="${x.used_for_object === false ? 'false' : 'true'}" used_for_support="${x.used_for_support ? 'true' : 'false'}" total_load_time="${Number(x.total_load_time ?? 0)}" total_unload_time="${Number(x.total_unload_time ?? 0)}" />`).join('\n')}
+${(si.filaments || []).map((x) => `    <filament id="${esc(x.id)}" tray_info_idx="${esc(x.tray_info_idx ?? '')}" type="${esc(x.type ?? 'PLA')}" color="${esc(x.color ?? '#FFFFFF')}" used_m="${Number(x.used_m ?? 0).toFixed(2)}" used_g="${Number(x.used_g ?? 0).toFixed(2)}" group_id="0" nozzle_diameter="${Number(si.nozzle_diameters ?? a.spuitkop ?? 0.4).toFixed(2)}" volume_type="Standard" used_for_object="${x.used_for_object === false ? 'false' : 'true'}" used_for_support="${x.used_for_support ? 'true' : 'false'}" total_load_time="${Number(x.total_load_time ?? 0)}" total_unload_time="${Number(x.total_unload_time ?? 0)}" />`).join('\n')}
 ${(si.warnings || []).map((w) => `    <warning msg="${esc(w.msg)}" level="${esc(w.level)}" error_code ="${esc(w.error_code)}"  />`).join('\n')}
   </plate>
 </config>
