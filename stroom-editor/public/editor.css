@@ -14,7 +14,7 @@ body { font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; color: var
 .wat { font-weight: 700; }
 .werk { display: flex; gap: 10px; align-items: flex-start; }
 /* De bak als blokkenpalet: links de categorieën, rechts één lijst met kopjes. */
-.bak { display: flex; gap: 0; width: 300px; flex: none; height: 70vh; max-height: 560px; border: 1px solid var(--lijn, #d6dde7); border-radius: 14px; background: #fff; overflow: hidden; }
+.bak { display: flex; gap: 0; width: 330px; flex: none; height: 70vh; max-height: 560px; border: 1px solid var(--lijn, #d6dde7); border-radius: 14px; background: #fff; overflow: hidden; }
 .cat-balk { display: flex; flex-direction: column; gap: 2px; width: 74px; flex: none; padding: 6px 2px; border-right: 1px solid #e3e8ef; overflow-y: auto; background: #f7f9fc; }
 .cat { display: flex; flex-direction: column; align-items: center; gap: 3px; min-height: 58px; padding: 5px 2px; border: 0; border-radius: 10px; background: none; font: inherit; color: #172c49; cursor: pointer; }
 .cat:hover { background: #eef2f8; }
@@ -31,7 +31,8 @@ body { font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; color: var
 .geest { position: fixed; z-index: 50; width: 90px; pointer-events: none; transform: translate(-50%, -50%); opacity: .9; filter: drop-shadow(0 4px 6px rgba(23,44,73,.3)); }
 .geest .mini { width: 90px; height: auto; }
 .bakdeel .mini { width: 70px; height: 34px; }
-.bakdeel .naam { font-size: 14px; line-height: 1.15; }
+.bakdeel .naam { font-size: 14px; line-height: 1.15; hyphens: auto; overflow-wrap: break-word; }
+.bakdeel .kaart-tekst { min-width: 0; }
 .bakdeel .tel { font-size: 12px; font-weight: 600; color: #5c6b82; }
 .bakdeel .label { font-size: 12px; border: 1px solid #8a97ab; border-radius: 4px; padding: 0 4px; justify-self: end; }
 .bordvak { flex: 1; min-width: 0; position: relative; }
@@ -99,6 +100,9 @@ body { font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; color: var
 /* Slepen, snappen en de zwevende werkbalk. */
 .bord .deel { touch-action: none; }
 .deel.zweeft { filter: drop-shadow(0 12px 10px rgba(23, 44, 73, .35)); cursor: grabbing; }
+/* Van de plaat af gesleept: los laten haalt het weg (18-12-2026). */
+.deel.weg-slepen { opacity: .45; }
+.deel.soort-kabel { cursor: grab; }
 .deel.veert { transition: transform .25s ease-out; }
 .spook { fill: rgba(23, 44, 73, .12); stroke: #172c49; stroke-width: 3; stroke-dasharray: 8 6; }
 .landing { fill: none; stroke: #172c49; stroke-width: 3; }

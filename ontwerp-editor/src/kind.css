@@ -31,8 +31,12 @@
 .kind-printerkeuze { display: block; margin: 0 0 10px; }
 .kind-printerkeuze select { font: inherit; padding: 4px 6px; border-radius: 6px; border: 1px solid #c9d0de; max-width: 100%; }
 
-/* Grotere vormtegels. */
-.ontwerp-kind .shape-grid { grid-template-columns: repeat(3, 1fr); }
+/* Grotere vormtegels. Drie kolommen die meekrimpen: de schuifbalk van het paneel (10 px, ook op een digibord met
+   Windows) duwde de derde kolom eruit (18-12-2026, de eigenaar: "de vormkiezer is net te smal"). Het paneel is iets breder. */
+@media (min-width: 900px) { .ontwerp-kind .side { width: 312px; } }
+.ontwerp-kind .shape-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); scrollbar-gutter: stable; }
+.ontwerp-kind .shape-tile { min-width: 0; }
+.ontwerp-kind .shape-tile img, .ontwerp-kind .shape-tile canvas { max-width: 100%; height: auto; }
 
 /* Het venster van "Naar de printer". */
 .kind-venster {

@@ -505,7 +505,11 @@
   /* Wat een tekenvenster opent (in het Engels, met veel knoppen) of een foto nodig heeft: niet voor kinderen. */
   var NIET = { scribble: 1, sketch: 1, relief: 1 };
   /* In de stand Gevorderd mag schetsen wel (het venster is in het Nederlands). */
-  var mag = function (e) { return !(NIET[e.id] && !(gevorderd() && e.id === 'sketch')) && (!e.special || (gevorderd() && e.special === 'sketch')); };
+  /* Schetsen ook in de stand Basis bij vrij bouwen (18-12-2026, de eigenaar: "in de vrij bouwen editor van leerlingen
+     ontbreekt de zelf een vorm tekenen"): `instellingen.schetsen`. */
+  var SCHETSEN = false;
+  var schetsMag = function () { return gevorderd() || SCHETSEN; };
+  var mag = function (e) { return !(NIET[e.id] && !(schetsMag() && e.id === 'sketch')) && (!e.special || (schetsMag() && e.special === 'sketch')); };
   NAAM.sketch = 'Eigen vorm tekenen';
   var beperkt = null; // null = alle vormen; anders een lijst catalogus-id's
 
@@ -603,7 +607,7 @@
     if (beperkt) return beperkt.filter(function (id) { return per[id]; }).map(function (id) { return metNaam(per[id]); });
     if (!categorie || categorie === 'basic') {
       var basis = VORMEN.filter(function (v) { return per[v[0]]; }).map(function (v) { return metNaam(per[v[0]]); });
-      return gevorderd() && per.sketch ? [metNaam(per.sketch)].concat(basis) : basis;
+      return schetsMag() && per.sketch ? [metNaam(per.sketch)].concat(basis) : basis;
     }
     return cat.filter(function (e) { return mag(e) && (categorie === 'all' || e.cat === categorie); }).map(metNaam);
   }
@@ -625,7 +629,7 @@
     return CATS.map(function (c) { return { id: c[0], name: L(c[1]) }; });
   }
 
-  /** Instellingen van de leerkracht: {printer: id | {naam, x, y, z}, bestand: '3mf' | 'stl', modus, filamenten: [{naam, kleur}], printen: 'leerkracht' | 'zelf'}. */
+  /** Instellingen van de leerkracht: {printer: id | {naam, x, y, z}, bestand: '3mf' | 'stl', modus, filamenten: [{naam, kleur}], printen: 'leerkracht' | 'zelf', schetsen: bool}. */
   function instellingen(i) {
     i = i || {};
     if (i.filamenten) zetFilamenten(i.filamenten);
@@ -634,6 +638,7 @@
     if (i.modus === 'basis' || i.modus === 'gevorderd') zetModus(i.modus, true);
     if (i.printen === 'leerkracht' || i.printen === 'zelf') PRINTEN = i.printen;
     if (typeof i.eigenWerk === 'boolean') EIGEN_WERK = i.eigenWerk;
+    if (typeof i.schetsen === 'boolean') { SCHETSEN = i.schetsen; if (app && app.shapes) app.shapes.render(); }
     return { printer: Object.assign({}, printer), bestand: BESTAND, modus: modus, printen: PRINTEN, printers: PRINTERS.map(function (p) { return Object.assign({}, p); }), filamenten: FILAMENTEN.map(function (f) { return Object.assign({}, f); }) };
   }
 

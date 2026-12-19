@@ -351,7 +351,9 @@
 
   fetch('sjabloon.json').then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; }).then(function (s) {
     sjabloon = s;
-    frame.src = 'app/index.html?controller=2&lang=' + encodeURIComponent(taal);
+    /* Meteen met #editor: MakeCode zet die hash na het laden zelf, en een nieuwe hash is een extra stap in de
+       geschiedenis van de pagina erboven; de terugknop van de browser bleef dan op de editor staan (19-12-2026). */
+    frame.src = 'app/index.html?controller=2&lang=' + encodeURIComponent(taal) + '#editor';
   });
 
   window.MakeCode = {

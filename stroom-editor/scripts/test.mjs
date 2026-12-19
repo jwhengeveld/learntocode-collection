@@ -71,6 +71,19 @@ assert.ok(!K.doelGehaald({ soort: 'veilig' }, kort, B, H));
 assert.ok(K.doelGehaald({ soort: 'gelijk', bord: K.bordTekst(ring([sch])) }, ring([K.draaiDeel(sch)]), B, H));
 // data heen en terug
 assert.equal(K.bordTekst(K.leesKring(JSON.parse(JSON.stringify({ breed: B, hoog: H, delen: serie }))).delen), t);
+// een losse verbinding (18-12-2026): tussen twee willekeurige punten, ook schuin, sluit hij de kring
+{
+  const met = [K.legDeel('batterij', [0, 3], [0, 1]), K.legDeel('lamp', [6, 1], [6, 3]), K.legDeel('kabel', [0, 1], [6, 1]), K.legDeel('kabel', [6, 3], [0, 3])];
+  assert.equal(lampVan(per(met), '6163'), 'fel', 'kabel: gesloten kring');
+  const schuin = K.legDeel('kabel', [5, 0], [1, 4]);
+  assert.deepEqual([schuin.van, schuin.naar], [[1, 4], [5, 0]], 'kabel: linker punt eerst');
+  assert.ok(K.pastDeel('kabel', [1, 4], [5, 0], B, H), 'kabel: schuin mag');
+  assert.ok(!K.pastDeel('kabel', [2, 2], [2, 2], B, H), 'kabel: niet naar hetzelfde punt');
+  const tekst = K.bordTekst([schuin]);
+  assert.equal(K.leesBord(tekst, B, H).length, 1, 'kabel: als tekst terug te lezen');
+  /* Hij ligt niet op de punten ertussen: een onderdeel eronder mag. */
+  assert.ok(K.kanErbij({ breed: B, hoog: H, delen: [K.legDeel('kabel', [0, 0], [6, 0])] }, K.legDeel('lamp', [2, 0], [4, 0])), 'kabel: hangt erboven');
+}
 console.log('oplosser: goed');
 
 /* ---- 1b. de talen: elke taal heeft elke zin, en Nederlands blijft de standaard ---- */
@@ -314,7 +327,8 @@ try {
     });
   };
   const draadSym = await symboolVan('draad');
-  for (const soort of K.SOORTEN.filter((x) => x !== 'draad')) {
+  /* Een losse verbinding is in het schema een lijn, net als een verbindingsstuk. */
+  for (const soort of K.SOORTEN.filter((x) => x !== 'draad' && x !== 'kabel')) {
     const sym = await symboolVan(soort);
     assert.ok(sym.vormen >= 3 && sym.achter, `schema: ${soort} heeft een symbool (${sym.vormen} vormen)`);
     assert.notEqual(sym.html, draadSym.html, `schema: ${soort} is geen draad`);

@@ -48,6 +48,7 @@ import {
   type Toestand,
   type Uitkomst,
   type Vorm,
+  isVastStuk,
 } from './kring';
 import { taalUitAdres, vertaal, type Sleutel } from './talen';
 
@@ -331,6 +332,7 @@ function tekenStroom(laag: SVGElement, u: Uitkomst, til: Map<string, number>) {
 /** Kleur van het blokje (boven, zijkant) per soort, zoals in een echte doos. */
 const BLOK: Record<Soort, [string, string]> = {
   draad: ['#b8c3d1', '#7f8b9c'],
+  kabel: ['#e0533d', '#9c2f1f'],
   batterij: ['#c3ccd8', '#7d8899'],
   lamp: ['#f1ece0', '#bdb293'],
   led: ['#f2d0cd', '#bd8b86'],
@@ -385,7 +387,9 @@ function plaats(d: Deel): { transform: string; punt: (x: number, y: number) => [
 function hoogten(): Map<string, number> {
   const uit = new Map<string, number>();
   const gelegd: Deel[] = [];
-  const volgorde = [...s.kring.delen.filter((d) => d.soort === 'draad'), ...s.kring.delen.filter((d) => d.soort !== 'draad')];
+  /* Een losse verbinding hangt erboven en tilt niets op. */
+  for (const d of s.kring.delen) if (d.soort === 'kabel') uit.set(plekVan(d), 0);
+  const volgorde = [...s.kring.delen.filter((d) => d.soort === 'draad'), ...s.kring.delen.filter((d) => d.soort !== 'draad' && d.soort !== 'kabel')];
   for (const d of volgorde) {
     const mijn = knoppenVan(d).map(([k, r]) => `${k},${r}`);
     let laag = 0;
@@ -498,7 +502,41 @@ function bovenkant(d: Deel, u: Uitkomst | null): SVGElement[] {
   }
 }
 
+/**
+ * Een losse verbinding (18-12-2026): een draadje met een lichte boog tussen twee punten, met een klemmetje op elk punt,
+ * boven de onderdelen. In het schema een rechte lijn. Een brede onzichtbare lijn eronder maakt hem makkelijk te raken.
+ */
+function tekenKabel(d: Deel, u: Uitkomst | null): SVGElement {
+  const plek = plekVan(d);
+  const g = svg('g', { class: 'deel soort-kabel', 'data-plek': plek, role: 'button', tabindex: 0 });
+  g.setAttribute('aria-label', hoofd(naamBak('kabel')));
+  const [x1, y1] = px(d.van);
+  const [x2, y2] = px(d.naar);
+  const gekozen = s.gekozen === plekVan(d);
+  const lengte = Math.hypot(x2 - x1, y2 - y1);
+  const til = plat() ? 0 : 14;
+  // De boog: het midden zakt iets door, loodrecht op het draadje (naar beneden of naar rechts).
+  const zak = plat() ? 0 : Math.min(28, lengte * 0.12);
+  const [mx, my] = [(x1 + x2) / 2, (y1 + y2) / 2 - til];
+  const [nx, ny] = lengte ? [-(y2 - y1) / lengte, (x2 - x1) / lengte] : [0, 1];
+  const richting = ny < 0 || (ny === 0 && nx < 0) ? -1 : 1;
+  const [cx, cy] = [mx + nx * zak * richting, my + ny * zak * richting];
+  const pad = `M ${x1} ${y1 - til} Q ${cx} ${cy} ${x2} ${y2 - til}`;
+  const stroom = Math.abs(u?.per[plek]?.stroom ?? 0) > 1e-4 && aan();
+  g.appendChild(svg('path', { d: pad, fill: 'none', stroke: 'transparent', 'stroke-width': 30, 'stroke-linecap': 'round' }));
+  if (!plat()) g.appendChild(svg('path', { d: `M ${x1} ${y1 + 3} Q ${cx} ${cy + til + 3} ${x2} ${y2 + 3}`, fill: 'none', stroke: '#172c49', 'stroke-opacity': 0.12, 'stroke-width': 9, 'stroke-linecap': 'round' }));
+  if (gekozen) g.appendChild(svg('path', { d: pad, fill: 'none', stroke: '#172c49', 'stroke-width': 14, 'stroke-linecap': 'round' }));
+  g.appendChild(svg('path', { d: pad, fill: 'none', stroke: plat() ? '#172c49' : BLOK.kabel[1], 'stroke-width': plat() ? 4 : 9, 'stroke-linecap': 'round' }));
+  if (!plat()) g.appendChild(svg('path', { d: pad, fill: 'none', stroke: stroom ? '#ffb347' : BLOK.kabel[0], 'stroke-width': 5, 'stroke-linecap': 'round' }));
+  for (const [x, y] of [[x1, y1], [x2, y2]]) {
+    if (!plat()) g.appendChild(svg('line', { x1: x, y1: y, x2: x, y2: y - til, stroke: BLOK.kabel[1], 'stroke-width': 7, 'stroke-linecap': 'round' }));
+    g.appendChild(svg('circle', { cx: x, cy: y - til, r: plat() ? 5 : 9, fill: plat() ? '#172c49' : '#5b6575', stroke: '#ffffff', 'stroke-width': 2 }));
+  }
+  return g;
+}
+
 function tekenDeel(d: Deel, u: Uitkomst | null, til: number, namen: Map<string, string>): SVGElement {
+  if (d.soort === 'kabel') return tekenKabel(d, u);
   const plek = plekVan(d);
   const g = svg('g', { class: `deel soort-${d.soort}`, 'data-plek': plek, role: 'button', tabindex: 0 });
   const [x1, y1] = px(d.van);
@@ -712,6 +750,15 @@ function catIcoon(id: CategorieId): SVGElement {
 
 /** Het kaartje-plaatje: hetzelfde blokje als op de bouwplaat, liggend, met het randje van zijn categorie. */
 function miniBlok(b: BakSoort): SVGElement {
+  if (b === 'kabel') {
+    /* Een draadje met twee klemmetjes, zoals op de plaat. */
+    return svg('svg', { viewBox: '-75 -30 150 50', class: 'mini', 'aria-hidden': 'true' }, [
+      svg('path', { d: 'M -48 0 Q 0 22 48 0', fill: 'none', stroke: BLOK.kabel[1], 'stroke-width': 9, 'stroke-linecap': 'round' }),
+      svg('path', { d: 'M -48 0 Q 0 22 48 0', fill: 'none', stroke: BLOK.kabel[0], 'stroke-width': 5, 'stroke-linecap': 'round' }),
+      svg('circle', { cx: -48, cy: 0, r: 9, fill: '#5b6575', stroke: '#fff', 'stroke-width': 2 }),
+      svg('circle', { cx: 48, cy: 0, r: 9, fill: '#5b6575', stroke: '#fff', 'stroke-width': 2 }),
+    ]);
+  }
   const soort = soortVanBak(b);
   const l = lengteVanBak(b);
   const d = legDeel(soort, [0, 0], [l, 0]);
@@ -732,6 +779,8 @@ function miniBlok(b: BakSoort): SVGElement {
 }
 
 const inBak = (b: BakSoort) => {
+  /* Geen verbindingsstukken van 2 tot 6 punten meer in de bak: één soort verbinding, tussen twee punten naar keuze. */
+  if (isVastStuk(b)) return false;
   if (s.bak && (s.bak[b] ?? 0) === 0 && !s.vastTel?.get(b)) return false;
   return !s.categorieen || s.categorieen.includes(categorieVan(b).id);
 };
@@ -903,7 +952,8 @@ function teken() {
   einden = new Map();
   for (const d of s.kring.delen) for (const p of [d.van, d.naar]) einden.set(sleutel(p), (einden.get(sleutel(p)) ?? 0) + 1);
   const namen = namenVanDelen();
-  const doelen = s.keuze && s.beginPunt ? eindpunten(s.beginPunt, s.keuze) : [];
+  /* Een verbinding mag naar elk punt: dan geen kringetjes. */
+  const doelen = s.keuze && s.beginPunt && s.keuze !== 'kabel' ? eindpunten(s.beginPunt, s.keuze) : [];
   // De knopjes van de plaat.
   for (let r = 0; r < hoog; r++)
     for (let k = 0; k < breed; k++) {
@@ -924,7 +974,9 @@ function teken() {
     bord.appendChild(laag);
     tekenStroom(laag, u, til);
   }
-  for (const d of volgorde) if (d.soort !== 'draad') bord.appendChild(tekenDeel(d, u, til.get(plekVan(d)) ?? 0, namen));
+  for (const d of volgorde) if (d.soort !== 'draad' && d.soort !== 'kabel') bord.appendChild(tekenDeel(d, u, til.get(plekVan(d)) ?? 0, namen));
+  // De losse verbindingen hangen boven alles.
+  for (const d of volgorde) if (d.soort === 'kabel') bord.appendChild(tekenKabel(d, u));
   // De klik-nopjes: waar uiteinden samenkomen, één rond kapje op de hoogte van het hoogste blokje, met het nopje erop.
   if (!plat())
     for (const [k, n] of einden) {
@@ -1026,9 +1078,11 @@ function tekenBalken(u: Uitkomst | null, namen: Map<string, string>) {
     melding.textContent =
       s.fout ||
       (s.keuze
-        ? s.beginPunt
-          ? T('tikEind')
-          : T('tikBegin', { naam: naamBak(s.keuze), Naam: hoofd(naamBak(s.keuze)) })
+        ? s.keuze === 'kabel'
+          ? T(s.beginPunt ? 'kabelEind' : 'kabelBegin')
+          : s.beginPunt
+            ? T('tikEind')
+            : T('tikBegin', { naam: naamBak(s.keuze), Naam: hoofd(naamBak(s.keuze)) })
         : s.kring.delen.length
           ? T('tikDeel')
           : T('kies'));
@@ -1216,6 +1270,11 @@ function tekenWerkbalk() {
 function tikPunt(p: Punt) {
   if (!s.keuze) return;
   s.fout = '';
+  /* Een verbinding: tik het eerste punt, dan het tweede, waar je maar wilt (18-12-2026, de eigenaar). */
+  if (s.keuze === 'kabel' && !s.beginPunt) {
+    s.beginPunt = p;
+    return teken();
+  }
   if (!s.beginPunt) {
     const kan = eindpunten(p, s.keuze);
     if (kan.length === 0) {
@@ -1355,10 +1414,37 @@ bord.addEventListener('pointerdown', (e) => {
   let n: Deel = d;
   let ok = true;
   let raf = 0;
+  /* Een verbinding bij een klemmetje vastpakken: alleen dat uiteinde verschuift (18-12-2026). */
+  const eind: Punt | null =
+    d.soort === 'kabel'
+      ? ([d.van, d.naar].find((q) => {
+          const [qx, qy] = px(q);
+          return Math.hypot(qx - sx, qy - 14 - sy) < 22 || Math.hypot(qx - sx, qy - sy) < 22;
+        }) ?? null)
+      : null;
+  const vastEind: Punt | null = eind ? (eind === d.van ? d.naar : d.van) : null;
+  /* Van de plaat af slepen haalt het onderdeel weg. */
+  const buiten = (m: PointerEvent) => {
+    const r = bordVak.getBoundingClientRect();
+    return m.clientX < r.left || m.clientX > r.right || m.clientY < r.top || m.clientY > r.bottom;
+  };
   const beweeg = (m: PointerEvent) => {
     const [x, y] = bordPunt(m);
     const [dx, dy] = [x - sx, y - sy];
     if (!bezig && Math.hypot(dx, dy) < 8) return;
+    g.classList.toggle('weg-slepen', buiten(m));
+    if (eind && vastEind) {
+      const q: Punt = [Math.max(0, Math.min(s.kring.breed - 1, Math.round((x - RAND) / CEL))), Math.max(0, Math.min(s.kring.hoog - 1, Math.round((y - RAND) / CEL)))];
+      n = legDeel('kabel', vastEind, q);
+      ok = sleepKan(n, k);
+      if (!bezig) {
+        bezig = true;
+        deelBalk.hidden = true;
+      }
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(() => tekenSpook(n, ok));
+      return;
+    }
     if (!bezig) {
       bezig = true;
       g.classList.add('zweeft');
@@ -1389,6 +1475,7 @@ bord.addEventListener('pointerdown', (e) => {
     netGesleept = true;
     setTimeout(() => (netGesleept = false), 0);
     tekenSpook(null, true);
+    if (m.type === 'pointerup' && buiten(m)) return haalWeg(d);
     const verplaatst = plekVan(n) !== plekVan(d);
     if (m.type === 'pointerup' && ok && verplaatst) return vervang(d, n, overDeel('verplaatst', d));
     if (!verplaatst) return teken();
@@ -1413,6 +1500,7 @@ bord.addEventListener('keydown', (e) => {
   const toets = e.key.toLowerCase();
   const pijl: Record<string, [number, number]> = { arrowleft: [-1, 0], arrowright: [1, 0], arrowup: [0, -1], arrowdown: [0, 1] };
   if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (['r', 'f', 'delete', 'backspace'].includes(toets)) e.preventDefault();
   if (toets === 'r') draaiKwart(d);
   else if (toets === 'f') spiegel(d);
   else if (toets === 'delete' || toets === 'backspace') haalWeg(d);
@@ -1429,6 +1517,27 @@ document.addEventListener('keydown', (e) => {
   if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== 'z' || aan()) return;
   e.preventDefault();
   ongedaan(!e.shiftKey);
+});
+/* Weghalen en draaien werken op het gekozen onderdeel, ook als de focus er niet op staat (18-12-2026). */
+document.addEventListener('keydown', (e) => {
+  if (e.defaultPrevented || aan() || !s.gekozen || e.ctrlKey || e.metaKey || e.altKey) return;
+  if ((e.target as Element | null)?.closest?.('input, textarea, select, [contenteditable]')) return;
+  const d = s.kring.delen.find((x) => plekVan(x) === s.gekozen);
+  if (!d) return;
+  const toets = e.key.toLowerCase();
+  if (toets === 'delete' || toets === 'backspace') {
+    e.preventDefault();
+    haalWeg(d);
+  } else if (toets === 'r') {
+    e.preventDefault();
+    draaiKwart(d);
+  }
+});
+/* Dubbelklikken op een onderdeel draait het een kwartslag. */
+bord.addEventListener('dblclick', (e) => {
+  if (aan() || s.keuze) return;
+  const d = deelVan(e);
+  if (d && d.soort !== 'kabel') draaiKwart(d);
 });
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && !aan() && (s.gekozen || s.keuze)) {
@@ -1570,6 +1679,12 @@ const StroomEditor = {
   laad(kring: unknown, o: LaadOpties = {}) {
     s.kring = leesKring(kring);
     s.bak = o.bak ? Object.fromEntries(Object.entries(o.bak).filter(([k, v]) => (BAK_SOORTEN as string[]).includes(k) && Number.isInteger(v) && (v as number) >= 0)) : null;
+    /* Wat een les als verbindingsstukken van een vaste lengte geeft, wordt evenveel losse verbindingen (18-12-2026). */
+    if (s.bak) {
+      let n = s.bak.kabel ?? 0;
+      for (const k of Object.keys(s.bak) as BakSoort[]) if (isVastStuk(k)) n += s.bak[k] ?? 0;
+      if (n > 0) s.bak.kabel = n;
+    }
     s.vast = Array.isArray(o.vast) ? o.vast.filter((x) => typeof x === 'string').slice(0, 200) : [];
     s.labels = o.labels ? Object.fromEntries(Object.entries(o.labels).filter(([k, v]) => (BAK_SOORTEN as string[]).includes(k) && typeof v === 'string').map(([k, v]) => [k, String(v).slice(0, 6)])) : {};
     s.namen = o.namen ? Object.fromEntries(Object.entries(o.namen).filter(([k, v]) => /^\d{2}(\d{2})?$/.test(k) && typeof v === 'string').map(([k, v]) => [k, String(v).slice(0, 3)])) : {};

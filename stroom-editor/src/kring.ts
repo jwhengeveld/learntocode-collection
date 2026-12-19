@@ -24,6 +24,10 @@
 
 export type Soort =
   | 'draad'
+  /* Een losse verbinding (18-12-2026, de eigenaar: "het onderscheid tussen verbinding 2, 3 of 4 moet weg, en je moet
+     gewoon vrij 2 punten kunnen kiezen om met elkaar te verbinden"): tussen twee willekeurige punten van het bord, in
+     elke richting; hij verbindt alleen zijn twee uiteinden (een draadje erboven, geen strip met drukknoppen). */
+  | 'kabel'
   | 'batterij'
   | 'lamp'
   | 'led'
@@ -37,10 +41,11 @@ export type Soort =
   | 'motor'
   | 'zoemer';
 
-export const SOORTEN: Soort[] = ['draad', 'batterij', 'lamp', 'led', 'ledgroen', 'weerstand', 'schakelaar', 'knop', 'magneet', 'aanraak', 'sensor', 'motor', 'zoemer'];
+export const SOORTEN: Soort[] = ['draad', 'kabel', 'batterij', 'lamp', 'led', 'ledgroen', 'weerstand', 'schakelaar', 'knop', 'magneet', 'aanraak', 'sensor', 'motor', 'zoemer'];
 
 export const SOORT_TEKEN: Record<Soort, string> = {
   draad: 'd',
+  kabel: 'v',
   batterij: 'b',
   lamp: 'l',
   led: 'e',
@@ -59,6 +64,7 @@ const TEKEN_SOORT: Record<string, Soort> = Object.fromEntries(Object.entries(SOO
 /** De naam, enkelvoud en meervoud. */
 export const SOORT_NAAM: Record<Soort, [string, string]> = {
   draad: ['verbindingsstuk', 'verbindingsstukken'],
+  kabel: ['verbinding', 'verbindingen'],
   batterij: ['batterijhouder', 'batterijhouders'],
   lamp: ['lampje', 'lampjes'],
   led: ['rode LED', 'rode LEDs'],
@@ -113,6 +119,8 @@ export interface Kring {
 /** Een soort in de bak: een onderdeel, of een verbindingsstuk van een bepaalde lengte (`draad3` = 3 punten). */
 export type BakSoort = Exclude<Soort, 'draad'> | 'draad2' | 'draad3' | 'draad4' | 'draad5' | 'draad6';
 export const BAK_SOORTEN: BakSoort[] = ['draad2', 'draad3', 'draad4', 'draad5', 'draad6', ...(SOORTEN.filter((s) => s !== 'draad') as BakSoort[])];
+/** Verbindingsstukken met een vaste lengte: in de bak worden ze een losse verbinding (`kabel`). */
+export const isVastStuk = (b: BakSoort) => b.startsWith('draad');
 
 
 /**
@@ -128,7 +136,7 @@ export interface Categorie {
 }
 export const CATEGORIEEN: Categorie[] = [
   { id: 'stroom', naam: 'Stroom', kleur: '#b4441c', soorten: ['batterij'] },
-  { id: 'verbinden', naam: 'Verbinden', kleur: '#4b5b70', soorten: ['draad2', 'draad3', 'draad4', 'draad5', 'draad6'] },
+  { id: 'verbinden', naam: 'Verbinden', kleur: '#4b5b70', soorten: ['kabel', 'draad2', 'draad3', 'draad4', 'draad5', 'draad6'] },
   { id: 'schakelaars', naam: 'Schakelaars', kleur: '#6a4fc7', soorten: ['schakelaar', 'knop', 'magneet', 'aanraak', 'sensor'] },
   { id: 'licht', naam: 'Licht', kleur: '#9a5f00', soorten: ['lamp', 'led', 'ledgroen'] },
   { id: 'beweging', naam: 'Beweging en geluid', kleur: '#1f7a8c', soorten: ['motor', 'zoemer'] },
@@ -168,7 +176,8 @@ export function puntenVan(d: Pick<Deel, 'van' | 'naar'>): Punt[] {
 
 /** Leg een deel tussen twee punten (op volgorde: links of boven eerst); `plusBijB`: de plus ligt aan punt b. */
 export function legDeel(soort: Soort, a: Punt, b: Punt, plusBijB = true): Deel {
-  const omdraaien = a[0] > b[0] || a[1] > b[1];
+  /* Recht: links of boven eerst. Een verbinding kan schuin liggen: eerst de linker kolom, dan de bovenste rij. */
+  const omdraaien = soort === 'kabel' ? a[0] > b[0] || (a[0] === b[0] && a[1] > b[1]) : a[0] > b[0] || a[1] > b[1];
   const [van, naar] = omdraaien ? [b, a] : [a, b];
   const plusNaar = omdraaien ? !plusBijB : plusBijB;
   return { soort, van: [van[0], van[1]], naar: [naar[0], naar[1]], stand: MET_KANT.includes(soort) ? (plusNaar ? '>' : '<') : soort === 'schakelaar' ? '0' : '.' };
@@ -195,6 +204,7 @@ function geldigeStand(soort: Soort, stand: string): boolean {
 export function pastDeel(soort: Soort, van: Punt, naar: Punt, breed: number, hoog: number): boolean {
   const binnen = ([k, r]: Punt) => Number.isInteger(k) && Number.isInteger(r) && k >= 0 && r >= 0 && k < breed && r < hoog;
   if (!binnen(van) || !binnen(naar)) return false;
+  if (soort === 'kabel') return van[0] !== naar[0] || van[1] !== naar[1];
   if (van[0] !== naar[0] && van[1] !== naar[1]) return false;
   const l = Math.abs(naar[0] - van[0]) + Math.abs(naar[1] - van[1]);
   return soort === 'draad' ? l >= 1 && l <= MAX_DRAAD : l === ONDERDEEL_LENGTE;
@@ -202,6 +212,8 @@ export function pastDeel(soort: Soort, van: Punt, naar: Punt, breed: number, hoo
 
 /** De drukknoppunten van een deel: bij een verbindingsstuk elk punt, bij een onderdeel alleen de twee uiteinden. */
 export const knoppenVan = (d: Deel): Punt[] => (d.soort === 'draad' ? puntenVan(d) : [d.van, d.naar]);
+/** De punten waar een deel ligt: een verbinding hangt erboven en ligt alleen op zijn twee uiteinden. */
+const plekPunten = (d: Deel): Punt[] => (d.soort === 'kabel' ? [d.van, d.naar] : puntenVan(d));
 
 /**
  * Liggen twee delen over elkaar heen? Ze mogen één punt delen als dat voor allebei een drukknoppunt is (dan klikt het
@@ -209,8 +221,8 @@ export const knoppenVan = (d: Deel): Punt[] => (d.soort === 'draad' ? puntenVan(
  * midden onder een onderdeel, niet.
  */
 export function overlapt(a: Deel, b: Deel): boolean {
-  const pb = puntenVan(b).map(([k, r]) => `${k},${r}`);
-  const gedeeld = puntenVan(a).map(([k, r]) => `${k},${r}`).filter((p) => pb.includes(p));
+  const pb = plekPunten(b).map(([k, r]) => `${k},${r}`);
+  const gedeeld = plekPunten(a).map(([k, r]) => `${k},${r}`).filter((p) => pb.includes(p));
   if (gedeeld.length > 1) return true;
   if (gedeeld.length === 0) return false;
   const knop = (d: Deel) => knoppenVan(d).map(([k, r]) => `${k},${r}`);
@@ -239,7 +251,7 @@ export function leesBord(tekst: string, breed: number, hoog: number): Deel[] | n
     const van: Punt = [Number(stuk[2]), Number(stuk[3])];
     const naar: Punt = [Number(stuk[4]), Number(stuk[5])];
     if (!soort || !geldigeStand(soort, stuk[1]) || !pastDeel(soort, van, naar, breed, hoog)) return null;
-    if (van[0] > naar[0] || van[1] > naar[1]) return null;
+    if (soort === 'kabel' ? van[0] > naar[0] || (van[0] === naar[0] && van[1] > naar[1]) : van[0] > naar[0] || van[1] > naar[1]) return null;
     const d: Deel = { soort, van, naar, stand: stuk[1] };
     if (uit.some((x) => overlapt(x, d))) return null;
     uit.push(d);
@@ -423,6 +435,8 @@ export function simuleer(breed: number, hoog: number, delen: Deel[], t: Toestand
       if (d.soort === 'draad') {
         const p = puntenVan(d);
         for (let i = 0; i + 1 < p.length; i++) geleider(knoop(p[i]), knoop(p[i + 1]), 1 / R_DRAAD);
+      } else if (d.soort === 'kabel') {
+        geleider(knoop(d.van), knoop(d.naar), 1 / R_DRAAD);
       } else if (d.soort === 'batterij') {
         const [p, m] = kant(d);
         geleider(p, m, 1 / R_BATTERIJ);
@@ -468,6 +482,11 @@ export function simuleer(breed: number, hoog: number, delen: Deel[], t: Toestand
       const stukken: number[] = [];
       for (let i = 0; i + 1 < p.length; i++) stukken.push((v[knoop(p[i])] - v[knoop(p[i + 1])]) / R_DRAAD);
       per[plek] = { stroom: 0, stukken };
+      continue;
+    }
+    if (d.soort === 'kabel') {
+      const i = (v[a] - v[b]) / R_DRAAD;
+      per[plek] = { stroom: i, stukken: [i] };
       continue;
     }
     if (d.soort === 'batterij') {
@@ -727,6 +746,7 @@ const NL: Woorden = {
 /* Engels: dezelfde woorden als in de app (sommie, core/digitaal/kring-en.ts). */
 const EN_NAAM: Record<Soort, [string, string]> = {
   draad: ['connector', 'connectors'],
+  kabel: ['wire', 'wires'],
   batterij: ['battery holder', 'battery holders'],
   lamp: ['bulb', 'bulbs'],
   led: ['red LED', 'red LEDs'],
@@ -787,6 +807,7 @@ const EN: Woorden = {
 /* Duits: du. Zelfstandige naamwoorden met hoofdletter; Taster = drukknop, Summer = zoemer. */
 const DE_NAAM: Record<Soort, [string, string]> = {
   draad: ['Verbindungsstück', 'Verbindungsstücke'],
+  kabel: ['Kabel', 'Kabel'],
   batterij: ['Batteriehalter', 'Batteriehalter'],
   lamp: ['Lämpchen', 'Lämpchen'],
   led: ['rote LED', 'rote LEDs'],
@@ -800,7 +821,7 @@ const DE_NAAM: Record<Soort, [string, string]> = {
   motor: ['Motor', 'Motoren'],
   zoemer: ['Summer', 'Summer'],
 };
-const DE_GESLACHT: Record<Soort, Geslacht> = { draad: 'o', batterij: 'm', lamp: 'o', led: 'v', ledgroen: 'v', weerstand: 'm', schakelaar: 'm', knop: 'm', magneet: 'm', aanraak: 'm', sensor: 'm', motor: 'm', zoemer: 'm' };
+const DE_GESLACHT: Record<Soort, Geslacht> = { draad: 'o', kabel: 'o', batterij: 'm', lamp: 'o', led: 'v', ledgroen: 'v', weerstand: 'm', schakelaar: 'm', knop: 'm', magneet: 'm', aanraak: 'm', sensor: 'm', motor: 'm', zoemer: 'm' };
 const DE: Woorden = {
   naam: DE_NAAM,
   draad: (l, meer) => `${meer ? 'Verbindungsstücke' : 'Verbindungsstück'} (${l})`,
@@ -849,6 +870,7 @@ const DE: Woorden = {
 /* Frans: tu. Een harde spatie vóór : en ? zoals in het Frans hoort. */
 const FR_NAAM: Record<Soort, [string, string]> = {
   draad: ['connecteur', 'connecteurs'],
+  kabel: ['fil', 'fils'],
   batterij: ['support de piles', 'supports de piles'],
   lamp: ['lampe', 'lampes'],
   led: ['LED rouge', 'LED rouges'],
@@ -862,7 +884,7 @@ const FR_NAAM: Record<Soort, [string, string]> = {
   motor: ['moteur', 'moteurs'],
   zoemer: ['buzzer', 'buzzers'],
 };
-const FR_GESLACHT: Record<Soort, Geslacht> = { draad: 'm', batterij: 'm', lamp: 'v', led: 'v', ledgroen: 'v', weerstand: 'v', schakelaar: 'm', knop: 'm', magneet: 'm', aanraak: 'm', sensor: 'm', motor: 'm', zoemer: 'm' };
+const FR_GESLACHT: Record<Soort, Geslacht> = { draad: 'm', kabel: 'm', batterij: 'm', lamp: 'v', led: 'v', ledgroen: 'v', weerstand: 'v', schakelaar: 'm', knop: 'm', magneet: 'm', aanraak: 'm', sensor: 'm', motor: 'm', zoemer: 'm' };
 const FR: Woorden = {
   naam: FR_NAAM,
   draad: (l, meer) => `${meer ? 'connecteurs' : 'connecteur'} de ${l}`,
@@ -913,6 +935,7 @@ const FR: Woorden = {
 /* Spaans (Spanje): tú. Pulsador = drukknop, zumbador = zoemer, portapilas = batterijhouder. */
 const ES_NAAM: Record<Soort, [string, string]> = {
   draad: ['conector', 'conectores'],
+  kabel: ['cable', 'cables'],
   batterij: ['portapilas', 'portapilas'],
   lamp: ['bombilla', 'bombillas'],
   led: ['LED rojo', 'LED rojos'],
@@ -926,7 +949,7 @@ const ES_NAAM: Record<Soort, [string, string]> = {
   motor: ['motor', 'motores'],
   zoemer: ['zumbador', 'zumbadores'],
 };
-const ES_GESLACHT: Record<Soort, Geslacht> = { draad: 'm', batterij: 'm', lamp: 'v', led: 'm', ledgroen: 'm', weerstand: 'v', schakelaar: 'm', knop: 'm', magneet: 'm', aanraak: 'm', sensor: 'm', motor: 'm', zoemer: 'm' };
+const ES_GESLACHT: Record<Soort, Geslacht> = { draad: 'm', kabel: 'm', batterij: 'm', lamp: 'v', led: 'm', ledgroen: 'm', weerstand: 'v', schakelaar: 'm', knop: 'm', magneet: 'm', aanraak: 'm', sensor: 'm', motor: 'm', zoemer: 'm' };
 const ES: Woorden = {
   naam: ES_NAAM,
   draad: (l, meer) => `${meer ? 'conectores' : 'conector'} de ${l}`,
@@ -1067,6 +1090,7 @@ const draadjes = (a: number, b: number): Vorm[] => [
 export function symbool(soort: Soort, dicht = false): Vorm[] {
   switch (soort) {
     case 'draad':
+    case 'kabel':
       return [{ t: 'lijn', x1: 0, y1: 0, x2: 2, y2: 0 }];
     case 'batterij':
       // Lange plaat = plus (rechts), korte dikke plaat = min.
