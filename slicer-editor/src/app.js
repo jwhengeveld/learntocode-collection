@@ -23,6 +23,7 @@ const staat = {
   gekozen: null,
   uitkomst: null, // {gcode, info, analyse, naam, soort}
   weergave: 'plaat',
+  lagenIn3d: true, // het tabblad Lagen: in 3D (standaard) of van boven
   bezig: false,
 };
 let volgendId = 1;
@@ -994,17 +995,23 @@ function bewaarBestand(b) {
 /* ------------------------------------------------------------------ 3D */
 let drie = null;
 let drieLaden = null;
-/** De plaat in 3D (`src/drie.js`, apart gebouwd): pas bij de eerste keer geladen. */
-async function toonDrie() {
+/** De 3D-weergave (`src/drie.js`, apart gebouwd): pas bij de eerste keer geladen. Geeft false als dat niet lukte. */
+async function laadDrie() {
   try {
     if (!drie) {
       drieLaden ??= import(new URL('./drie.js', import.meta.url).href).then((m) => (drie = m.maakDrie($('drie'))));
       await drieLaden;
     }
+    return true;
   } catch {
     meld('De 3D-weergave kon niet laden. Herlaad de pagina en probeer het opnieuw.', true);
-    return;
+    return false;
   }
+}
+
+/** De plaat in 3D. */
+async function toonDrie() {
+  if (!(await laadDrie())) return;
   const fout = new Set(Object.entries(staat.controle || {}).filter(([, c]) => !c.ok).map(([id]) => id));
   drie.toon({ bed: bed(), ontwerpen: staat.ontwerpen.filter((o) => o.opPlaat), fout });
 }
@@ -1014,16 +1021,38 @@ function wissel(w) {
   $('tab-plaat').setAttribute('aria-selected', String(w === 'plaat'));
   $('tab-drie').setAttribute('aria-selected', String(w === 'drie'));
   $('tab-lagen').setAttribute('aria-selected', String(w === 'lagen'));
-  $('drie').hidden = w !== 'drie';
+  $('drie').hidden = !(w === 'drie' || (w === 'lagen' && staat.lagenIn3d));
   $('lagenbalk').hidden = w !== 'lagen';
   teken();
 }
 
+/** Lagen van boven of in 3D (20-12-2026): de keuze blijft staan zolang de pagina open is. */
+function lagenIn3d(ja) {
+  staat.lagenIn3d = ja;
+  $('lagen-boven').setAttribute('aria-pressed', String(!ja));
+  $('lagen-drie').setAttribute('aria-pressed', String(ja));
+  if (staat.weergave === 'lagen') wissel('lagen');
+}
+
+/** Kleuren van de filamenten voor het voorbeeld; heel licht wordt iets donkerder, anders zie je wit niet. */
+function zichtbaar(h) {
+  const [r, gg, b] = [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+  return 0.3 * r + 0.59 * gg + 0.11 * b > 225 ? '#c4c9d4' : h;
+}
+
 function tekenLagen() {
-  maatDoek();
-  tekenLagenOp(doek(), Number($('laag').value));
   const l = staat.uitkomst.analyse.lagen[Number($('laag').value) - 1];
   $('laagnr').textContent = `${$('laag').value} van ${staat.uitkomst.analyse.lagen.length}${l ? ` (${l.z.toFixed(2).replace('.', ',')} mm)` : ''}`;
+  if (staat.lagenIn3d) {
+    const uitkomst = staat.uitkomst;
+    void laadDrie().then((ok) => {
+      if (!ok || staat.uitkomst !== uitkomst || staat.weergave !== 'lagen' || !staat.lagenIn3d) return;
+      drie.toonLagen({ bed: bed(), lagen: uitkomst.analyse.lagen, kleuren: uitkomst.kleur?.filamenten?.map((f) => zichtbaar(f.kleur)), tot: Number($('laag').value), vak: uitkomst.analyse.grenzen });
+    });
+    return;
+  }
+  maatDoek();
+  tekenLagenOp(doek(), Number($('laag').value));
 }
 
 function tekenLagenOp(c, tot, { achtergrond = true } = {}) {
@@ -1071,11 +1100,7 @@ function tekenLagenOp(c, tot, { achtergrond = true } = {}) {
     if (n > 0) teken1(lagen[n - 1], achtergrond ? '#1d2b4f' : '#3c5aa8', Math.max(1, k * 0.42));
     return;
   }
-  // Meerkleurig: elke baan in de kleur van zijn filament (heel licht = iets donkerder, anders zie je wit niet).
-  const zichtbaar = (h) => {
-    const [r, gg, b] = [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
-    return 0.3 * r + 0.59 * gg + 0.11 * b > 225 ? '#c4c9d4' : h;
-  };
+  // Meerkleurig: elke baan in de kleur van zijn filament.
   const kleuren = fil.map((f) => zichtbaar(f.kleur));
   const tekenKleur = (laag, alfa) => {
     const s = laag.stukken, f = laag.filament;
@@ -1254,6 +1279,8 @@ async function start() {
   });
   $('tab-lagen').addEventListener('click', () => !$('tab-lagen').disabled && wissel('lagen'));
   $('laag').addEventListener('input', () => teken());
+  $('lagen-boven').addEventListener('click', () => lagenIn3d(false));
+  $('lagen-drie').addEventListener('click', () => lagenIn3d(true));
   $('draai').addEventListener('click', () => draaiGekozen(90));
   $('eraf').addEventListener('click', erafGekozen);
   doek().addEventListener('pointerdown', startSleepOpDoek);

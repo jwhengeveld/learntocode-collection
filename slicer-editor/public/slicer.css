@@ -38,6 +38,10 @@ h2 { font-size: 15px; margin: 0 0 8px; color: var(--navy); }
 .ontwerpen .verklein { margin-top: 4px; font-size: 12px; }
 .lagenbalk { display: flex; gap: 10px; align-items: center; padding: 8px 12px 0; font-size: 13px; }
 .lagenbalk input { flex: 1; }
+.wissel { display: inline-flex; border: 1px solid var(--lijn); border-radius: 8px; overflow: hidden; }
+.wissel button { min-height: 40px; padding: 0 14px; border: 0; background: #fff; color: inherit; font: inherit; cursor: pointer; }
+.wissel button + button { border-left: 1px solid var(--lijn); }
+.wissel button[aria-pressed="true"] { background: #1d2b4f; color: #fff; font-weight: 600; }
 .melding { min-height: 1.4em; margin: 6px 12px 10px; font-size: 13px; }
 .melding.fout { color: var(--rood); font-weight: 600; }
 .ontwerpen { list-style: none; margin: 0 0 10px; padding: 0; display: flex; flex-direction: column; gap: 6px; }

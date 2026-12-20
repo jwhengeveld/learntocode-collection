@@ -46,7 +46,8 @@ function vorm(model, fout) {
 
 /**
  * Zet de 3D-weergave in `houder`. `toon({ bed, ontwerpen, fout })` tekent de plaat en wat erop ligt opnieuw (fout: de
- * ids die rood moeten); de camera blijft waar de leerkracht hem liet. `weg()` ruimt alles op.
+ * ids die rood moeten); `toonLagen({ bed, lagen, kleuren, tot, vak })` de geslicete lagen tot en met laag `tot` (vak: waar ze liggen). De camera
+ * blijft waar de leerkracht hem liet. `weg()` ruimt alles op.
  */
 export function maakDrie(houder) {
   const scene = new Scene();
@@ -117,13 +118,10 @@ export function maakDrie(houder) {
     }
   }
 
-  function toon(gegevens) {
-    laatste = gegevens;
-    const { bed, ontwerpen, fout = new Set() } = gegevens;
-    leeg();
+  /** De plaat: een dunne plaat net onder z = 0, met een raster van 10 mm, een rand en de uitgesloten vakken. */
+  function zetPlaat(bed) {
     const bw = bed.max[0] - bed.min[0], bh = bed.max[1] - bed.min[1];
     const mx = (bed.min[0] + bed.max[0]) / 2, my = (bed.min[1] + bed.max[1]) / 2;
-    // De plaat: een dunne plaat net onder z = 0, met een raster van 10 mm en een rand.
     const plaat = new Mesh(new BoxGeometry(bw, bh, 1.5), new MeshStandardMaterial({ color: '#e3e7ee', roughness: 0.9 }));
     plaat.position.set(mx, my, -0.76);
     wereld.add(plaat);
@@ -141,6 +139,35 @@ export function maakDrie(houder) {
       vak.position.set((x0 + x1) / 2, (y0 + y1) / 2, 0.2);
       wereld.add(vak);
     }
+  }
+
+  /**
+   * De eerste keer (of na Beginbeeld): schuin van voren en wat van links, met de hele plaat en de hoogte in beeld.
+   * Met `vak` [x0, y0, x1, y1] (wat er geprint wordt): daarop ingezoomd, met wat plaat eromheen.
+   */
+  function richtCamera(bed, hoogste, vak = null) {
+    if (!eersteKeer) return;
+    let [bx0, by0, bx1, by1] = [bed.min[0], bed.min[1], bed.max[0], bed.max[1]];
+    if (vak) {
+      const m = Math.max(25, Math.max(vak[2] - vak[0], vak[3] - vak[1]) * 0.35);
+      [bx0, by0, bx1, by1] = [Math.max(bx0, vak[0] - m), Math.max(by0, vak[1] - m), Math.min(bx1, vak[2] + m), Math.min(by1, vak[3] + m)];
+    }
+    const bw = bx1 - bx0, bh = by1 - by0;
+    const mx = (bx0 + bx1) / 2, my = (by0 + by1) / 2;
+    const d = Math.max(bw, bh, hoogste * 1.4);
+    bediening.target.set(mx, my, Math.min(hoogste, d / 3) / 3);
+    camera.position.set(mx - d * 0.45, my - d * 1.45, d * 1.15);
+    camera.lookAt(new Vector3(mx, my, 0));
+    bediening.update();
+    eersteKeer = false;
+  }
+
+  function toon(gegevens) {
+    laatste = () => toon(gegevens);
+    lagenVan = null;
+    const { bed, ontwerpen, fout = new Set() } = gegevens;
+    leeg();
+    zetPlaat(bed);
     // De ontwerpen op de plaat.
     let hoogste = 0;
     for (const o of ontwerpen) {
@@ -155,16 +182,75 @@ export function maakDrie(houder) {
       wereld.add(lijnen);
       hoogste = Math.max(hoogste, o.model.max[2]);
     }
-    // De eerste keer: schuin van voren, zodat de hele plaat en de hoogte in beeld zijn.
-    if (eersteKeer) {
-      /* Schuin van voren en wat van links, zo ver weg dat de hele plaat en de hoogste vorm in beeld zijn. */
-      const d = Math.max(bw, bh, hoogste * 1.4);
-      bediening.target.set(mx, my, Math.min(hoogste, d / 3) / 3);
-      camera.position.set(mx - d * 0.45, my - d * 1.45, d * 1.15);
-      camera.lookAt(new Vector3(mx, my, 0));
-      bediening.update();
-      eersteKeer = false;
+    richtCamera(bed, hoogste);
+  }
+
+  /*
+   * De lagen in 3D (20-12-2026): de banen uit de G-code als lijnen op hun hoogte, tot en met laag `tot`. Elke laag
+   * iets lichter of donkerder dan de vorige (zo zie je de lagen), hoger iets lichter; de bovenste laag donker (één
+   * kleur) of vol van kleur. Met dezelfde `lagen` als de vorige keer verschuift alleen wat er getekend wordt.
+   */
+  let lagenVan = null, alleLagen = null, bovenste = null, begin = null;
+  function toonLagen(gegevens) {
+    const { bed, lagen, kleuren, tot, vak } = gegevens;
+    laatste = () => {
+      lagenVan = null;
+      toonLagen(gegevens);
+    };
+    const n = Math.max(1, Math.min(tot, lagen.length));
+    if (lagenVan !== lagen) {
+      leeg();
+      zetPlaat(bed);
+      lagenVan = lagen;
+      let totaal = 0;
+      for (const l of lagen) totaal += l.stukken.length / 4;
+      const pos = new Float32Array(totaal * 6), kl = new Float32Array(totaal * 6);
+      begin = new Uint32Array(lagen.length + 1);
+      const basis = (kleuren?.length ? kleuren : ['#5873b8']).map((k) => new Color(k));
+      const hoogste = lagen[lagen.length - 1].z;
+      let v = 0;
+      lagen.forEach((l, i) => {
+        begin[i] = v;
+        const licht = 0.62 + 0.3 * (l.z / (hoogste || 1)) + (i % 2 ? 0.06 : 0);
+        const s = l.stukken, f = l.filament;
+        for (let j = 0, t = 0; j < s.length; j += 4, t++) {
+          const c = basis[Math.min(basis.length - 1, f?.[t] ?? 0)];
+          pos.set([s[j], s[j + 1], l.z, s[j + 2], s[j + 3], l.z], v * 3);
+          const r = Math.min(1, c.r * licht), g = Math.min(1, c.g * licht), b = Math.min(1, c.b * licht);
+          kl.set([r, g, b, r, g, b], v * 3);
+          v += 2;
+        }
+      });
+      begin[lagen.length] = v;
+      const geo = new BufferGeometry();
+      geo.setAttribute('position', new BufferAttribute(pos, 3));
+      geo.setAttribute('color', new BufferAttribute(kl, 3));
+      alleLagen = new LineSegments(geo, new LineBasicMaterial({ vertexColors: true }));
+      wereld.add(alleLagen);
+      // De bovenste laag: dezelfde punten, met eigen kleuren (donker bij één kleur, vol bij meer kleuren).
+      const top = new Float32Array(kl.length);
+      if (kleuren?.length) for (let i = 0; i < v; i++) {
+        const k = i * 3;
+        const c = new Color(kl[k], kl[k + 1], kl[k + 2]);
+        const hsl = {};
+        c.getHSL(hsl);
+        c.setHSL(hsl.h, Math.min(1, hsl.s * 1.1), Math.max(0, hsl.l * 0.82));
+        top.set([c.r, c.g, c.b], k);
+      }
+      else {
+        const d = new Color('#1d2b4f');
+        for (let i = 0; i < v; i++) top.set([d.r, d.g, d.b], i * 3);
+      }
+      const geoTop = new BufferGeometry();
+      geoTop.setAttribute('position', geo.getAttribute('position'));
+      geoTop.setAttribute('color', new BufferAttribute(top, 3));
+      bovenste = new LineSegments(geoTop, new LineBasicMaterial({ vertexColors: true }));
+      bovenste.position.z = 0.05; // net boven de laag zelf, zodat hij er niet in wegvalt
+      wereld.add(bovenste);
+      richtCamera(bed, hoogste, vak);
     }
+    alleLagen.geometry.setDrawRange(0, begin[n - 1]);
+    bovenste.geometry.setDrawRange(begin[n - 1], begin[n] - begin[n - 1]);
   }
 
   function weg() {
@@ -182,9 +268,9 @@ export function maakDrie(houder) {
   let laatste = null;
   function beginbeeld() {
     eersteKeer = true;
-    if (laatste) toon(laatste);
+    if (laatste) laatste();
   }
   terug.addEventListener('click', beginbeeld);
 
-  return { toon, weg, beginbeeld };
+  return { toon, toonLagen, weg, beginbeeld };
 }
