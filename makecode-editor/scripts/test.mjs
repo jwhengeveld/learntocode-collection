@@ -144,8 +144,12 @@ try {
     'flash (geen micro:bit): hex terug', `${f.reden}, ${f.naam}, ${Math.round((f.hex || '').length / 1024)} kB, ${((Date.now() - t1) / 1000).toFixed(1)} s`);
   if (SCHOTEN) await page.screenshot({ path: path.join(SCHOTEN, '4-flash-koppelen.png') });
 
-  const onbekend = await brug('markeer', { regel: 1 });
-  meld(onbekend.soort === 'fout', 'markeer zit niet in kan', onbekend.tekst);
+  // "Laat zien waar" (sinds 13-12-2026): de categorie gaat open en het blok gloeit; een regel (tekstcode) kan niet.
+  const regel = await brug('markeer', { regel: 1 });
+  meld(regel.soort === 'antwoord' && regel.gelukt === false, 'markeer een regel: niet gelukt', JSON.stringify(regel));
+  const palet = await brug('markeer', { palet: 'basic_show_icon', hier: 'Hier', categorie: 'Basis' });
+  meld(palet.soort === 'antwoord' && palet.gelukt === true && palet.categorie === 'Basis', 'markeer basic_show_icon in Basis', JSON.stringify(palet));
+  if (SCHOTEN) await page.screenshot({ path: path.join(SCHOTEN, '5-markeer.png') });
 
   meld(buiten.length === 0, 'geen verzoek naar buiten', buiten.length ? [...new Set(buiten)].slice(0, 8).join(' ') : `${verzoeken.size} paden, alles van localhost`);
   // Bekend en onschuldig: Chrome weigert `unload` (Permissions-Policy), en pxt kan zonder cloud geen regio bepalen.

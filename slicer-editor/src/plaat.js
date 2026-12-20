@@ -77,13 +77,40 @@ export function controleer(stukken, bed, { rand = false } = {}) {
 }
 
 /**
- * Zet zoveel mogelijk stukken op de plaat, rond het midden, zonder overlap. De grootste eerst. Stukken die vast
- * liggen (`vast: true`, of al geplaatst en goed) blijven staan als `houd` waar is.
+ * Zet zoveel mogelijk stukken op de plaat zonder overlap, de grootste eerst. Stukken in `houd` blijven liggen.
+ * Eerst rond het midden; past dan niet alles, dan ook vanuit elke hoek, rij voor rij (20-12-2026: met het grootste
+ * in het midden bleef er soms geen plek over, vier blokjes van 70 mm pasten zo niet op de A1 mini). Wat het meeste
+ * kwijt kan wint; een schikking vanuit een hoek schuift daarna als groep naar het midden, zover het kan.
  * Geeft {geplaatst: [stuk met x, y, rot], over: [stuk]} terug.
  */
 export function schik(stukken, bed, { rand = false, stap = 2, houd = [] } = {}) {
-  const { rand: r, gat } = marges(rand);
+  const begin = Date.now();
   const cx = (bed.min[0] + bed.max[0]) / 2, cy = (bed.min[1] + bed.max[1]) / 2;
+  const punten = [];
+  for (let x = bed.min[0]; x <= bed.max[0]; x += stap) for (let y = bed.min[1]; y <= bed.max[1]; y += stap) punten.push([x, y]);
+  const opMidden = punten.map(([x, y]) => [x, y, (x - cx) ** 2 + (y - cy) ** 2]).sort((a, b) => a[2] - b[2]);
+  let beste = schikLangs(stukken, bed, rand, houd, opMidden);
+  if (!beste.over.length) return beste;
+  const b = bed.max[0] - bed.min[0];
+  for (const [hx, hy] of [[bed.min[0], bed.min[1]], [bed.max[0], bed.min[1]], [bed.min[0], bed.max[1]], [bed.max[0], bed.max[1]]]) {
+    if (Date.now() - begin > 1500) break; // een volle plaat met een hele klas: niet blijven zoeken, de pagina hangt dan
+    // rij voor rij vanuit de hoek: eerst langs y, dan langs x (de rij telt zwaarder dan de plek in de rij)
+    const plekken = punten.map(([x, y]) => [x, y, Math.abs(y - hy) * b * 4 + Math.abs(x - hx)]).sort((p, q) => p[2] - q[2]);
+    const uit = schikLangs(stukken, bed, rand, houd, plekken, beste.over.length);
+    if (uit && uit.geplaatst.length > beste.geplaatst.length) {
+      beste = naarMidden(uit, houd.length, bed, rand);
+      if (!beste.over.length) break;
+    }
+  }
+  return beste;
+}
+
+/**
+ * Eén schikking: elk stuk (grootste eerst) op de eerste plek uit `plekken` waar het past, recht of een kwartslag.
+ * Met `maxOver`: geeft null zodra er zoveel stukken over zijn (dan kan deze schikking niet meer winnen).
+ */
+function schikLangs(stukken, bed, rand, houd, plekken, maxOver = Infinity) {
+  const { rand: r, gat } = marges(rand);
   const geplaatst = houd.map((s) => ({ ...s }));
   const over = [];
   const opp = (st) => {
@@ -91,41 +118,94 @@ export function schik(stukken, bed, { rand = false, stap = 2, houd = [] } = {}) 
     return (x1 - x0) * (y1 - y0);
   };
   const volgorde = [...stukken].sort((a, b) => opp(b) - opp(a));
-  // Kandidaten: een raster over de plaat, dichtst bij het midden eerst.
-  const plekken = [];
-  for (let x = bed.min[0]; x <= bed.max[0]; x += stap) for (let y = bed.min[1]; y <= bed.max[1]; y += stap) plekken.push([x, y, (x - cx) ** 2 + (y - cy) ** 2]);
-  plekken.sort((a, b) => a[2] - b[2]);
+  // bij het schikken 2 mm van de rand blijven (klemmen, veeglijn); zelf slepen mag tot de rand
+  const rr = r + 2;
+  // Een stuk met dezelfde vorm als een dat al niet paste, past ook niet (er komt alleen bij): niet opnieuw zoeken.
+  const pastNiet = new Set();
+  const sleutel = (st) => (st.rot || 0) + ':' + st.hull.map(([x, y]) => x.toFixed(1) + ',' + y.toFixed(1)).join(' ');
   for (const st of volgorde) {
-    if (st.hoog != null && bed.hoog != null && st.hoog > bed.hoog) {
+    if ((st.hoog != null && bed.hoog != null && st.hoog > bed.hoog) || pastNiet.has(sleutel(st))) {
       over.push(st);
+      if (over.length >= maxOver) return null;
       continue;
     }
-    let beste = null;
+    let beste = null, blokker = null;
     for (const rot of [st.rot || 0, (st.rot || 0) + 90]) {
       const vorm = draai(st.hull, rot);
       const [hx0, hy0, hx1, hy1] = grenzen(vorm);
       for (const [x, y, d] of plekken) {
         if (beste && d >= beste.d) break;
-        // bij het schikken 2 mm van de rand blijven (klemmen, veeglijn); zelf slepen mag tot de rand
-        const rr = r + 2;
         if (x + hx0 - rr < bed.min[0] || y + hy0 - rr < bed.min[1] || x + hx1 + rr > bed.max[0] || y + hy1 + rr > bed.max[1]) continue;
-        const kand = { ...st, x, y, rot };
-        if (controleerEen(kand, geplaatst, bed, r, gat)) {
-          beste = { d, kand };
+        const v = vorm.map(([px, py]) => [px + x, py + y]), g = [hx0 + x, hy0 + y, hx1 + x, hy1 + y];
+        // wat de vorige plek blokkeerde, blokkeert de volgende meestal ook: dat eerst
+        if (blokker && !pastHier(v, g, [blokker], bed, r, gat)) continue;
+        if (pastHier(v, g, geplaatst, bed, r, gat, (a) => (blokker = a))) {
+          beste = { d, kand: { ...st, x, y, rot } };
           break;
         }
       }
     }
     if (beste) geplaatst.push(beste.kand);
-    else over.push(st);
+    else {
+      over.push(st);
+      pastNiet.add(sleutel(st));
+      if (over.length >= maxOver) return null;
+    }
   }
   return { geplaatst, over };
 }
 
+/** Schuift de nieuw geplaatste stukken samen naar het midden van de plaat, zo ver als kan (heel, ¾, ½ of ¼ van de weg). */
+function naarMidden({ geplaatst, over }, nVast, bed, rand) {
+  const { rand: r, gat } = marges(rand);
+  const vast = geplaatst.slice(0, nVast), nieuw = geplaatst.slice(nVast);
+  if (!nieuw.length) return { geplaatst, over };
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const st of nieuw) {
+    const [a, b, c, d] = grenzen(vormOpPlaat(st));
+    x0 = Math.min(x0, a); y0 = Math.min(y0, b); x1 = Math.max(x1, c); y1 = Math.max(y1, d);
+  }
+  const dx = (bed.min[0] + bed.max[0]) / 2 - (x0 + x1) / 2, dy = (bed.min[1] + bed.max[1]) / 2 - (y0 + y1) / 2;
+  const rr = r + 2;
+  for (const f of [1, 0.75, 0.5, 0.25]) {
+    const sx = Math.round(dx * f), sy = Math.round(dy * f);
+    if (x0 + sx - rr < bed.min[0] || y0 + sy - rr < bed.min[1] || x1 + sx + rr > bed.max[0] || y1 + sy + rr > bed.max[1]) continue;
+    const verschoven = nieuw.map((st) => ({ ...st, x: st.x + sx, y: st.y + sy }));
+    if (verschoven.every((st) => controleerEen(st, vast, bed, r, gat))) return { geplaatst: [...vast, ...verschoven], over };
+  }
+  return { geplaatst, over };
+}
+
+// De vorm op de plaat en zijn grenzen per geplaatst stuk onthouden: controleerEen draait duizenden keren per schikking.
+const vormCache = new WeakMap();
+function vormEnGrenzen(st) {
+  let v = vormCache.get(st);
+  if (!v || v.x !== st.x || v.y !== st.y || v.rot !== st.rot) {
+    const vorm = vormOpPlaat(st);
+    v = { x: st.x, y: st.y, rot: st.rot, vorm, g: grenzen(vorm) };
+    vormCache.set(st, v);
+  }
+  return v;
+}
+
 function controleerEen(kand, anderen, bed, r, gat) {
   const v = vormOpPlaat(kand);
+  return pastHier(v, grenzen(v), anderen, bed, r, gat);
+}
+
+/** Past vorm `v` (al op de plaat, met grenzen `g`) naast `anderen` en buiten de uitgesloten vakken? */
+function pastHier(v, [x0, y0, x1, y1], anderen, bed, r, gat, botsMet = null) {
   for (const [ux0, uy0, ux1, uy1] of bed.uitsluiten || []) if (!uitElkaar(v, [[ux0, uy0], [ux1, uy0], [ux1, uy1], [ux0, uy1]], r)) return false;
-  for (const a of anderen) if (!uitElkaar(v, vormOpPlaat(a), gat + 2 * r)) return false;
+  const afstand = gat + 2 * r;
+  for (const a of anderen) {
+    const { vorm, g } = vormEnGrenzen(a);
+    // ver genoeg uit elkaar volgens de rechthoeken eromheen: dan zeker ook de vormen zelf
+    if (x1 + afstand <= g[0] || g[2] + afstand <= x0 || y1 + afstand <= g[1] || g[3] + afstand <= y0) continue;
+    if (!uitElkaar(v, vorm, afstand)) {
+      if (botsMet) botsMet(a);
+      return false;
+    }
+  }
   return true;
 }
 
