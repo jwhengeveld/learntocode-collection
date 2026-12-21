@@ -53,6 +53,9 @@
    * o.ouder      een oorsprong die al bekend is (de editor herlaadde zichzelf), met o.protocol 'leerbrug' | 'oud'
    * o.hallo      function (oud) → extra velden bij het antwoord op hallo (mag een Promise zijn)
    * o.opEerste   function (): het eerste geldige bericht kwam binnen (bv. om een gemiste gebeurtenis opnieuw te sturen)
+   * o.meldNu     function (): stuur een `gewijzigd` die nog wacht (debounce) meteen. De kern roept dit aan vóór `project`
+   *              (de app wisselt daarna vaak van les: een late melding zou bij de verkeerde les komen) en als het
+   *              tabblad uit beeld gaat (anders gaan de laatste tellen verloren).
    */
   function maak(o) {
     if (!o || typeof o.editor !== 'string') throw new Error('leerbrug: editor ontbreekt');
@@ -76,13 +79,22 @@
     }
 
     function antwoord(id, extra, overdragen) {
-      var b = extra && typeof extra === 'object' ? extra : {};
+      var b = copy(extra); // nooit het object van de editor zelf aanpassen
       if (b.soort == null) b.soort = 'antwoord';
       b.id = id;
       post(b, overdragen);
     }
     function fout(id, err) {
       post({ soort: 'fout', id: id, tekst: tekstVan(err) });
+    }
+    /* Een wachtende `gewijzigd` meteen sturen; een fout daarin mag het antwoord nooit tegenhouden. */
+    function meldNu() {
+      if (typeof o.meldNu !== 'function') return;
+      try {
+        o.meldNu();
+      } catch (e) {
+        console.error(e);
+      }
     }
 
     /* Een handeling uitvoeren en antwoorden; een fout (gegooid of afgewezen) wordt een foutbericht. */
@@ -112,7 +124,8 @@
             a.kan = kan.slice();
             return a;
           });
-        } else if (typeof bij[soort] === 'function' && (oud || kan.indexOf(soort) >= 0)) {
+        } else if (heeft(bij, soort) && typeof bij[soort] === 'function' && (oud || kan.indexOf(soort) >= 0)) {
+          if (soort === 'project') meldNu();
           uit = bij[soort](b, ctx);
         } else {
           throw new Error('onbekend bericht: ' + soort);
@@ -121,20 +134,21 @@
         return fout(id, err);
       }
       if (uit === LATER) return;
-      Promise.resolve(uit).then(
-        function (a) {
+      /* De fout ook vangen als het versturen zelf mislukt (een antwoord dat niet te kopiëren is): anders hoort de app niets. */
+      Promise.resolve(uit)
+        .then(function (a) {
           if (a === LATER) return;
           if (a && a.__overdragen) {
             var over = a.__overdragen;
+            a = copy(a);
             delete a.__overdragen;
             return antwoord(id, a, over);
           }
           antwoord(id, a);
-        },
-        function (err) {
+        })
+        .catch(function (err) {
           fout(id, err);
-        },
-      );
+        });
     }
 
     window.addEventListener('message', function (e) {
@@ -156,6 +170,9 @@
         return fout(b.id, 'andere editor: dit is ' + editor + ', niet ' + b.editor);
       }
       voerUit(b.soort, b, oud);
+    });
+    document.addEventListener('visibilitychange', function () {
+      if (document.visibilityState === 'hidden') meldNu();
     });
 
     return {
@@ -188,9 +205,12 @@
     };
   }
 
+  function heeft(x, k) {
+    return Object.prototype.hasOwnProperty.call(x, k);
+  }
   function copy(x) {
     var u = {};
-    if (x && typeof x === 'object') for (var k in x) if (Object.prototype.hasOwnProperty.call(x, k)) u[k] = x[k];
+    if (x && typeof x === 'object') for (var k in x) if (heeft(x, k)) u[k] = x[k];
     return u;
   }
 
@@ -254,6 +274,7 @@
     /* Meeschuiven: het palet scrolt (een categorie kiezen) of zoomt; elke frame opnieuw de plek van het blok. */
     (function volg() {
       if (wijsLaag !== laag) return;
+      if (el.isConnected === false) return void wijs(null); // het blok is weg (ander palet, andere les)
       var q = el.getBoundingClientRect();
       if (q.width && q.height) zet(q);
       requestAnimationFrame(volg);

@@ -47,7 +47,8 @@ for f in "$P"/assets/ui/fliplogo*.svg; do
 done
 # Verdana: het lokale lettertype als het er is, anders de standaardletter.
 rm -f "$P/assets/fonts/verdana.ttf" "$P/assets/fonts/verdanab.ttf" "$P/assets/fonts/LICENSE-Verdana.txt"
-sed -i '' "s#url(../assets/fonts/verdana.ttf)#local('Verdana')#; s#url(../assets/fonts/verdanab.ttf)#local('Verdana Bold')#" "$P/css/font.css"
+sed "s#url(../assets/fonts/verdana.ttf)#local('Verdana')#; s#url(../assets/fonts/verdanab.ttf)#local('Verdana Bold')#" "$P/css/font.css" > "$TMP/font.css"  # (sed -i verschilt op Mac en Linux)
+cat "$TMP/font.css" > "$P/css/font.css"
 
 # Instellingen: Nederlands, niet delen, geen automatisch opslaan (de app bewaart zelf), geen instellingenpagina.
 node -e "const fs=require('fs');const s=JSON.parse(fs.readFileSync('$D/settings.json','utf8'));Object.assign(s,{shareEnabled:false,autoSaveInterval:0,useStoryStarters:false,settingsPageDisabled:true,defaultLocale:'nl',defaultLocaleShort:'nl'});fs.writeFileSync('$P/settings.json',JSON.stringify(s,null,4))"

@@ -8,7 +8,7 @@ set -e
 HIER="$(cd "$(dirname "$0")/.." && pwd)"
 JR="$HIER/scratchjr-editor"
 if [ ! -d "$JR/node_modules" ]; then (cd "$JR" && npm ci --silent); fi
-if [ -n "$OPNIEUW" ] || [ ! -f "$JR/public/dist/app.bundle.js" ] || [ ! -f "$JR/public/sql-wasm.wasm" ]; then
+if [ -n "$OPNIEUW" ] || [ ! -f "$JR/public/dist/app.bundle.js" ] || [ ! -f "$JR/public/settings.json" ]; then
   (cd "$JR" && npm run bouw --silent)
 else
   (cd "$JR" && npm run bibliotheek --silent)

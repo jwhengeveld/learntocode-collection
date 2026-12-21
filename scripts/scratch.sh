@@ -3,7 +3,7 @@
 set -e
 HIER="$(cd "$(dirname "$0")/.." && pwd)"
 SCR="$HIER/scratch-editor"
-[ -f "$SCR/public/scratch-gui-standalone.js" ] && [ -z "$OPNIEUW" ] || sh "$SCR/scripts/kopieer.sh"
+[ -f "$SCR/public/LICENSE-scratch-gui.txt" ] && [ -z "$OPNIEUW" ] || sh "$SCR/scripts/kopieer.sh"
 cp "$HIER/universal-bridge/leerbrug.js" "$SCR/public/leerbrug.js"
 rm -rf "$HIER/public/scratch"
 mkdir -p "$HIER/public/scratch"

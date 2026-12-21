@@ -10,6 +10,7 @@
   var gereed = false;
   var brug = window.Leerbrug.maak({
     editor: 'ontwerp',
+    meldNu: k.meldNu,
     opEerste: function () {
       if (gereed) brug.meld('gereed', { ok: true });
     },
@@ -64,7 +65,7 @@
         return k.klaar().then(function () {
           return k.printbestand();
         }).then(function (pb) {
-          return { naam: pb.naam, data: pb.data, __overdragen: [pb.data] };
+          return { naam: pb.naam, data: pb.data, bestand: pb.soort, __overdragen: [pb.data] };
         });
       },
     },

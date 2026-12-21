@@ -50,6 +50,9 @@ node scripts/serve.mjs     # http://localhost:8610, same headers as production
 One editor only: `sh scripts/hedy.sh` (or `scratch`, `scratchjr`, `edublocks`, `trinket`, `makecode`, `stroom`, `ontwerp`, `slicer`). Each editor folder
 also has its own `npm test` (headless Chrome).
 
+The contract with the app: `npm test` in the root checks the bridge itself (no build needed), and `npm run test:brug`
+talks to every built editor the way oefenen.app does. Set `CHROME` to the path of your browser.
+
 ## Trademarks
 
 Scratch and ScratchJr are trademarks of the Massachusetts Institute of Technology, which does not sponsor,

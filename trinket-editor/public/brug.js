@@ -51,6 +51,7 @@
 
   var brug = L.maak({
     editor: 'trinket',
+    meldNu: E.meldNu,
     oud: 'trinket',
     kan: ['laad', 'project', 'controleer', 'markeer', 'voeruit', 'stop'],
     bij: {

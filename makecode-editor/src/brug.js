@@ -79,6 +79,7 @@
 
   var brug = L.maak({
     editor: 'makecode',
+    meldNu: M.meldNu,
     kan: ['laad', 'project', 'beperk', 'voeruit', 'stop', 'controleer', 'flash', 'markeer'],
     hallo: function () {
       return { gereed: isGereed };

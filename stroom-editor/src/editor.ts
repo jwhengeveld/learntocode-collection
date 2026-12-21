@@ -124,17 +124,23 @@ const uitgevoerdLuisteraars: ((u: { ok: boolean; fout?: { regel: null; tekst: st
 let wijzigTimer: ReturnType<typeof setTimeout> | undefined;
 function gewijzigd() {
   clearTimeout(wijzigTimer);
-  wijzigTimer = setTimeout(() => {
-    const k = kopie();
-    for (const f of gewijzigdLuisteraars) f(k);
-    if (window.parent === window) {
-      try {
-        localStorage.setItem('stroomkring', JSON.stringify(k));
-      } catch {
-        /* privémodus */
-      }
+  wijzigTimer = setTimeout(meldGewijzigd, 300);
+}
+function wisMelding() {
+  clearTimeout(wijzigTimer);
+  wijzigTimer = undefined;
+}
+function meldGewijzigd() {
+  wisMelding();
+  const k = kopie();
+  for (const f of gewijzigdLuisteraars) f(k);
+  if (window.parent === window) {
+    try {
+      localStorage.setItem('stroomkring', JSON.stringify(k));
+    } catch {
+      /* privémodus */
     }
-  }, 300);
+  }
 }
 const kopie = (): Kring => JSON.parse(JSON.stringify(s.kring));
 
@@ -1678,6 +1684,7 @@ const StroomEditor = {
   soorten: () => BAK_SOORTEN.slice(),
   laad(kring: unknown, o: LaadOpties = {}) {
     s.kring = leesKring(kring);
+    wisMelding(); // een melding die nog wacht, hoort bij de vorige kring
     s.bak = o.bak ? Object.fromEntries(Object.entries(o.bak).filter(([k, v]) => (BAK_SOORTEN as string[]).includes(k) && Number.isInteger(v) && (v as number) >= 0)) : null;
     /* Wat een les als verbindingsstukken van een vaste lengte geeft, wordt evenveel losse verbindingen (18-12-2026). */
     if (s.bak) {
@@ -1739,6 +1746,10 @@ const StroomEditor = {
     };
   },
   opGewijzigd: (f: (k: Kring) => void) => gewijzigdLuisteraars.push(f),
+  /** Een wachtende melding meteen sturen (Leerbrug `meldNu`). */
+  meldNu: () => {
+    if (wijzigTimer) meldGewijzigd();
+  },
   opUitgevoerd: (f: (u: { ok: boolean; fout?: { regel: null; tekst: string } }) => void) => uitgevoerdLuisteraars.push(f),
   isLed,
   /** De taal van de editor (uit `?taal=`). */

@@ -14,12 +14,13 @@ const regels = conf.headers.map((h) => ({ re: new RegExp('^' + h.source.replace(
 
 http.createServer((req, res) => {
   const url = new URL(req.url, 'http://x');
-  let p = decodeURIComponent(url.pathname);
+  let p;
+  try { p = decodeURIComponent(url.pathname); } catch { res.writeHead(400); return res.end(); }
   const headerPad = p;
   for (const o of omleidingen) if (o.re.test(p)) { p = p.replace(o.re, o.naar); break; }
   if (p.endsWith('/')) p += 'index.html';
   const bestand = path.join(pub, path.normalize(p));
-  if (!bestand.startsWith(pub)) { res.writeHead(403); return res.end(); }
+  if (!bestand.startsWith(pub + path.sep)) { res.writeHead(403); return res.end(); }
   fs.readFile(bestand, (err, data) => {
     if (err) { res.writeHead(404); return res.end('niet gevonden'); }
     for (const r of regels) if (r.re.test(p) || r.re.test(headerPad)) for (const h of r.headers) res.setHeader(h.key, h.value);

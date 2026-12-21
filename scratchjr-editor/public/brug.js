@@ -219,8 +219,11 @@
   /* Het project gaat mee als het klein is (eigen tekeningen en geluiden tellen mee); anders vraagt de app het op. */
   var MEE_MAX = 1500000; // tekens
   var laatsteMelding = 0;
+  var meldKlok = null;
   function meldGewijzigd() {
     if (!brug || !geladen()) return;
+    clearTimeout(meldKlok);
+    meldKlok = null;
     laatsteMelding = Date.now();
     var extra = {};
     try {
@@ -236,18 +239,17 @@
     var d = Object.getOwnPropertyDescriptor(S, 'changed');
     if (!d || !d.set || S.__brug) return;
     S.__brug = 1;
-    var t = null;
     Object.defineProperty(S, 'changed', {
       configurable: true,
       get: d.get,
       set: function (v) {
         d.set.call(S, v);
         if (v && geladen()) {
-          clearTimeout(t);
+          clearTimeout(meldKlok);
           /* 800 ms rust, en hooguit één melding per 2 s */
-          t = setTimeout(function wacht() {
+          meldKlok = setTimeout(function wacht() {
             var nog = laatsteMelding + 2000 - Date.now();
-            if (nog > 0) t = setTimeout(wacht, nog); else meldGewijzigd();
+            if (nog > 0) meldKlok = setTimeout(wacht, nog); else meldGewijzigd();
           }, 800);
         }
       },
@@ -263,6 +265,7 @@
     editor: 'scratchjr',
     oud: 'scratchjr',
     kan: ['laad', 'project', 'controleer', 'voeruit', 'stop', 'plaatje'],
+    meldNu: function () { if (meldKlok) meldGewijzigd(); },
     ouder: overdracht ? overdracht.ouder : null,
     protocol: overdracht && overdracht.protocol === 'leerbrug' ? 'leerbrug' : overdracht ? 'oud' : undefined,
     hallo: function (oud) {

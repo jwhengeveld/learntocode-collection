@@ -73,6 +73,8 @@
   var huidig = null; // {header, text}: het project zoals de editor het laatst bewaarde
   var filters = null;
   var geladen = false;
+  var gesynct = false; // MakeCode haalde zijn eerste project op (workspacesync), maar staat misschien nog niet klaar
+  var moetImporteren = false; // na die eerste keer kwam er een ander project of palet: alsnog zetten zodra hij klaar is
   var gewijzigdFns = [];
   var gereedFns = [];
   var wachtend = {}; // id → {ok, nee}
@@ -169,13 +171,21 @@
   var open = null; // het id van het project dat de editor het laatst bewaarde
   function meldGewijzigd() {
     clearTimeout(meldTimer);
-    meldTimer = setTimeout(function () {
-      var p = naarProject(huidig);
-      var t = JSON.stringify(p.data.bestanden);
-      if (t === laatsteTekst) return;
-      laatsteTekst = t;
-      gewijzigdFns.forEach(function (fn) { fn(p); });
-    }, 800);
+    meldTimer = setTimeout(meldNu, 800);
+  }
+  function wisMelding() {
+    clearTimeout(meldTimer);
+    meldTimer = 0;
+  }
+  /** Een wachtende melding meteen sturen (ook Leerbrug `meldNu`). */
+  function meldNu() {
+    if (!meldTimer) return;
+    wisMelding();
+    var p = naarProject(huidig);
+    var t = JSON.stringify(p.data.bestanden);
+    if (t === laatsteTekst) return;
+    laatsteTekst = t;
+    gewijzigdFns.forEach(function (fn) { fn(p); });
   }
 
   window.addEventListener('message', function (e) {
@@ -194,6 +204,9 @@
       if (m.action === 'workspacesync') {
         huidig = huidig || leegProject();
         laatsteTekst = JSON.stringify(bestandenVan(huidig.text));
+        gesynct = true;
+        moetImporteren = false;
+        open = (huidig.header && huidig.header.id) || open;
         stuur({ type: 'pxthost', id: m.id, success: true, projects: [huidig], editor: { filters: filters || undefined } });
       } else if (m.action === 'workspacesave' && m.project) {
         /*
@@ -203,7 +216,10 @@
          * (13-12-2026).
          */
         var id = m.project.header && m.project.header.id;
-        if (!id || !verlaten[id]) {
+        if (moetImporteren) {
+          /* Het project van het opstarten; dat van de app komt zo. Deze bewaring zou het werk van het kind vervangen. */
+          if (id && id !== (huidig && huidig.header && huidig.header.id)) verlaten[id] = true;
+        } else if (!id || !verlaten[id]) {
           open = id || open;
           huidig = { header: m.project.header || (huidig && huidig.header), text: m.project.text };
           meldGewijzigd();
@@ -213,9 +229,13 @@
           geladen = true;
           // Het eerste project kwam via workspacesync, niet via importeer(): ook dan in Blokken beginnen.
           var t0 = huidig && huidig.text;
-          if (t0 && !String(t0['main.blocks'] || '').trim()) vraag('switchblocks').catch(function () {});
-          gereedOk(true);
-          gereedFns.forEach(function (fn) { fn(); });
+          var eerst = Promise.resolve();
+          if (moetImporteren) eerst = importeer().catch(function (e) { console.error(e); });
+          else if (t0 && !String(t0['main.blocks'] || '').trim()) vraag('switchblocks').catch(function () {});
+          eerst.then(function () {
+            gereedOk(true);
+            gereedFns.forEach(function (fn) { fn(); });
+          });
         }
       }
       return;
@@ -236,16 +256,24 @@
     var alleenCode = t && !String(t['main.blocks'] || '').trim();
     /* Het project dat nu openstaat, verlaten we: een late bewaring daarvan hoort niet bij het nieuwe project. */
     if (open && open !== (huidig && huidig.header && huidig.header.id)) verlaten[open] = true;
+    moetImporteren = false;
     return vraag('importproject', { project: huidig, filters: filters || undefined }).then(function () {
       laatsteTekst = JSON.stringify(bestandenVan(huidig.text));
       if (alleenCode) return vraag('switchblocks').catch(function () {});
     });
   }
 
+  /** MakeCode staat nog niet klaar: hij krijgt het project bij zijn eerste vraag, of (als die al was) zodra hij klaar is. */
+  function straks() {
+    if (gesynct) moetImporteren = true;
+    return Promise.resolve({});
+  }
+
   function laad(project, beperk) {
     huidig = vanProject(project);
+    wisMelding(); // een melding die nog wacht, hoort bij het vorige project
     if (beperk !== undefined) filters = filtersVan(beperk);
-    if (!geladen) return Promise.resolve({});
+    if (!geladen) return straks();
     return importeer().then(function () { return {}; });
   }
 
@@ -265,17 +293,24 @@
 
   function beperk(b) {
     filters = filtersVan(b);
-    if (!geladen) return Promise.resolve({});
+    if (!geladen) return straks();
     huidig = huidig || leegProject();
     return importeer().then(function () { return {}; });
   }
 
   function compileer() {
     return new Promise(function (ok, nee) {
-      var klaar = false;
-      hexWachters.push(function (h) { klaar = true; ok(h); });
-      vraag('compile').catch(function (e) { if (!klaar) nee(e); });
-      setTimeout(function () { if (!klaar) nee(new Error('compileren duurde te lang')); }, 60000);
+      var klok = 0;
+      var wachter = function (h) { clearTimeout(klok); ok(h); };
+      /* Mislukt: ook niet meer wachten, anders pakt deze wachter de hex van de volgende klik op Downloaden af. */
+      var mis = function (e) {
+        clearTimeout(klok);
+        hexWachters = hexWachters.filter(function (w) { return w !== wachter; });
+        nee(e);
+      };
+      hexWachters.push(wachter);
+      klok = setTimeout(function () { mis(new Error('compileren duurde te lang')); }, 60000);
+      vraag('compile').catch(mis);
     });
   }
 
@@ -303,6 +338,8 @@
     return window.Flitser.flits(hex.hex, {
       vraag: vraagOmApparaat,
       opVoortgang: function (p) { toon('bezig', T.bezig, p); },
+    }).catch(function (e) {
+      return { gelukt: false, reden: 'fout', tekst: String((e && e.message) || e) };
     }).then(function (r) {
       if (r.gelukt) {
         toon('gelukt', T.gelukt);
@@ -366,6 +403,7 @@
     compileer: compileer,
     zetOpMicrobit: zetOpMicrobit,
     opGewijzigd: function (fn) { gewijzigdFns.push(fn); },
+    meldNu: meldNu,
     opGereed: function (fn) { if (geladen) fn(); else gereedFns.push(fn); },
   };
 })();

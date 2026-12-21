@@ -1217,6 +1217,9 @@
     var d = data ? lib.doc.deserializeDoc(typeof data === 'string' ? data : JSON.stringify(data)) : lib.doc.newDoc(L('Mijn ontwerp'));
     /* De app geeft een leeg ontwerp mee met de Nederlandse standaardnaam: in de taal van het kind. */
     if (!d.name || d.name === 'Mijn ontwerp') d.name = L('Mijn ontwerp');
+    /* Een melding die nog wacht, hoort bij het vorige ontwerp. */
+    clearTimeout(wachtGewijzigd);
+    wachtGewijzigd = null;
     await app._loadDoc(d, 'les');
     zetWerkvlak();
     app.dirty = false;
@@ -1228,7 +1231,12 @@
   var wachtGewijzigd = null;
   function gewijzigd() {
     clearTimeout(wachtGewijzigd);
-    wachtGewijzigd = setTimeout(function () { wijzigLuisteraars.forEach(function (f) { try { f(); } catch (e) { console.error(e); } }); }, 600);
+    wachtGewijzigd = setTimeout(meldGewijzigd, 600);
+  }
+  function meldGewijzigd() {
+    clearTimeout(wachtGewijzigd);
+    wachtGewijzigd = null;
+    wijzigLuisteraars.forEach(function (f) { try { f(); } catch (e) { console.error(e); } });
   }
 
   /* ------------------------------------------------------------------ koppeling met de app */
@@ -1302,6 +1310,8 @@
       wijsElement: wijsElement,
       printen: function () { return PRINTEN; },
       opWijziging: function (f) { wijzigLuisteraars.push(f); },
+      /* Een wachtende melding meteen sturen (Leerbrug `meldNu`). */
+      meldNu: function () { if (wachtGewijzigd) meldGewijzigd(); },
       melder: function (f) { melder = f; },
       VORMEN: VORMEN.map(function (v) { return v[0]; }),
       alleVormen: function () { return alleIds(); },

@@ -209,14 +209,18 @@ const view = new EditorView({
       EditorView.updateListener.of((u) => {
         if (!u.docChanged || u.transactions.some((tr) => tr.annotation(vanApp))) return;
         clearTimeout(gewijzigdTimer);
-        gewijzigdTimer = window.setTimeout(() => {
-          const code = view.state.doc.toString();
-          opGewijzigd.forEach((f) => f(code));
-        }, 800);
+        gewijzigdTimer = window.setTimeout(meldGewijzigd, 800);
       }),
     ],
   }),
 });
+
+function meldGewijzigd() {
+  clearTimeout(gewijzigdTimer);
+  gewijzigdTimer = 0;
+  const code = view.state.doc.toString();
+  opGewijzigd.forEach((f) => f(code));
+}
 
 function zetCode(code: string, nieuwLevel?: number) {
   if (nieuwLevel != null) {
@@ -224,6 +228,9 @@ function zetCode(code: string, nieuwLevel?: number) {
     if (!(n >= MIN_LEVEL && n <= MAX_LEVEL)) throw new Error('level moet tussen ' + MIN_LEVEL + ' en ' + MAX_LEVEL + ' liggen');
     level = n;
   }
+  /* Een melding die nog wacht, hoort bij de vorige code. */
+  clearTimeout(gewijzigdTimer);
+  gewijzigdTimer = 0;
   HedyLoper.stop();
   wisUitvoer();
   view.dispatch({
@@ -485,6 +492,10 @@ zetStatus();
   stop: () => HedyLoper.stop(),
   controleer,
   opGewijzigd: (f: (code: string) => void) => opGewijzigd.push(f),
+  /** Een wachtende melding meteen sturen (Leerbrug `meldNu`). */
+  meldNu: () => {
+    if (gewijzigdTimer) meldGewijzigd();
+  },
   opUitgevoerd: (f: (u: { ok: boolean; fout?: Fout }) => void) => opUitgevoerd.push(f),
   gereed: vertalerGereed.then(() => !vertalerFout),
   laadfout: () => vertalerFout,

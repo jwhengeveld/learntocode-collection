@@ -5,6 +5,7 @@
   "scripts": {
     "bouw": "sh scripts/bouw-alles.sh",
     "serve": "node scripts/serve.mjs",
-    "test": "node universal-bridge/test/merkbalk.test.mjs"
+    "test": "node universal-bridge/test/merkbalk.test.mjs && node universal-bridge/test/leerbrug.test.mjs && node makecode-editor/scripts/wrapper.test.mjs",
+    "test:brug": "node scripts/brug-check.mjs"
   }
 }

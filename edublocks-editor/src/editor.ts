@@ -49,11 +49,18 @@ function maakWerkruimte(): void {
     if (ws.isDragging && ws.isDragging()) return;
     toonCode();
     clearTimeout(wijzigTimer);
-    wijzigTimer = setTimeout(() => {
-      const p = project();
-      for (const f of gewijzigdLuisteraars) f(p);
-    }, 800);
+    wijzigTimer = setTimeout(meldGewijzigd, 800);
   });
+}
+
+function wisMelding(): void {
+  clearTimeout(wijzigTimer);
+  wijzigTimer = undefined;
+}
+function meldGewijzigd(): void {
+  wisMelding();
+  const p = project();
+  for (const f of gewijzigdLuisteraars) f(p);
 }
 
 function leegProject(m: Modus): string {
@@ -392,6 +399,7 @@ window.addEventListener('resize', () => Blockly.svgResize(ws));
   },
   /** `kies`: alleen deze categorieën in de werkbalk (Engelse id, of naam; zie modi.ts); leeg of weg = alle. */
   laad(m: Modus | undefined, xml: string, kies?: string[] | null) {
+    wisMelding(); // een melding die nog wacht, hoort bij het vorige project
     const nieuw: Modus = m === 'html' || m === 'python' ? m : modus;
     const oudeBalk = werkbalk(modus, categorieen);
     categorieen = kies && kies.length ? kies.slice() : null;
@@ -437,5 +445,9 @@ window.addEventListener('resize', () => Blockly.svgResize(ws));
     stopVraag = true;
   },
   opGewijzigd: (f: any) => gewijzigdLuisteraars.push(f),
+  /** Een wachtende melding meteen sturen (Leerbrug `meldNu`). */
+  meldNu: () => {
+    if (wijzigTimer) meldGewijzigd();
+  },
   opUitgevoerd: (f: any) => uitgevoerdLuisteraars.push(f),
 };

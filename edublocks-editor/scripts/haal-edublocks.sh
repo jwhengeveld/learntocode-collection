@@ -19,11 +19,12 @@ cp "$SRC/src/views/editor/components/blockly/modifiers/serialization-helper.ts" 
 cp "$SRC/LICENSE" "$D/LICENSE"
 find "$D" -name 'text-to-blocks.ts' -delete
 # Geen externe pictogrammen: naar eigen kopieën.
-find "$D" -name '*.ts' -exec sed -i '' \
+find "$D" -name '*.ts' -exec sed -i.oud \
   -e 's#https://fonts.gstatic.com/s/i/materialiconsoutlined/add/v4/24px.svg?download=true#./beeld/plus.svg#g' \
   -e 's#https://fonts.gstatic.com/s/i/materialiconsoutlined/remove/v4/24px.svg?download=true#./beeld/min.svg#g' \
   -e 's#"/images/icons/plus.svg"#"./beeld/plus.svg"#g' \
   -e 's#"/images/icons/minus.svg"#"./beeld/min.svg"#g' {} +
+find "$D" -name '*.ts.oud' -delete # (sed -i zonder achtervoegsel verschilt op Mac en Linux)
 cp "$SRC/public/blockly/blockly_compressed.js" "$SRC/public/blockly/python_compressed.js" "$HIER/bron/blockly/"
 cp -R "$SRC/public/blockly/media" "$HIER/bron/blockly/media"
 mkdir -p "$HIER/bron/beeld"

@@ -32,6 +32,7 @@
 
   var brug = L.maak({
     editor: 'stroom',
+    meldNu: E.meldNu,
     kan: ['laad', 'project', 'voeruit', 'stop', 'controleer', 'weergave', 'markeer'],
     hallo: function () {
       return { soorten: E.soorten(), taal: E.taal() };
@@ -63,6 +64,8 @@
       markeer: function (b) {
         var id = typeof b.palet === 'string' ? b.palet : null;
         if (!id) return { gelukt: false };
+        /* Een verbindingsstuk van een vaste lengte (`draad3`) ligt sinds 18-12-2026 als losse verbinding in de bak. */
+        if (/^draad\d?$/.test(id)) id = 'kabel';
         var kaart = document.querySelector('.bakdeel[data-bak="' + id.replace(/[^\w-]/g, '') + '"]');
         if (!kaart) return { gelukt: false };
         /* De categorie: het kopje boven het kaartje in de lijst; een tik op zijn knop scrolt erheen. */

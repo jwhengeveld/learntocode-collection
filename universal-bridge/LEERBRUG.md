@@ -138,6 +138,7 @@ doelen staan in `stroom-editor/src/kring.ts`, zonder browser; een app die zelf w
 - `laad.beperk`: `{bak?: {soort: aantal}, vast?: [plek]}`. In de bak heet een verbindingsstuk naar zijn aantal punten
   (`draad2` … `draad6`). Zonder `bak` is alles onbeperkt. Een `plek` is `kolom rij kolom rij` van de twee uiteinden
   (`0103`); een vaste plek kan het kind niet draaien of weghalen.
+- `markeer {palet: 'draad3'}` wijst de losse verbinding (`kabel`) aan: zo liggen verbindingsstukken in de bak.
 - `laad.labels`: `{baksoort: tekst}`, hooguit 6 tekens, als klein label op elk onderdeel van dat soort (de editor
   heeft zelf geen nummers). `laad.namen`: `{plek of punt: tekst}` (`{'6163': 'A'}`).
 - Twee standen: **Bouwen** (de bak is open; leggen, draaien, weghalen; de stroom staat uit) en **Uitproberen** (de
@@ -205,8 +206,8 @@ het in `localStorage`.
   - `print`: `{ok, problemen, gram}`, met `problemen` uit `leeg`, `zweeft`, `onder`, `los`, `dun` (onder 1,2 mm),
     `overhang`, `te-groot` (groter dan de plaat van de printer) en `open`. `ok` = niets wat het printen tegenhoudt;
   - `printer`: `{id, naam, x, y, z}` waarop gecontroleerd is.
-- `printbestand` → `{naam, data, soort}`: het 3MF- of STL-bestand als `ArrayBuffer` (overgedragen), naam uit de naam
-  van het ontwerp. Het 3MF heeft de kleuren: één object met per vorm een onderdeel, `m:colorgroup` (3MF-materialen) met
+- `printbestand` → `{naam, data, bestand}`: het 3MF- of STL-bestand als `ArrayBuffer` (overgedragen), naam uit de naam
+  van het ontwerp; `bestand` is `'3mf'` of `'stl'` (niet `soort`: dat is van de envelop). Het 3MF heeft de kleuren: één object met per vorm een onderdeel, `m:colorgroup` (3MF-materialen) met
   de klaskleuren en per onderdeel `pid`/`pindex` (per driehoek `p1` bij een samengevoegde vorm met meer kleuren),
   `Metadata/model_settings.config` met per onderdeel het filament (`extruder`, zoals Bambu Studio en OrcaSlicer lezen)
   en `Metadata/filamenten.json` (`[{nr, naam, kleur}]`). Wie geen kleuren leest, krijgt gewoon de vorm. STL heeft geen
@@ -215,7 +216,8 @@ het in `localStorage`.
   de tegels in het vormpaneel), strak ingekaderd op een lichte achtergrond, zonder raster, plaat, gaten of knoppen. Een
   eigen renderer, los van het werkvlak: de kijkhoek van het kind verandert niets. Leeg ontwerp: alleen de achtergrond.
 - Het rechtermuismenu heeft alleen wat een kind gebruikt (kopiëren, plakken, samenvoegen, gat maken, uitlijnen, …).
-- Gebeurtenissen: `gereed` (de editor staat), `gewijzigd {project}` (600 ms na de laatste wijziging), `geprint {naam}`
+- `instellingen.eigenWerk: true`: het kind heeft Mijn werk; het menu Bestand kan dan de gebeurtenis `open-eigen` sturen.
+- Gebeurtenissen: `gereed` (de editor staat), `open-eigen`, `gewijzigd {project}` (600 ms na de laatste wijziging), `geprint {naam}`
   (het kind bewaarde zelf het bestand via Naar de printer, bij `printen: 'zelf'`), `insturen {naam}` (het kind koos
   Stuur naar je leerkracht, bij `printen: 'leerkracht'`; `naam` is de naam van het ontwerp).
 
@@ -254,6 +256,18 @@ als er in één kleur geprint wordt), `hallo.printers[].wisselaar` zegt welke wi
 | `insturen` | `{naam}`: het kind stuurt zijn werk naar de leerkracht (ontwerp, bij `printen: 'leerkracht'`); de app doet het insturen |
 | `uitgevoerd` | `{ok, fout?}`: het kind klikte zelf op uitvoeren |
 | `gereed` | `{ok, tekst?}`: een zware onderdeel is geladen (hedy: Pyodide; makecode: de editor) |
+
+### Een wijziging hoort bij de les die openstaat
+
+`gewijzigd` komt pas na wat rust. De app zet hem bij de les die op dat moment openstaat, dus een late melding zou werk
+bij de verkeerde les bewaren. Daarom, in elke editor die het project meestuurt:
+
+- vóór het antwoord op `project` gaat een wachtende `gewijzigd` er meteen uit (`meldNu` in `Leerbrug.maak`);
+- `laad` laat een wachtende melding van het vorige project vallen;
+- gaat het tabblad uit beeld, dan gaat een wachtende melding er ook meteen uit.
+
+De app vraagt bij een leswissel dus eerst `project` en stuurt dan pas `laad`. In Scratch wachten `project`, `laad` en een
+tweede `controleer` tot een lopende `controleer` alles heeft teruggezet (hooguit ruim 3 s).
 
 ## Wat elke editor `kan`
 
@@ -295,4 +309,11 @@ blijft werken. Gebeurtenissen gaan in het protocol dat de app het laatst sprak. 
 2. `Leerbrug.maak({ editor: 'naam', kan: [...], bij: { laad(b) {...}, project() {...}, ... } })`. Een handeling
    geeft een object (of een Promise) terug; dat is het antwoord. Een fout gooien wordt een foutbericht.
    `Leerbrug.LATER` als je zelf later antwoordt (`brug.antwoord(id, {...})`).
-3. Gebeurtenissen met `brug.meld('gewijzigd', {project})`.
+3. Gebeurtenissen met `brug.meld('gewijzigd', {project})`. Wacht je daarmee tot het rustig is, geef dan `meldNu` mee en
+   laat de melding bij `laad` vallen (zie boven).
+4. Zet de editor in `scripts/brug-check.mjs`.
+
+## Testen
+
+- `npm test` (in de hoofdmap): de kern (`test/leerbrug.test.mjs`), de merkbalk en de wrapper van MakeCode; zonder bouw.
+- `npm run test:brug [editor ...]`: elke gebouwde editor in Chrome, aangesproken zoals de app het doet.

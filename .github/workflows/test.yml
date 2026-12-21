@@ -1,0 +1,22 @@
+name: test
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  brug:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm test
+      # De editors die snel bouwen; de rest (Scratch, ScratchJr, 3D, slicer, MakeCode) haalt grote bronnen op.
+      - run: for e in hedy edublocks trinket stroom; do sh scripts/$e.sh; done
+      - run: npm run test:brug -- hedy edublocks trinket stroom
+        env:
+          CHROME: /usr/bin/google-chrome
