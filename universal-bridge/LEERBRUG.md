@@ -39,7 +39,7 @@ De editor weet dus niets van lessen: hij laadt, bewaart, beperkt, licht op, voer
 | soort | velden | antwoord |
 |---|---|---|
 | `hallo` | | `{versie, editor, kan: [...]}`, plus wat de editor erbij zet |
-| `laad` | `project`, soms `beperk` (stroom ook `labels`, `namen`, `weergave`, `stand`) | `{}` (ScratchJr: `{geladen: true}`, eventueel na een herlaadbeurt) |
+| `laad` | `project`, soms `beperk` (stroom ook `labels`, `namen`, `weergave`, `stand`, `hulp`, `meten`, `voorbeelden`, `niveau`) | `{}` (ScratchJr: `{geladen: true}`, eventueel na een herlaadbeurt) |
 | `project` | (Scratch: `formaat?: 'sb3' \| 'json'`) | `{project}` |
 | `beperk` | `blokken?: string[] \| null`, `categorieen?: string[] \| null` | `{}` of de categorieën die nu te zien zijn |
 | `markeer` | `regel?: number \| null`, `blok?: string \| null`, `bestand?`; of `palet: string`, `hier?: string`, `categorie?: string` (hieronder) | `{gelukt: boolean}`; bij `palet` ook `categorie?` |
@@ -47,7 +47,7 @@ De editor weet dus niets van lessen: hij laadt, bewaart, beperkt, licht op, voer
 | `stop` | | `{}` |
 | `controleer` | `antwoorden?`, `maxMs?`, `klik?`, `start?`, `duur?`, `toetsen?` | de uitkomst (hieronder) |
 | `flash` | `vraag?` (makecode) | `{gelukt}`, of `{gelukt: false, reden, naam, hex}` (hieronder) |
-| `plaatje` | `breed?`, `hoog?`, `kwaliteit?` (ontwerp, scratchjr) | `{plaatje}`: een klein beeld als data-URL, voor de galerij (hieronder) |
+| `plaatje` | `breed?`, `hoog?`, `kwaliteit?` (ontwerp, scratchjr); stroom: `breed?`, `hoog?`, `max?` | `{plaatje}`: een klein beeld als data-URL, voor de galerij (hieronder) |
 
 `hallo` blijft de app herhalen tot er antwoord komt (de editor laadt). Een `soort` die niet in `kan` staat, geeft
 een fout. Een editor mag eigen extra's hebben (Scratch: `plaatje`, `sprite`); die staan dan ook in `kan`.
@@ -149,6 +149,14 @@ doelen staan in `stroom-editor/src/kring.ts`, zonder browser; een app die zelf w
 - In Bouwen kan het kind een onderdeel op de plaat verslepen (het snapt naar de nopjes, en veert terug waar het niet
   mag), draaien (R), spiegelen (F, plus en min om), kopiëren (zolang de bak er nog van heeft), weghalen (Delete) en
   ongedaan maken (Ctrl/Cmd+Z). Na elke wijziging komt `gewijzigd`, met debounce.
+- **Vrij bouwen en niveaus** (21-12-2026): zonder `beperk.bak`, `beperk.vast`, `beperk.categorieen` en `labels` is het
+  vrij bouwen. Het kind kiest dan zelf een niveau: `basis` (batterij, verbinding, lampje, schakelaar, drukknop, motor),
+  `verder` (ook LED's, weerstand, zoemer en een groter bord) of `gevorderd` (alles, ook de sensoren en **Meet de
+  stroom**). Standaard `gevorderd`, of `laad.niveau`; wat het kind koos gaat voor en blijft op het apparaat bewaard. Er
+  zijn dan ook voorbeelden (`laad.voorbeelden: false`: niet). In een les is er geen niveau en geldt alleen wat de les geeft.
+- **Zoek mee** in Uitproberen wijst één ding aan dat beter kan (los eind, open schakelaar, LED verkeerd om, korte weg);
+  `src/hulp.ts`. `laad.hulp: false` haalt de knop weg; bij `beperk.bouwen: false` is hij standaard weg.
+  `laad.meten: true` geeft de knop **Meet de stroom** ook in een les.
 - De bak is een palet zoals bij Scratch: links de categorieën `stroom` (batterijhouder), `verbinden`
   (verbindingsstukken), `schakelaars` (schakelaar, drukknop, magneet-, aanraak- en lichtschakelaar), `licht` (lampje,
   LEDs), `beweging` (motor, zoemer) en `weerstand`; rechts één lijst met een kopje per categorie. Slepen naar de plaat
@@ -182,7 +190,13 @@ het in `localStorage`.
   in categorieën die het kind zelf kiest. Niet: `scribble`, `sketch`, `relief` (tekenvensters).
 - `beperk {vormen}` (of `laad.beperk.vormen`): alleen die vormen in het paneel, in die volgorde, ook van buiten de basis;
   de categoriekeuze verdwijnt dan. `null` of leeg = alle. Antwoord `{vormen}`.
-- `instellingen {printer?, bestand?, modus?, filamenten?, printen?}` (of `laad.instellingen`), van de leerkracht: `printer` is een id uit
+- **Niveaus** (`modus`, 21-12-2026): `basis`, `verder` (ook Lagen, Binnenin kijken, Op een vorm, werkvlak, liniaal en
+  stapgrootte) en `gevorderd` (ook schetsen, patroon, overlap, meten, randen). Een les (elke `laad` mét `beperk`, ook
+  `{vormen: null}`) houdt het niveau uit `instellingen.modus`. `laad` zonder `beperk` is vrij gebruik: het kind kiest
+  boven in beeld, `modus` is waar het begint, en zijn keuze blijft op het apparaat bewaard. `instellingen.niveaus`
+  (`true` of `false`, bij `laad`) gaat voor. Een verborgen vorm telt niet mee in `controleer` en in de print:
+  `controleer` geeft `verborgen` (aantal) en de printcontrole zegt het tegen het kind.
+- `instellingen {printer?, bestand?, modus?, niveaus?, filamenten?, printen?}` (of `laad.instellingen`), van de leerkracht: `printer` is een id uit
   `hallo.printers` (`bambu-a1-mini`, `prusa-mk4`, `ender-3`, …, standaard `standaard` = 18 × 18 × 18 cm) of eigen maten
   `{naam, x, y, z}` in mm (50 tot 1000). Het werkvlak krijgt de maat van de plaat en de controle kijkt of het past; het
   kind kan de printer dan niet zelf wisselen (los geopend wel, of met `?printer=<id>`). `bestand`: `3mf` (standaard) of
@@ -278,7 +292,7 @@ tweede `controleer` tot een lopende `controleer` alles heeft teruggezet (hooguit
 | scratchjr | ja | ja | nee | nee | ja | ja | blokken en plekken | plaatje |
 | edublocks | ja | ja | `categorieen` | blok (type of id); `palet` | ja | ja | ja | |
 | trinket | ja | ja | nee | regel (en bestand) | ja | ja | ja | |
-| stroom | ja (`beperk`, `labels`, `namen`, `weergave`, `stand` mogen mee) | ja | bij `laad`: `bak`, `vast`, `bouwen`, `categorieen` | `palet` | Uitproberen | Bouwen | doelregels | `weergave` |
+| stroom | ja (`beperk`, `labels`, `namen`, `weergave`, `stand`, `hulp`, `meten`, `voorbeelden`, `niveau` mogen mee) | ja | bij `laad`: `bak`, `vast`, `bouwen`, `categorieen` | `palet` | Uitproberen | Bouwen | doelregels | `weergave`, plaatje |
 | ontwerp | ja (`beperk`, `instellingen` mogen mee) | ja | `vormen` | `palet` | nee | nee | vormen, gaten, tekst, print | instellingen (`printen`), printbestand, plaatje |
 | makecode | ja (`beperk` mag mee) | ja | `blokken` (blok-id's) of `categorieen` (namespaces: `basic`, `input`, `led`, …) | `palet` (met `categorie`) | simulator | simulator | blokken en `main.ts` | flash |
 

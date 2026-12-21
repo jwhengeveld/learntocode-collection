@@ -116,3 +116,39 @@ body { font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; color: var
 @media (prefers-reduced-motion: reduce) { .deel.veert { transition: none; } }
 .deel:focus:not(:focus-visible) { outline: none; }
 .spooklaag { pointer-events: none; }
+
+/* Uitproberen: het paneel staat op de plek van de bak, zodat het bord niet verspringt (21-12-2026). */
+.paneel { width: 330px; flex: none; height: 70vh; max-height: 560px; overflow-y: auto; padding: 14px 16px; border: 1px solid var(--lijn); border-radius: 14px; background: #fff; display: flex; flex-direction: column; gap: 12px; }
+.paneel[hidden] { display: none; }
+.paneel h2 { margin: 0; font-size: 17px; }
+.paneel .verslag { list-style: none; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.paneel .verslag li { padding: 8px 10px 8px 34px; position: relative; border-radius: 10px; background: var(--zacht); line-height: 1.3; }
+.paneel .verslag li::before { position: absolute; left: 12px; font-weight: 900; content: '–'; color: #5c6b82; }
+.paneel .verslag li.werkt::before { content: '✓'; color: #1b6b3a; }
+.paneel .verslag li.stuk::before { content: '!'; color: var(--fout); }
+.hulpvak { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+.hulpvak:empty { display: none; }
+.hulpvak p { margin: 0; line-height: 1.4; }
+.hulp-tip { width: 100%; padding: 10px 12px; border-radius: 10px; border: 2px solid #5b46bd; font-weight: 600; }
+.hulp-tip.goed { border-color: #1b6b3a; }
+.hulplaag, .meters { pointer-events: none; }
+.hulp-ring { fill: none; stroke: #5b46bd; stroke-width: 4; stroke-dasharray: 9 6; }
+.hulp-ring.dik { stroke-width: 6; stroke-linecap: round; }
+.meters rect { fill: #172c49; }
+.meter { font-size: 15px; font-weight: 700; fill: #fff; font-variant-numeric: tabular-nums; }
+
+/* Een draad trekken van nopje naar nopje. */
+.grijp, .eind { fill: transparent; stroke: none; touch-action: none; cursor: crosshair; }
+.klik { touch-action: none; }
+.grijp:hover, .eind:hover { stroke: #5b46bd; stroke-width: 3; }
+.trek-lijn { fill: none; stroke: #172c49; stroke-width: 7; stroke-linecap: round; stroke-dasharray: 12 9; }
+.mag-niet .trek-lijn { stroke: #c62828; }
+
+.niveau { margin-left: auto; appearance: auto; }
+.menu { position: absolute; z-index: 20; display: flex; flex-direction: column; min-width: 230px; padding: 6px; background: #fff; border: 1px solid var(--lijn); border-radius: 12px; box-shadow: 0 10px 28px rgba(23, 44, 73, .2); }
+.menu button { min-height: 44px; padding: 6px 12px; border: 0; border-radius: 8px; background: none; color: var(--inkt); font: inherit; font-weight: 600; text-align: left; cursor: pointer; }
+.menu button:hover, .menu button:focus-visible { background: #eef2f8; }
+.menu button:focus-visible { outline: 3px solid #5b46bd; outline-offset: -2px; }
+@media (max-width: 640px) {
+  .paneel { width: 100%; height: auto; max-height: none; order: 2; }
+}

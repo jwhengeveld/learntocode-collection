@@ -46,7 +46,7 @@ const E = {
     toets: '.cm-content',
   },
   stroom: {
-    kan: ['laad', 'project', 'voeruit', 'stop', 'controleer', 'weergave', 'markeer'],
+    kan: ['laad', 'project', 'voeruit', 'stop', 'controleer', 'weergave', 'markeer', 'plaatje'],
     a: { formaat: 'stroomkring', data: { breed: 8, hoog: 6, delen: [{ soort: 'lamp', van: [1, 1], naar: [3, 1], stand: '.' }] } },
     b: { formaat: 'stroomkring', data: { breed: 8, hoog: 6, delen: [] } },
     is: (d) => d.delen.length,

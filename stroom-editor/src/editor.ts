@@ -50,6 +50,7 @@ import {
   type Vorm,
   isVastStuk,
 } from './kring';
+import { VOORBEELDEN, vakVan, zoekMee, type Hulp } from './hulp';
 import { taalUitAdres, vertaal, type Sleutel } from './talen';
 
 /** De taal van de editor, uit het adres (`?taal=nl|en|de|fr|es`, anders nl). */
@@ -95,6 +96,17 @@ interface Stand {
   vastTel?: Map<BakSoort, number>;
   /** Welke categorieën in de bak staan (`beperk.categorieen`); null = alle. */
   categorieen?: CategorieId[] | null;
+  /** Meet: bij elk onderdeel hoeveel stroom er loopt. */
+  meet: boolean;
+  /** Zoek mee: mag de knop er zijn, en staat de tip aan? */
+  hulpMag: boolean;
+  hulp: boolean;
+  /** false: geen voorbeelden en geen ander bord, ook niet bij vrij bouwen. */
+  voorbeeldenMag: boolean;
+  /** Mag je meten in een opdracht? */
+  metenMag: boolean;
+  /** Het niveau bij vrij bouwen (telt niet in een opdracht). */
+  niveau: Niveau;
 }
 
 const s: Stand = {
@@ -114,9 +126,35 @@ const s: Stand = {
   wereld: { ...RUST },
   magneetPlek: null,
   fout: '',
+  meet: false,
+  hulpMag: true,
+  hulp: false,
+  voorbeeldenMag: true,
+  metenMag: false,
+  niveau: 'gevorderd',
 };
 const aan = () => s.stand === 'uitproberen';
 const plat = () => s.weergave === 'schema';
+/**
+ * Vrij bouwen: geen opdracht met een vaste bak, categorieën, delen of nummers van bouwstenen. Alleen dan kiest het kind
+ * zelf een niveau; in een les bepaalt de leeromgeving wat er open staat (21-12-2026, de eigenaar).
+ */
+const vrij = () => s.bouwenMag && !s.bak && !s.categorieen && s.vast.length === 0 && Object.keys(s.labels).length === 0;
+type Niveau = 'basis' | 'verder' | 'gevorderd';
+const NIVEAUS: Niveau[] = ['basis', 'verder', 'gevorderd'];
+/** Vanaf welk niveau een onderdeel in de bak ligt; wat hier niet staat, is er altijd. In de volgorde van de lessen. */
+const VANAF: Partial<Record<Soort, Niveau>> = { led: 'verder', ledgroen: 'verder', weerstand: 'verder', zoemer: 'verder', magneet: 'gevorderd', aanraak: 'gevorderd', sensor: 'gevorderd' };
+const haalt = (n: Niveau) => !vrij() || NIVEAUS.indexOf(s.niveau) >= NIVEAUS.indexOf(n);
+/** De keuze van het kind op dit apparaat. */
+const NIVEAU_SLEUTEL = 'stroomkring.niveau';
+function bewaardNiveau(): Niveau | null {
+  try {
+    const n = localStorage.getItem(NIVEAU_SLEUTEL) as Niveau;
+    return NIVEAUS.includes(n) ? n : null;
+  } catch {
+    return null;
+  }
+}
 const rustig = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
 
 const gewijzigdLuisteraars: ((k: Kring) => void)[] = [];
@@ -262,13 +300,36 @@ interface Spoor {
   i: number;
   /** Hoe hoog het ligt op de bouwplaat. */
   til: number;
+  /** Een losse verbinding hangt in een boog: het buigpunt (al op hoogte). */
+  buig?: [number, number];
 }
 
-function sporen(u: Uitkomst, til: Map<string, number>): Spoor[] {
+/** Waar een losse verbinding hangt: de twee einden, de hoogte en het buigpunt van de boog. */
+function kabelBaan(d: Deel) {
+  const [x1, y1] = px(d.van);
+  const [x2, y2] = px(d.naar);
+  const lengte = Math.hypot(x2 - x1, y2 - y1);
+  const til = plat() ? 0 : 14;
+  // De boog: het midden zakt iets door, loodrecht op het draadje (naar beneden of naar rechts).
+  const zak = plat() ? 0 : Math.min(28, lengte * 0.12);
+  const [mx, my] = [(x1 + x2) / 2, (y1 + y2) / 2 - til];
+  const [nx, ny] = lengte ? [-(y2 - y1) / lengte, (x2 - x1) / lengte] : [0, 1];
+  const richting = ny < 0 || (ny === 0 && nx < 0) ? -1 : 1;
+  const buig: [number, number] = [mx + nx * zak * richting, my + ny * zak * richting];
+  return { x1, y1, x2, y2, til, buig, pad: `M ${x1} ${y1 - til} Q ${buig[0]} ${buig[1]} ${x2} ${y2 - til}` };
+}
+
+/** De sporen van de losse verbindingen (die hangen boven de onderdelen), of juist van al het andere. */
+function sporen(u: Uitkomst, til: Map<string, number>, kabels: boolean): Spoor[] {
   const uit: Spoor[] = [];
   for (const d of s.kring.delen) {
     const x = u.per[plekVan(d)];
-    if (!x) continue;
+    if (!x || (d.soort === 'kabel') !== kabels) continue;
+    if (d.soort === 'kabel') {
+      const b = kabelBaan(d);
+      uit.push({ a: [b.x1, b.y1], b: [b.x2, b.y2], i: x.stroom, til: b.til, buig: b.buig });
+      continue;
+    }
     const h = plat() ? 0 : (til.get(plekVan(d)) ?? 0);
     if (d.soort === 'draad') {
       const p = puntenVan(d);
@@ -278,12 +339,11 @@ function sporen(u: Uitkomst, til: Map<string, number>): Spoor[] {
   return uit;
 }
 
-function tekenStroom(laag: SVGElement, u: Uitkomst, til: Map<string, number>) {
-  linten = [];
+function tekenStroom(laag: SVGElement, u: Uitkomst, til: Map<string, number>, kabels: boolean) {
   const stil = rustig();
-  for (const sp of sporen(u, til)) {
+  for (const sp of sporen(u, til, kabels)) {
     const [van, naar] = sp.i >= 0 ? [sp.a, sp.b] : [sp.b, sp.a];
-    const d = `M${van[0]} ${van[1] - sp.til} L${naar[0]} ${naar[1] - sp.til}`;
+    const d = `M${van[0]} ${van[1] - sp.til} ${sp.buig ? `Q${sp.buig[0]} ${sp.buig[1]} ` : 'L'}${naar[0]} ${naar[1] - sp.til}`;
     if (Math.abs(sp.i) < NIETS) {
       // Een droog spoor: hier loopt niets.
       laag.appendChild(svg('path', { d, class: 'droog' }));
@@ -295,11 +355,16 @@ function tekenStroom(laag: SVGElement, u: Uitkomst, til: Map<string, number>) {
     laag.appendChild(svg('path', { d, class: 'lint-kern', 'stroke-width': breed }));
     if (stil) {
       // Stilstaande pijltjes in plaats van beweging.
-      const [dx, dy] = [naar[0] - van[0], naar[1] - van[1]];
-      const l = Math.hypot(dx, dy);
-      const [ex, ey] = [dx / l, dy / l];
+      const l = Math.hypot(naar[0] - van[0], naar[1] - van[1]);
+      const buig = sp.buig ?? [(van[0] + naar[0]) / 2, (van[1] + naar[1]) / 2 - sp.til];
       for (let a = 22; a < l - 10; a += 40) {
-        const [cx, cy] = [van[0] + ex * a, van[1] - sp.til + ey * a];
+        /* Het punt en de richting op de lijn (recht, of de boog van een losse verbinding). */
+        const t = a / l;
+        const op = (i: 0 | 1) => (1 - t) ** 2 * van[i] + 2 * t * (1 - t) * (buig[i] + (i ? sp.til : 0)) + t * t * naar[i];
+        const naast = (i: 0 | 1) => (1 - t) * (buig[i] + (i ? sp.til : 0) - van[i]) + t * (naar[i] - buig[i] - (i ? sp.til : 0));
+        const n = Math.hypot(naast(0), naast(1)) || 1;
+        const [ex, ey] = [naast(0) / n, naast(1) / n];
+        const [cx, cy] = [op(0), op(1) - sp.til];
         laag.appendChild(svg('path', { class: 'lint-pijl', d: `M${cx - ex * 6 - ey * 6} ${cy - ey * 6 + ex * 6} L${cx + ex * 6} ${cy + ey * 6} L${cx - ex * 6 + ey * 6} ${cy - ey * 6 - ex * 6}` }));
       }
       continue;
@@ -311,7 +376,13 @@ function tekenStroom(laag: SVGElement, u: Uitkomst, til: Map<string, number>) {
     laag.appendChild(g);
     linten.push({ el: g, snel: 22 + 45 * f, periode });
   }
-  // Een LED die verkeerd om ligt houdt de stroom tegen als een dam.
+  if (lus) cancelAnimationFrame(lus);
+  lus = 0;
+  startLus();
+}
+
+/** Een LED die verkeerd om ligt houdt de stroom tegen als een dam (boven de onderdelen, anders zie je hem niet). */
+function tekenDammen(laag: SVGElement, u: Uitkomst, til: Map<string, number>) {
   for (const d of s.kring.delen) {
     const x = u.per[plekVan(d)];
     if (!x?.sper) continue;
@@ -320,7 +391,8 @@ function tekenStroom(laag: SVGElement, u: Uitkomst, til: Map<string, number>) {
     const [kx, ky] = px(kant);
     const [ax, ay] = px(ander);
     const h = plat() ? 0 : (til.get(plekVan(d)) ?? 0);
-    const [cx, cy] = [kx + (ax - kx) * 0.3, ky + (ay - ky) * 0.3 - h];
+    const deel = plat() ? 0.16 : 0.3;
+    const [cx, cy] = [kx + (ax - kx) * deel, ky + (ay - ky) * deel - h];
     const acht = Array.from({ length: 8 }, (_, i) => {
       const hoek = Math.PI / 8 + (i * Math.PI) / 4;
       return `${cx + Math.cos(hoek) * 11} ${cy + Math.sin(hoek) * 11}`;
@@ -328,9 +400,6 @@ function tekenStroom(laag: SVGElement, u: Uitkomst, til: Map<string, number>) {
     laag.appendChild(svg('path', { d: `M${acht.join(' L')} Z`, class: 'dam' }));
     laag.appendChild(svg('rect', { x: cx - 6, y: cy - 2, width: 12, height: 4, fill: '#fff' }));
   }
-  if (lus) cancelAnimationFrame(lus);
-  lus = 0;
-  startLus();
 }
 
 /* -------------------------------------------------------------------------------------- tekenen -- */
@@ -516,19 +585,9 @@ function tekenKabel(d: Deel, u: Uitkomst | null): SVGElement {
   const plek = plekVan(d);
   const g = svg('g', { class: 'deel soort-kabel', 'data-plek': plek, role: 'button', tabindex: 0 });
   g.setAttribute('aria-label', hoofd(naamBak('kabel')));
-  const [x1, y1] = px(d.van);
-  const [x2, y2] = px(d.naar);
+  const { x1, y1, x2, y2, til, buig: [cx, cy], pad } = kabelBaan(d);
   const gekozen = s.gekozen === plekVan(d);
-  const lengte = Math.hypot(x2 - x1, y2 - y1);
-  const til = plat() ? 0 : 14;
-  // De boog: het midden zakt iets door, loodrecht op het draadje (naar beneden of naar rechts).
-  const zak = plat() ? 0 : Math.min(28, lengte * 0.12);
-  const [mx, my] = [(x1 + x2) / 2, (y1 + y2) / 2 - til];
-  const [nx, ny] = lengte ? [-(y2 - y1) / lengte, (x2 - x1) / lengte] : [0, 1];
-  const richting = ny < 0 || (ny === 0 && nx < 0) ? -1 : 1;
-  const [cx, cy] = [mx + nx * zak * richting, my + ny * zak * richting];
-  const pad = `M ${x1} ${y1 - til} Q ${cx} ${cy} ${x2} ${y2 - til}`;
-  const stroom = Math.abs(u?.per[plek]?.stroom ?? 0) > 1e-4 && aan();
+  const stroom = Math.abs(u?.per[plek]?.stroom ?? 0) > 1e-4 && aan() && !s.toonStroom;
   g.appendChild(svg('path', { d: pad, fill: 'none', stroke: 'transparent', 'stroke-width': 30, 'stroke-linecap': 'round' }));
   if (!plat()) g.appendChild(svg('path', { d: `M ${x1} ${y1 + 3} Q ${cx} ${cy + til + 3} ${x2} ${y2 + 3}`, fill: 'none', stroke: '#172c49', 'stroke-opacity': 0.12, 'stroke-width': 9, 'stroke-linecap': 'round' }));
   if (gekozen) g.appendChild(svg('path', { d: pad, fill: 'none', stroke: '#172c49', 'stroke-width': 14, 'stroke-linecap': 'round' }));
@@ -587,6 +646,7 @@ function tekenDeel(d: Deel, u: Uitkomst | null, til: number, namen: Map<string, 
       g.appendChild(svg('rect', { x: cx - 7, y: cy - h - 5, width: 14, height: 6, fill: '#8e9bad' }));
       g.appendChild(svg('ellipse', { cx, cy: cy - h + 1, rx: 7, ry: 3.5, fill: '#8e9bad' }));
       g.appendChild(svg('circle', { cx, cy: cy - h - 5, r: 7, fill: '#f7f8fa', stroke: '#5c6b82', 'stroke-width': 1.5 }));
+      if (!aan()) g.appendChild(svg('circle', { cx, cy: cy - h - 4, r: 13, class: 'eind', 'data-knop': sleutel(p) }));
     }
   } else {
     if (gekozen) g.appendChild(svg('rect', { x: Math.min(x1, x2) - 24, y: Math.min(y1, y2) - 24, width: Math.abs(x2 - x1) + 48, height: Math.abs(y2 - y1) + 48, rx: 12, fill: 'none', stroke: '#172c49', 'stroke-width': 3, 'stroke-dasharray': '6 4' }));
@@ -601,6 +661,7 @@ function tekenDeel(d: Deel, u: Uitkomst | null, til: number, namen: Map<string, 
       const [tx, ty] = punt(v.x, v.y);
       g.appendChild(tekst(tx, ty + 6, v.tekst, 'symtekst', { 'text-anchor': 'middle' }));
     }
+    if (!aan()) for (const p of knoppenVan(d)) g.appendChild(svg('circle', { cx: px(p)[0], cy: px(p)[1], r: 14, class: 'eind', 'data-knop': sleutel(p) }));
   }
 
   // Licht: een gloed met stralen (vorm, niet alleen kleur); fel heeft er meer dan zwak.
@@ -712,12 +773,17 @@ const knopSchema = el('button', { class: 'slab', type: 'button', 'data-weergave'
 weergaveKnoppen.append(knopPlaat, knopSchema);
 const knopStroom = el('button', { class: 'slab', type: 'button', 'data-qa': 'stroom' }, T('toonStroom'));
 const knopGeluid = el('button', { class: 'slab', type: 'button', 'data-qa': 'geluid' }, T('geluid'));
+const knopMeet = el('button', { class: 'slab', type: 'button', 'data-qa': 'meet' }, T('meet'));
+const knopVoorbeeld = el('button', { class: 'slab', type: 'button', 'data-qa': 'voorbeelden', 'aria-haspopup': 'menu', 'aria-expanded': 'false' }, T('voorbeelden'));
+const kiesNiveau = el('select', { class: 'slab niveau', 'data-qa': 'niveau', 'aria-label': T('niveau'), title: T('niveau') });
+for (const n of NIVEAUS) kiesNiveau.appendChild(el('option', { value: n }, T(n)));
+const knopMaat = el('button', { class: 'slab', type: 'button', 'data-qa': 'maat' });
 const knopLeeg = el('button', { class: 'slab', type: 'button' }, T('leegBord'));
 const knopTerug = el('button', { class: 'slab klein', type: 'button', 'aria-label': T('ongedaan'), title: T('ongedaan'), 'data-qa': 'ongedaan' }, '\u21B6');
 const knopVooruit = el('button', { class: 'slab klein', type: 'button', 'aria-label': T('opnieuw'), title: T('opnieuw'), 'data-qa': 'opnieuw' }, '\u21B7');
 const geschiedKnoppen = el('div', { class: 'wissel', role: 'group', 'aria-label': T('geschiedenis') });
 geschiedKnoppen.append(knopTerug, knopVooruit);
-balk.append(standKnoppen, weergaveKnoppen, knopStroom, knopGeluid, geschiedKnoppen, knopLeeg);
+balk.append(standKnoppen, weergaveKnoppen, knopStroom, knopMeet, knopGeluid, geschiedKnoppen, knopLeeg, knopMaat, knopVoorbeeld, kiesNiveau);
 const wereldBalk = el('div', { class: 'balk wereld', hidden: '' });
 const werk = el('div', { class: 'werk' });
 const bakEl = el('div', { class: 'bak', role: 'listbox', 'aria-label': T('onderdelen') });
@@ -730,8 +796,12 @@ bordVak.appendChild(deelBalk);
 const aankondiging = el('div', { class: 'alleen-voorlezen', role: 'status', 'aria-live': 'polite' });
 const melding = el('div', { class: 'melding', role: 'status', 'aria-live': 'polite' });
 const verslag = el('ul', { class: 'verslag', 'aria-live': 'polite' });
-werk.append(bakEl, bordVak);
-app.append(balk, wereldBalk, werk, melding, verslag, aankondiging);
+/* In Uitproberen staat hier, op de plek van de bak, wat er gebeurt: zo blijft het bord op zijn plaats. */
+const paneel = el('section', { class: 'paneel', 'aria-label': T('watGebeurt'), hidden: '' });
+const hulpVak = el('div', { class: 'hulpvak', role: 'status', 'aria-live': 'polite' });
+paneel.append(el('h2', {}, T('watGebeurt')), wereldBalk, verslag, hulpVak);
+werk.append(bakEl, paneel, bordVak);
+app.append(balk, werk, melding, aankondiging);
 
 const WERELD: { sleutel: keyof Toestand; soort: Soort; aan: string; uit: string }[] = [
   { sleutel: 'knop', soort: 'knop', aan: T('knopAan'), uit: T('knopUit') },
@@ -787,6 +857,8 @@ function miniBlok(b: BakSoort): SVGElement {
 const inBak = (b: BakSoort) => {
   /* Geen verbindingsstukken van 2 tot 6 punten meer in de bak: één soort verbinding, tussen twee punten naar keuze. */
   if (isVastStuk(b)) return false;
+  const vanaf = VANAF[soortVanBak(b)];
+  if (vanaf && !haalt(vanaf)) return false;
   if (s.bak && (s.bak[b] ?? 0) === 0 && !s.vastTel?.get(b)) return false;
   return !s.categorieen || s.categorieen.includes(categorieVan(b).id);
 };
@@ -812,8 +884,12 @@ function sleepNaar(b: BakSoort, e: PointerEvent) {
   s.beginPunt = null;
   s.gekozen = null;
   const kan = eindpunten(p, b);
-  if (kan.length) leg(p, kan[0]);
-  else tikPunt(p);
+  if (!kan.length) return tikPunt(p);
+  leg(p, kan[0]);
+  /* Slepen legt er één neer: daarna is je hand leeg en staat het nieuwe deel klaar om te draaien. */
+  s.keuze = null;
+  s.gekozen = plekVan(legDeel(soortVanBak(b), p, kan[0]));
+  teken();
 }
 
 let bakScroll = 0;
@@ -969,6 +1045,7 @@ function teken() {
         bord.appendChild(svg('circle', { cx, cy: cy + 3, r: 8, class: 'punt-voet' }));
         bord.appendChild(svg('circle', { cx, cy, r: 8, class: 'punt' }));
       }
+      if (magDraad()) bord.appendChild(svg('circle', { cx, cy, r: 22, class: 'grijp', 'data-knop': `${k},${r}` }));
     }
   // Onderop de verbindingsstukken, daarop de onderdelen; wat hoger ligt, komt later.
   const volgorde = [...s.kring.delen].sort((a, b) => (til.get(plekVan(a)) ?? 0) - (til.get(plekVan(b)) ?? 0) || Number(a.soort !== 'draad') - Number(b.soort !== 'draad'));
@@ -978,11 +1055,18 @@ function teken() {
   if (u && s.toonStroom) {
     const laag = svg('g', { class: 'stroom', 'aria-hidden': 'true' });
     bord.appendChild(laag);
-    tekenStroom(laag, u, til);
+    linten = [];
+    tekenStroom(laag, u, til, false);
   }
   for (const d of volgorde) if (d.soort !== 'draad' && d.soort !== 'kabel') bord.appendChild(tekenDeel(d, u, til.get(plekVan(d)) ?? 0, namen));
   // De losse verbindingen hangen boven alles.
   for (const d of volgorde) if (d.soort === 'kabel') bord.appendChild(tekenKabel(d, u));
+  if (u && s.toonStroom) {
+    const laag = svg('g', { class: 'stroom', 'aria-hidden': 'true' });
+    bord.appendChild(laag);
+    tekenStroom(laag, u, til, true);
+    tekenDammen(laag, u, til);
+  }
   // De klik-nopjes: waar uiteinden samenkomen, één rond kapje op de hoogte van het hoogste blokje, met het nopje erop.
   if (!plat())
     for (const [k, n] of einden) {
@@ -991,7 +1075,7 @@ function teken() {
       const hier = s.kring.delen.filter((d) => sleutel(d.van) === k || sleutel(d.naar) === k);
       const h = Math.max(...hier.map((d) => til.get(plekVan(d)) ?? 0));
       const [cx, cy] = px(p);
-      bord.appendChild(svg('g', { class: 'klik', 'aria-hidden': 'true' }, [
+      bord.appendChild(svg('g', { class: 'klik', 'aria-hidden': 'true', 'data-knop': k }, [
         svg('circle', { cx, cy: cy - h + 8, r: 17, fill: '#172c49', opacity: 0.12 }),
         svg('rect', { x: cx - 17, y: cy - h, width: 34, height: 6, fill: '#8e9bad' }),
         svg('circle', { cx, cy: cy - h + 6, r: 17, fill: '#8e9bad' }),
@@ -1019,6 +1103,9 @@ function teken() {
     const [mx, my] = s.magneetPlek ?? [W - 30, 30];
     bord.appendChild(magneetje(mx, my));
   }
+  if (u && s.meet && magMeten()) tekenMeters(u, til);
+  const hulp = u && s.hulpMag ? zoekMee(s.kring, s.wereld) : null;
+  if (hulp && s.hulp) tekenHulp(hulp);
   // Tikvlakken voor het leggen (boven alles, alleen als er een onderdeel gekozen is).
   if (s.keuze && !aan()) {
     for (let r = 0; r < hoog; r++)
@@ -1035,15 +1122,69 @@ function teken() {
       }
   }
   tekenBak();
-  tekenBalken(u, namen);
+  tekenBalken(u, namen, hulp);
 }
+
+const magMeten = () => (vrij() ? haalt('gevorderd') : s.metenMag);
+
+/** Bij elk onderdeel hoeveel stroom er loopt, in milliampère, op twee cijfers afgerond: twee gelijke lampjes tonen hetzelfde getal. */
+function tekenMeters(u: Uitkomst, til: Map<string, number>) {
+  const laag = svg('g', { class: 'meters', 'aria-hidden': 'true' });
+  for (const d of s.kring.delen) {
+    if (d.soort === 'draad' || d.soort === 'kabel') continue;
+    const mA = +(Math.abs(u.per[plekVan(d)]?.stroom ?? 0) * 1000).toPrecision(2);
+    const [x1, y1] = px(d.van);
+    const [x2, y2] = px(d.naar);
+    const staand = x1 === x2;
+    const h = plat() ? 0 : (til.get(plekVan(d)) ?? 0);
+    const t = `${mA < 0.1 ? 0 : mA.toLocaleString(TAAL)} mA`;
+    const breed = t.length * 9 + 18;
+    const [cx, cy] = staand ? [x1 + 32 + breed / 2, (y1 + y2) / 2 - h] : [(x1 + x2) / 2, y1 - h - 40];
+    laag.appendChild(svg('rect', { x: cx - breed / 2, y: cy - 12, width: breed, height: 24, rx: 12 }));
+    laag.appendChild(tekst(cx, cy + 5, t, 'meter', { 'text-anchor': 'middle' }));
+  }
+  bord.appendChild(laag);
+}
+
+/** Waar de tip over gaat: een gestippelde ring om het deel of om het losse eind. */
+function tekenHulp(h: Hulp) {
+  const laag = svg('g', { class: 'hulplaag', 'aria-hidden': 'true' });
+  for (const d of h.delen) {
+    const p = vakVan(d).map(px);
+    if (d.soort === 'kabel') {
+      laag.appendChild(svg('path', { d: kabelBaan(d).pad, class: 'hulp-ring dik' }));
+      continue;
+    }
+    const xs = p.map((q) => q[0]);
+    const ys = p.map((q) => q[1]);
+    const [x, y] = [Math.min(...xs) - 34, Math.min(...ys) - (plat() ? 34 : 46)];
+    laag.appendChild(svg('rect', { x, y, width: Math.max(...xs) - x + 34, height: Math.max(...ys) - y + 34, rx: 20, class: 'hulp-ring' }));
+  }
+  for (const p of h.punten) laag.appendChild(svg('circle', { cx: px(p)[0], cy: px(p)[1] - (plat() ? 0 : 12), r: 26, class: 'hulp-ring' }));
+  bord.appendChild(laag);
+}
+const HULP_TEKST: Record<Hulp['code'], Sleutel> = {
+  geenBatterij: 'hulpGeenBatterij',
+  kortsluiting: 'hulpKort',
+  ledTeVeel: 'hulpLedStuk',
+  geenVerbruiker: 'hulpGeenVerbruiker',
+  goed: 'hulpGoed',
+  open: 'hulpOpen',
+  bedien: 'hulpBedien',
+  donker: 'hulpDonker',
+  ledOm: 'hulpLedOm',
+  teWeinig: 'hulpTeWeinig',
+  losEind: 'hulpLosEind',
+  omweg: 'hulpOmweg',
+  nietVerbonden: 'hulpNietVerbonden',
+};
 
 function zetKnop(b: HTMLButtonElement, gekozen: boolean) {
   b.setAttribute('aria-pressed', String(gekozen));
   b.classList.toggle('hoofd', gekozen);
 }
 
-function tekenBalken(u: Uitkomst | null, namen: Map<string, string>) {
+function tekenBalken(u: Uitkomst | null, namen: Map<string, string>, hulp: Hulp | null) {
   zetKnop(knopBouwen, !aan());
   zetKnop(knopProbeer, aan());
   knopBouwen.hidden = !s.bouwenMag;
@@ -1057,6 +1198,30 @@ function tekenBalken(u: Uitkomst | null, namen: Map<string, string>) {
   knopGeluid.setAttribute('aria-pressed', String(s.geluid));
   knopGeluid.textContent = s.geluid ? T('geluidAan') : T('geluidUit');
   knopLeeg.hidden = aan();
+  kiesNiveau.hidden = !vrij();
+  kiesNiveau.value = s.niveau;
+  /* Meten hoort bij Gevorderd; in een opdracht alleen als die erom vraagt. */
+  knopMeet.hidden = !aan() || !magMeten();
+  knopMeet.setAttribute('aria-pressed', String(s.meet));
+  knopMeet.classList.toggle('gekozen', s.meet);
+  knopVoorbeeld.hidden = aan() || !vrij() || !s.voorbeeldenMag;
+  const groot = isGroot();
+  knopMaat.hidden = aan() || !vrij() || !s.voorbeeldenMag || !haalt('verder') || (groot && !pastOp(KLEIN));
+  knopMaat.textContent = T(groot ? 'kleinerBord' : 'groterBord');
+  sluitVoorbeelden();
+  paneel.hidden = !aan();
+  hulpVak.replaceChildren();
+  if (hulp && hulp.code !== 'goed') {
+    if (s.hulp) hulpVak.appendChild(el('p', { class: 'hulp-tip', 'data-hulp': hulp.code }, hulp.delen.length ? overDeel(HULP_TEKST[hulp.code], hulp.delen[0]) : T(HULP_TEKST[hulp.code])));
+    else {
+      const b = knop(T('zoekMee'), () => {
+        s.hulp = true;
+        teken();
+      });
+      b.setAttribute('data-qa', 'zoekmee');
+      hulpVak.append(el('p', {}, T('hulpVraag')), b);
+    }
+  } else if (hulp && s.hulp) hulpVak.appendChild(el('p', { class: 'hulp-tip goed', 'data-hulp': 'goed' }, T('hulpGoed')));
   // De wereld: alleen knoppen voor wat er ligt (ook voor wie niet kan slepen of vasthouden).
   wereldBalk.replaceChildren();
   for (const w of WERELD) {
@@ -1111,7 +1276,8 @@ function tekenBalken(u: Uitkomst | null, namen: Map<string, string>) {
     else if (d.soort === 'zoemer') w = x.zoemt ? T('zoemt') : T('isStil');
     else continue;
     const naam = namen.get(plekVan(d));
-    verslag.appendChild(el('li', {}, T('regel', { naam: `${hoofd(naamBak(bakSoort(d)))}${naam ? ` ${naam}` : ''}`, wat: w })));
+    const staat = x.stuk ? 'stuk' : x.draait || x.zoemt || (x.licht && x.licht !== 'uit') ? 'werkt' : 'stil';
+    verslag.appendChild(el('li', { class: staat }, T('regel', { naam: `${hoofd(naamBak(bakSoort(d)))}${naam ? ` ${naam}` : ''}`, wat: w })));
   }
 }
 
@@ -1249,7 +1415,7 @@ function tekenWerkbalk() {
   };
   deelBalk.setAttribute('aria-label', overDeel('watWilJe', d));
   if (vast) deelBalk.appendChild(el('span', { class: 'wat' }, T('ligtVastZin')));
-  else {
+  else if (d.soort !== 'kabel') {
     knopje(T('draai'), T('draaiUitleg'), () => draaiKwart(d), 'draai');
     if (MET_KANT.includes(d.soort)) knopje(T('spiegel'), T('spiegelUitleg'), () => spiegel(d), 'spiegel');
   }
@@ -1391,6 +1557,60 @@ bord.addEventListener('pointerdown', (e) => {
 /* ------------------------------------------------- slepen op de plaat, met snappen naar de nopjes -- */
 
 let netGesleept = false;
+
+/** Mag je een draad trekken? Alleen als er een losse verbinding in de bak zit en je niets anders in je hand hebt. */
+const magDraad = () => !aan() && !s.keuze && inBak('kabel') && overInBak('kabel') > 0;
+/**
+ * Een draad trekken: van een nopje naar een ander nopje slepen, zonder eerst iets uit de bak te pakken. Werkt op een
+ * leeg nopje, op het eind van een onderdeel en op een klik-nopje. Een onderdeel zelf versleep je bij zijn midden.
+ */
+bord.addEventListener('pointerdown', (e) => {
+  if (e.button !== 0 || !e.isPrimary || !magDraad()) return;
+  const knopEl = (e.target as Element).closest('[data-knop]');
+  if (!knopEl) return;
+  const van = knopEl.getAttribute('data-knop')!.split(',').map(Number) as Punt;
+  const [sx, sy] = [e.clientX, e.clientY];
+  let laag: SVGElement | null = null;
+  let naar: Punt | null = null;
+  const beweeg = (m: PointerEvent) => {
+    if (m.pointerId !== e.pointerId || (!laag && Math.hypot(m.clientX - sx, m.clientY - sy) < 8)) return;
+    if (!laag) {
+      laag = svg('g', { class: 'spooklaag trekdraad', 'aria-hidden': 'true' });
+      bord.appendChild(laag);
+      deelBalk.hidden = true;
+    }
+    const [x, y] = bordPunt(m);
+    const p: Punt = [Math.round((x - RAND) / CEL), Math.round((y - RAND) / CEL)];
+    const [cx, cy] = px(p);
+    const bij = p[0] >= 0 && p[1] >= 0 && p[0] < s.kring.breed && p[1] < s.kring.hoog && Math.hypot(cx - x, cy - y) < CEL * 0.45;
+    naar = bij && sleutel(p) !== sleutel(van) ? p : null;
+    const ok = !naar || kanErbij(s.kring, legDeel('kabel', van, naar));
+    laag.classList.toggle('mag-niet', !ok);
+    const [ax, ay] = px(van);
+    const [bx, by] = naar ? [cx, cy] : [x, y];
+    laag.replaceChildren(svg('path', { d: `M${ax} ${ay} L${bx} ${by}`, class: 'trek-lijn' }), svg('circle', { cx: ax, cy: ay, r: 13, class: 'landing' }));
+    if (naar) laag.appendChild(svg('circle', { cx, cy, r: 13, class: 'landing' }));
+  };
+  const los = (m: PointerEvent) => {
+    if (m.pointerId !== e.pointerId) return;
+    window.removeEventListener('pointermove', beweeg);
+    window.removeEventListener('pointerup', los);
+    window.removeEventListener('pointercancel', los);
+    if (!laag) return;
+    laag.remove();
+    netGesleept = true;
+    setTimeout(() => (netGesleept = false), 0);
+    if (m.type !== 'pointerup' || !naar) return teken();
+    const d = legDeel('kabel', van, naar);
+    if (kanErbij(s.kring, d)) return wijzig([...s.kring.delen, d], overDeel('gelegd', d));
+    s.fout = waaromNietErbij(s.kring, d, TAAL) ?? T('daarPastNiet');
+    zeg(s.fout);
+    teken();
+  };
+  window.addEventListener('pointermove', beweeg);
+  window.addEventListener('pointerup', los);
+  window.addEventListener('pointercancel', los);
+});
 /** Het spookbeeld: waar het deel landt (rood als het daar niet mag), met de nopjes van de uiteinden. */
 function tekenSpook(d: Deel | null, ok: boolean) {
   bord.querySelector('.spooklaag')?.remove();
@@ -1413,6 +1633,8 @@ bord.addEventListener('pointerdown', (e) => {
   if (aan() || s.keuze || e.button !== 0) return;
   const d = deelVan(e);
   if (!d || s.vast.includes(plekVan(d))) return;
+  /* Bij het nopje aan het eind trek je een draad (hierboven). */
+  if (magDraad() && (e.target as Element).closest('[data-knop]')) return;
   const g = (e.target as Element).closest('.deel') as SVGElement;
   const [sx, sy] = bordPunt(e);
   const k = zonder(d);
@@ -1634,6 +1856,7 @@ function zetStand(stand: StandNaam) {
   s.fout = '';
   s.wereld = { ...RUST };
   s.magneetPlek = null;
+  s.hulp = false;
   laatsteUitkomst = null;
   teken();
   if (stand === 'uitproberen' && was !== 'uitproberen') {
@@ -1655,6 +1878,78 @@ knopSchema.addEventListener('click', () => {
 knopStroom.addEventListener('click', () => {
   s.toonStroom = !s.toonStroom;
   teken();
+});
+kiesNiveau.addEventListener('change', () => {
+  s.niveau = kiesNiveau.value as Niveau;
+  try {
+    localStorage.setItem(NIVEAU_SLEUTEL, s.niveau);
+  } catch {
+    /* geen opslag: dan alleen voor nu */
+  }
+  /* Wat al op het bord ligt, blijft liggen; alleen wat je in je hand had kan van een hoger niveau zijn. */
+  if (s.keuze && !inBak(s.keuze)) s.keuze = null;
+  bakScroll = 0;
+  bakEl.querySelector('.bak-lijst')?.remove();
+  teken();
+});
+knopMeet.addEventListener('click', () => {
+  s.meet = !s.meet;
+  teken();
+});
+
+/* Vrij bouwen: een voorbeeld op het bord (ongedaan maken brengt je eigen kring terug) en een groter bord. */
+const KLEIN: Punt = [8, 6];
+const GROOT: Punt = [10, 8];
+const isGroot = () => s.kring.breed >= GROOT[0] && s.kring.hoog >= GROOT[1];
+const pastOp = ([b, h]: Punt) => s.kring.delen.every((d) => pastDeel(d.soort, d.van, d.naar, b, h));
+knopMaat.addEventListener('click', () => {
+  const [breed, hoog] = isGroot() ? KLEIN : GROOT;
+  s.kring = { ...s.kring, breed, hoog };
+  /* Stappen terug van vóór een kleiner bord kunnen er niet meer op passen. */
+  const past = (delen: Deel[]) => delen.every((d) => pastDeel(d.soort, d.van, d.naar, breed, hoog));
+  for (const stapel of [terugStapel, vooruitStapel]) stapel.splice(0, stapel.length, ...stapel.filter(past));
+  gewijzigd();
+  teken();
+});
+let voorbeeldMenu: HTMLElement | null = null;
+function sluitVoorbeelden() {
+  voorbeeldMenu?.remove();
+  voorbeeldMenu = null;
+  knopVoorbeeld.setAttribute('aria-expanded', 'false');
+}
+knopVoorbeeld.addEventListener('click', () => {
+  if (voorbeeldMenu) return sluitVoorbeelden();
+  const m = (voorbeeldMenu = el('div', { class: 'menu', role: 'menu', 'aria-label': T('voorbeelden') }));
+  for (const v of VOORBEELDEN) {
+    if (!v.delen.every((d) => (!VANAF[d.soort] || haalt(VANAF[d.soort]!)) && pastDeel(d.soort, d.van, d.naar, s.kring.breed, s.kring.hoog))) continue;
+    const b = el('button', { type: 'button', role: 'menuitem', 'data-voorbeeld': v.id }, T(v.id));
+    b.addEventListener('click', () => {
+      wijzig(JSON.parse(JSON.stringify(v.delen)), T(v.id));
+      knopVoorbeeld.focus();
+    });
+    m.appendChild(b);
+  }
+  m.addEventListener('keydown', (e) => {
+    const lijst = [...m.querySelectorAll('button')];
+    const i = lijst.indexOf(document.activeElement as HTMLButtonElement);
+    if (e.key === 'Escape') {
+      sluitVoorbeelden();
+      knopVoorbeeld.focus();
+    } else if (e.key === 'ArrowDown') lijst[(i + 1) % lijst.length].focus();
+    else if (e.key === 'ArrowUp') lijst[(i - 1 + lijst.length) % lijst.length].focus();
+    else return;
+    e.preventDefault();
+    e.stopPropagation();
+  });
+  app.appendChild(m);
+  const r = knopVoorbeeld.getBoundingClientRect();
+  m.style.top = `${r.bottom + window.scrollY + 6}px`;
+  m.style.left = `${Math.max(8, Math.min(r.left, window.innerWidth - m.offsetWidth - 8))}px`;
+  knopVoorbeeld.setAttribute('aria-expanded', 'true');
+  m.querySelector('button')?.focus();
+});
+document.addEventListener('pointerdown', (e) => {
+  if (voorbeeldMenu && !voorbeeldMenu.contains(e.target as Node) && e.target !== knopVoorbeeld) sluitVoorbeelden();
 });
 knopGeluid.addEventListener('click', () => {
   s.geluid = !s.geluid;
@@ -1678,6 +1973,62 @@ export interface LaadOpties {
   /** false: alleen uitproberen, de knop Bouwen is weg. */
   bouwen?: boolean;
   categorieen?: unknown;
+  /** De knop Zoek mee in Uitproberen (standaard aan, behalve als het kind alleen mag uitproberen). */
+  hulp?: unknown;
+  /** false: geen voorbeelden en geen groter bord bij vrij bouwen. */
+  voorbeelden?: unknown;
+  /** true: de knop Meet de stroom, ook in een opdracht. */
+  meten?: unknown;
+  /** Het niveau waarmee vrij bouwen begint, als het kind er nog geen koos. */
+  niveau?: unknown;
+}
+
+/** Een klein beeld van het bord voor een galerij: een data-URL van hooguit `max` tekens, of een fout. */
+async function plaatje(o: { breed?: unknown; hoog?: unknown; max?: unknown } = {}): Promise<string> {
+  const maat = (x: unknown, anders: number, min: number, max: number) => Math.max(min, Math.min(max, Math.round(Number(x) || anders)));
+  const [breed, hoog, max] = [maat(o.breed, 160, 32, 640), maat(o.hoog, 120, 24, 480), maat(o.max, 4000, 500, 200000)];
+  const kopieBord = bord.cloneNode(true) as SVGSVGElement;
+  for (const x of kopieBord.querySelectorAll('.grijp, .eind, .tik, .begin, .doel, .spooklaag, .hulplaag, .meters, .magneetje')) x.remove();
+  /* Dicht om de kring heen, in de verhouding van het plaatje; een leeg bord helemaal. */
+  const W = RAND * 2 + (s.kring.breed - 1) * CEL;
+  const H = RAND * 2 + (s.kring.hoog - 1) * CEL;
+  const p = s.kring.delen.flatMap((d) => [px(d.van), px(d.naar)]);
+  let [x0, y0, x1, y1] = p.length ? [Math.min(...p.map((q) => q[0])) - 50, Math.min(...p.map((q) => q[1])) - 60, Math.max(...p.map((q) => q[0])) + 50, Math.max(...p.map((q) => q[1])) + 50] : [0, 0, W, H];
+  const extraB = (y1 - y0) * (breed / hoog) - (x1 - x0);
+  if (extraB > 0) [x0, x1] = [x0 - extraB / 2, x1 + extraB / 2];
+  else [y0, y1] = [y0 + (extraB * hoog) / breed / 2, y1 - (extraB * hoog) / breed / 2];
+  kopieBord.setAttribute('viewBox', `${x0} ${y0} ${x1 - x0} ${y1 - y0}`);
+  for (const x of kopieBord.querySelectorAll('[vector-effect]')) x.removeAttribute('vector-effect');
+  kopieBord.setAttribute('xmlns', NS);
+  kopieBord.setAttribute('width', String(breed * 2));
+  kopieBord.setAttribute('height', String(hoog * 2));
+  const stijl = document.createElementNS(NS, 'style');
+  stijl.textContent = [...document.styleSheets].flatMap((b) => { try { return [...b.cssRules].map((r) => r.cssText); } catch { return []; } }).join('\n').replace(/animation:[^;}]*/g, '').replace(/var\(--inkt\)/g, '#172c49').replace(/max-height:[^;}]*/g, '');
+  kopieBord.prepend(stijl);
+  const beeld = new Image();
+  await new Promise<void>((goed, fout) => {
+    beeld.onload = () => goed();
+    beeld.onerror = () => fout(new Error('plaatje lukt niet'));
+    beeld.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(new XMLSerializer().serializeToString(kopieBord))}`;
+  });
+  const doek = document.createElement('canvas');
+  const pen = doek.getContext('2d');
+  if (!pen) throw new Error('plaatje lukt niet');
+  let url = '';
+  for (const deel of [1, 0.8, 0.6, 0.45]) {
+    doek.width = Math.round(breed * deel);
+    doek.height = Math.round(hoog * deel);
+    pen.fillStyle = '#e9edf3';
+    pen.fillRect(0, 0, doek.width, doek.height);
+    pen.drawImage(beeld, 0, 0, doek.width, doek.height);
+    for (const q of [0.8, 0.6, 0.4, 0.25]) {
+      url = doek.toDataURL('image/webp', q);
+      /* Een browser zonder webp geeft een png terug. */
+      if (!url.startsWith('data:image/webp')) url = doek.toDataURL('image/jpeg', q);
+      if (url.length <= max) return url;
+    }
+  }
+  return url;
 }
 
 const StroomEditor = {
@@ -1703,6 +2054,11 @@ const StroomEditor = {
     s.categorieen = Array.isArray(o.categorieen) ? CATEGORIEEN.map((c) => c.id).filter((id) => (o.categorieen as unknown[]).includes(id)) : null;
     if (o.weergave === 'schema' || o.weergave === 'bouwplaat') s.weergave = o.weergave;
     s.bouwenMag = o.bouwen !== false;
+    s.hulpMag = typeof o.hulp === 'boolean' ? o.hulp : s.bouwenMag;
+    s.voorbeeldenMag = o.voorbeelden !== false;
+    s.meet = false;
+    s.metenMag = o.meten === true;
+    s.niveau = bewaardNiveau() ?? (NIVEAUS.includes(o.niveau as Niveau) ? (o.niveau as Niveau) : 'gevorderd');
     s.stand = 'bouwen';
     zetStand(o.stand === 'uitproberen' || !s.bouwenMag ? 'uitproberen' : 'bouwen');
   },
@@ -1745,6 +2101,7 @@ const StroomEditor = {
         .map((d) => ({ plek: plekVan(d), soort: d.soort, ...(u.per[plekVan(d)]?.licht ? { licht: u.per[plekVan(d)].licht } : {}), ...(d.soort === 'motor' ? { draait: u.per[plekVan(d)]?.draait ?? null } : {}), ...(d.soort === 'zoemer' ? { zoemt: !!u.per[plekVan(d)]?.zoemt } : {}) })),
     };
   },
+  plaatje,
   opGewijzigd: (f: (k: Kring) => void) => gewijzigdLuisteraars.push(f),
   /** Een wachtende melding meteen sturen (Leerbrug `meldNu`). */
   meldNu: () => {
@@ -1772,5 +2129,6 @@ const StroomEditor = {
   }
   s.kring = { breed: maat ? Math.min(10, Math.max(3, +maat[1])) : 8, hoog: maat ? Math.min(10, Math.max(3, +maat[2])) : 6, delen: [] };
   if (o.weergave) s.weergave = o.weergave;
+  s.niveau = bewaardNiveau() ?? 'gevorderd';
   teken();
 })();

@@ -22,6 +22,8 @@
       laad: function (b) {
         return k.klaar().then(function () {
           if (b.instellingen) k.instellingen(b.instellingen);
+          /* Een les stuurt altijd `beperk` mee; zonder is het vrij gebruik en kiest het kind zelf zijn niveau. */
+          k.vrijGebruik(b.beperk === undefined, b.instellingen);
           return k.laad(b.project || null);
         }).then(function () {
           if (b.beperk !== undefined) k.beperk(b.beperk && b.beperk.vormen);
