@@ -49,7 +49,7 @@ function vorm(model, fout) {
  * ids die rood moeten); `toonLagen({ bed, lagen, kleuren, tot, vak })` de geslicete lagen tot en met laag `tot` (vak: waar ze liggen). De camera
  * blijft waar de leerkracht hem liet. `weg()` ruimt alles op.
  */
-export function maakDrie(houder) {
+export function maakDrie(houder, teksten) {
   const scene = new Scene();
   scene.background = new Color('#f5f7fa');
   const camera = new PerspectiveCamera(40, 1, 1, 5000);
@@ -57,7 +57,6 @@ export function maakDrie(houder) {
   const renderer = new WebGLRenderer({ antialias: true });
   renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
   houder.appendChild(renderer.domElement);
-  renderer.domElement.setAttribute('aria-label', 'De printplaat in 3D: sleep om te draaien, scroll om te zoomen');
   const bediening = new OrbitControls(camera, renderer.domElement);
   bediening.enableDamping = true;
   bediening.dampingFactor = 0.12;
@@ -70,11 +69,16 @@ export function maakDrie(houder) {
   /* Een korte uitleg en een knop terug naar het beginbeeld. */
   const hulp = document.createElement('div');
   hulp.className = 'drie-hulp';
-  hulp.textContent = 'Sleep om te draaien · scroll of knijp om te zoomen · rechts slepen om te schuiven';
   const terug = document.createElement('button');
   terug.type = 'button';
   terug.className = 'knop klein drie-terug';
-  terug.textContent = 'Beginbeeld';
+  /* De teksten komen van de pagina: dit bestand wordt apart gebouwd en kent de talen niet. */
+  const zetTeksten = (x) => {
+    renderer.domElement.setAttribute('aria-label', x.label);
+    hulp.textContent = x.hulp;
+    terug.textContent = x.terug;
+  };
+  zetTeksten(teksten);
   houder.append(hulp, terug);
   scene.add(new HemisphereLight('#ffffff', '#c9d2e0', 1.6));
   scene.add(new AmbientLight('#ffffff', 0.35));
@@ -272,5 +276,5 @@ export function maakDrie(houder) {
   }
   terug.addEventListener('click', beginbeeld);
 
-  return { toon, toonLagen, weg, beginbeeld };
+  return { toon, toonLagen, weg, beginbeeld, zetTeksten };
 }

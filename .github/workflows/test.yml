@@ -20,3 +20,7 @@ jobs:
       - run: npm run test:brug -- hedy edublocks trinket stroom
         env:
           CHROME: /usr/bin/google-chrome
+      # Dezelfde editors in de andere vier talen van de app: nergens een Nederlands woord.
+      - run: npm run test:talen -- hedy edublocks trinket stroom
+        env:
+          CHROME: /usr/bin/google-chrome

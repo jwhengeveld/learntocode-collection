@@ -3,8 +3,9 @@
  * terug: "Hedy · een editor van oefenen.app" met een link naar de site.
  *
  * Welke site: `?van=<host>` als die op de lijst staat (ook een subdomein, rekenen.oefenen.app), anders de site waar
- * de bezoeker vandaan kwam (document.referrer, ook alleen van de lijst), anders oefenen.app. Wat gekozen is, blijft
- * voor dit tabblad bewaard (sessionStorage), zodat een herlaad het niet vergeet. Geen tracking: er gaat niets weg.
+ * de bezoeker vandaan kwam (document.referrer, ook alleen van de lijst), anders de site van de taal in het adres
+ * (`?taal=de`), anders oefenen.app. Wat gekozen is, blijft voor dit tabblad bewaard (sessionStorage), zodat een
+ * herlaad het niet vergeet. Geen tracking: er gaat niets weg.
  *
  * In een iframe (de site zelf, het digibord) doet dit niets: daar staat het merk van de site er al omheen.
  */
@@ -36,6 +37,7 @@
     trinket: { nl: 'Python en web', en: 'Python and web', de: 'Python und Web', fr: 'Python et web', es: 'Python y web' },
     makecode: 'MakeCode',
     stroom: { nl: 'Stroom', en: 'Circuits', de: 'Stromkreis', fr: 'Circuits', es: 'Circuitos' },
+    slicer: 'Slicer',
     ontwerp: { nl: '3D-ontwerpen', en: '3D design', de: '3D-Design', fr: 'Conception 3D', es: 'Diseño 3D' },
   };
   var LOKAAL = /^(localhost|127\.0\.0\.1|([a-z0-9-]+\.)*localhost)$/;
@@ -83,13 +85,22 @@
       try {
         sessionStorage.setItem('merkbalk-van', keuze.basis.replace(/^https?:\/\//, ''));
       } catch (e) {}
+      return keuze;
     }
-    return keuze || vanLijst('oefenen.app');
+    /* Niets bekend: de site van de taal waarin de editor open staat (?taal=de: üben.app). Niet bewaren, het is een gok. */
+    var taal = null;
+    try {
+      var p = new URLSearchParams(location.search);
+      taal = p.get('taal') || p.get('lang');
+    } catch (e) {}
+    for (var d in SITES) if (SITES[d].taal === taal) return vanLijst(d);
+    return vanLijst('oefenen.app');
   }
 
   function editorNaam(taal) {
     var deel = location.pathname.split('/').filter(Boolean)[0] || 'scratch';
-    var n = EDITORS[deel] || EDITORS.scratch;
+    /* Een editor die hier nog niet in staat, krijgt zijn eigen pad als naam en nooit de naam van een ander. */
+    var n = EDITORS[deel] || deel.charAt(0).toUpperCase() + deel.slice(1);
     return typeof n === 'string' ? n : n[taal] || n.nl;
   }
 

@@ -9,6 +9,7 @@
 // orca: {vendor, machine, standaard?, fijn?, fijnHoogte?, filament?}: presetnamen in OrcaSlicer's profielen; wat ontbreekt
 // zoekt scripts/profielen.mjs zelf (passend bij de printer). Zonder fijn-preset: het standaardproces met fijnHoogte.
 
+// nietInBrowser: waarom de rekenkern hem niet kan (de sleutel van de zin in talen.js).
 export const PRINTERS = [
   // Bambu Lab, één spuitkop van 0,4 mm
   { id: 'bambu-a1-mini', naam: 'Bambu Lab A1 mini', merk: 'Bambu Lab', bed: [180, 180], hoog: 180, wissel: { naam: 'AMS lite', sloten: 4, units: 1 }, bambu: { machine: 'Bambu Lab A1 mini 0.4 nozzle', standaard: '0.20mm Standard @BBL A1M', fijn: '0.12mm High Quality @BBL A1M', filament: 'Bambu PLA Basic @BBL A1M' } },
@@ -19,7 +20,7 @@ export const PRINTERS = [
   { id: 'bambu-p2s', naam: 'Bambu Lab P2S', merk: 'Bambu Lab', bed: [256, 256], hoog: 256, wissel: { naam: 'AMS 2 Pro', sloten: 4, units: 4 }, bambu: { machine: 'Bambu Lab P2S 0.4 nozzle', standaard: '0.20mm Standard @BBL P2S', fijn: '0.12mm High Quality @BBL P2S', filament: 'Bambu PLA Basic @BBL P2S' } },
   { id: 'bambu-h2s', naam: 'Bambu Lab H2S', merk: 'Bambu Lab', bed: [340, 320], hoog: 340, wissel: { naam: 'AMS 2 Pro', sloten: 4, units: 4 }, bambu: { machine: 'Bambu Lab H2S 0.4 nozzle', standaard: '0.20mm Standard @BBL H2S', fijn: '0.12mm High Quality @BBL H2S', filament: 'Bambu PLA Basic @BBL H2S' } },
   // H2D: twee spuitkoppen; de rekenkern weigert die (zie README). Wel in de lijst, met uitleg.
-  { id: 'bambu-h2d', naam: 'Bambu Lab H2D', merk: 'Bambu Lab', bed: [325, 320], hoog: 325, nietInBrowser: 'De H2D heeft twee spuitkoppen; die kan deze slicer nog niet uitrekenen. Bewaar het ontwerp als 3MF en open het in Bambu Studio.' },
+  { id: 'bambu-h2d', naam: 'Bambu Lab H2D', merk: 'Bambu Lab', bed: [325, 320], hoog: 325, nietInBrowser: 'h2d' },
 
   // Andere merken (profielen van OrcaSlicer)
   { id: 'prusa-mk4s', naam: 'Prusa MK4S', merk: 'Prusa', bed: [250, 210], hoog: 220, orca: { vendor: 'Prusa', machine: 'Prusa MK4S 0.4 nozzle', standaard: '0.20mm STRUCTURAL @MK4S 0.4', fijn: '0.15mm STRUCTURAL @MK4S 0.4', filament: 'Generic PLA @Prusa MK4S' } },

@@ -52,7 +52,7 @@
    * o.oudeNamen  gebeurtenissen die in het oude protocol anders heetten: {gewijzigd: 'veranderd'}
    * o.ouder      een oorsprong die al bekend is (de editor herlaadde zichzelf), met o.protocol 'leerbrug' | 'oud'
    * o.hallo      function (oud) → extra velden bij het antwoord op hallo (mag een Promise zijn)
-   * o.opEerste   function (): het eerste geldige bericht kwam binnen (bv. om een gemiste gebeurtenis opnieuw te sturen)
+   * o.opEerste   function (oorsprong): het eerste geldige bericht kwam binnen (bv. om een gemiste gebeurtenis opnieuw te sturen)
    * o.meldNu     function (): stuur een `gewijzigd` die nog wacht (debounce) meteen. De kern roept dit aan vóór `project`
    *              (de app wisselt daarna vaak van les: een late melding zou bij de verkeerde les komen) en als het
    *              tabblad uit beeld gaat (anders gaan de laatste tellen verloren).
@@ -162,7 +162,9 @@
       var eerste = !ouder;
       ouder = e.origin;
       protocol = nieuw ? 'leerbrug' : 'oud';
-      if (eerste && typeof o.opEerste === 'function') setTimeout(o.opEerste, 0);
+      if (eerste && typeof o.opEerste === 'function') setTimeout(function () {
+        o.opEerste(ouder);
+      }, 0);
       if (nieuw && b.leerbrug !== VERSIE && b.soort !== 'hallo') {
         return fout(b.id, 'versie: deze editor spreekt leerbrug ' + VERSIE + ', de app ' + b.leerbrug);
       }

@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="nl">
+<html lang="nl" data-merkbalk="boven">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -9,90 +9,90 @@
 </head>
 <body>
   <div class="app">
-    <aside class="links" aria-label="Ontwerpen">
-      <h2>Ontwerpen</h2>
-      <p class="hulp" id="hulp-links">Sleep een ontwerp naar de printplaat, of sleep hier 3MF- of STL-bestanden heen.</p>
+    <aside class="links" aria-label="Ontwerpen" data-t-label="ontwerpen">
+      <h2 data-t="ontwerpen">Ontwerpen</h2>
+      <p class="hulp" id="hulp-links" data-t="hulpLinks">Sleep een ontwerp naar de printplaat, of sleep hier 3MF- of STL-bestanden heen.</p>
       <ul id="ontwerpen" class="ontwerpen"></ul>
-      <label class="knop zacht kies">Bestanden kiezen…<input type="file" id="kies" accept=".stl,.3mf" multiple hidden></label>
+      <label class="knop zacht kies"><span data-t="bestandenKiezen">Bestanden kiezen…</span><input type="file" id="kies" accept=".stl,.3mf" multiple hidden></label>
     </aside>
 
     <main class="midden">
       <div class="tabs" role="tablist">
-        <button role="tab" id="tab-plaat" aria-selected="true">Printplaat</button>
-        <button role="tab" id="tab-drie" aria-selected="false" title="Bekijk de plaat van alle kanten: sleep om te draaien, scroll om te zoomen">3D</button>
-        <button role="tab" id="tab-lagen" aria-selected="false" disabled>Lagen</button>
+        <button role="tab" id="tab-plaat" aria-selected="true" data-t="printplaat">Printplaat</button>
+        <button role="tab" id="tab-drie" aria-selected="false" title="Bekijk de plaat van alle kanten: sleep om te draaien, scroll om te zoomen" data-t-title="drieHulp">3D</button>
+        <button role="tab" id="tab-lagen" aria-selected="false" disabled data-t="lagen">Lagen</button>
         <span class="plaatmaat" id="plaatmaat"></span>
       </div>
       <div class="doek" id="doek-houder">
-        <canvas id="plaat" aria-label="Printplaat van boven"></canvas>
+        <canvas id="plaat" aria-label="Printplaat van boven" data-t-label="plaatVanBoven"></canvas>
         <div class="drie" id="drie" hidden></div>
         <div class="gereedschap" id="gereedschap" hidden>
           <span id="gekozen-naam"></span>
-          <button class="knop klein" id="draai" title="Draai een kwartslag (R)">Draai</button>
-          <label class="maat" title="Maak het ontwerp groter of kleiner; de verhoudingen blijven gelijk">Maat <input type="number" id="schaal" min="5" max="1000" step="5" inputmode="numeric"> %</label>
-          <button class="knop klein" id="pas" title="Zo groot als het op de plaat past" hidden>Laat passen</button>
-          <button class="knop klein" id="eraf" title="Haal van de plaat (Delete)">Van de plaat</button>
+          <button class="knop klein" id="draai" title="Draai een kwartslag (R)" data-t-title="draaiHulp" data-t="draai">Draai</button>
+          <label class="maat" title="Maak het ontwerp groter of kleiner; de verhoudingen blijven gelijk" data-t-title="maatHulp"><span data-t="maat">Maat</span> <input type="number" id="schaal" min="5" max="1000" step="5" inputmode="numeric"> %</label>
+          <button class="knop klein" id="pas" title="Zo groot als het op de plaat past" data-t-title="pasHulp" data-t="pas" hidden>Laat passen</button>
+          <button class="knop klein" id="eraf" title="Haal van de plaat (Delete)" data-t-title="erafHulp" data-t="eraf">Van de plaat</button>
         </div>
       </div>
       <div class="lagenbalk" id="lagenbalk" hidden>
-        <div class="wissel" role="group" aria-label="Lagen bekijken">
-          <button type="button" id="lagen-drie" aria-pressed="true" title="Alle lagen tot hier, van alle kanten: sleep om te draaien">3D</button>
-          <button type="button" id="lagen-boven" aria-pressed="false" title="Deze laag van boven, de lagen eronder licht">Van boven</button>
+        <div class="wissel" role="group" aria-label="Lagen bekijken" data-t-label="lagenBekijken">
+          <button type="button" id="lagen-drie" aria-pressed="true" title="Alle lagen tot hier, van alle kanten: sleep om te draaien" data-t-title="lagenDrieHulp">3D</button>
+          <button type="button" id="lagen-boven" aria-pressed="false" title="Deze laag van boven, de lagen eronder licht" data-t-title="vanBovenHulp" data-t="vanBoven">Van boven</button>
         </div>
-        <label for="laag">Laag <span id="laagnr"></span></label>
+        <label for="laag"><span data-t="laag">Laag</span> <span id="laagnr"></span></label>
         <input type="range" id="laag" min="1" max="1" value="1">
       </div>
       <p class="melding" id="melding" role="status" aria-live="polite"></p>
     </main>
 
-    <aside class="rechts" aria-label="Printer en printen">
-      <h2>Printer</h2>
-      <label class="veld">Printer
+    <aside class="rechts" aria-label="Printer en printen" data-t-label="printerEnPrinten">
+      <h2 data-t="printer">Printer</h2>
+      <label class="veld"><span data-t="printer">Printer</span>
         <select id="printer"></select>
       </label>
       <p class="hulp" id="printer-hulp"></p>
-      <label class="veld">Materiaal
+      <label class="veld"><span data-t="materiaal">Materiaal</span>
         <select id="materiaal" disabled><option>PLA</option></select>
       </label>
       <fieldset class="veld">
-        <legend>Kwaliteit</legend>
-        <label><input type="radio" name="kwaliteit" value="standaard" checked> Standaard</label>
-        <label><input type="radio" name="kwaliteit" value="fijn"> Fijn (trager)</label>
+        <legend data-t="kwaliteit">Kwaliteit</legend>
+        <label><input type="radio" name="kwaliteit" value="standaard" checked> <span data-t="standaard">Standaard</span></label>
+        <label><input type="radio" name="kwaliteit" value="fijn"> <span data-t="fijn">Fijn (trager)</span></label>
       </fieldset>
-      <label class="schakel"><input type="checkbox" id="steun"> Ondersteuning</label>
-      <label class="schakel"><input type="checkbox" id="rand"> Rand (brim)</label>
+      <label class="schakel"><input type="checkbox" id="steun"> <span data-t="steun">Ondersteuning</span></label>
+      <label class="schakel"><input type="checkbox" id="rand"> <span data-t="rand">Rand (brim)</span></label>
       <fieldset class="veld kleuren" id="kleuren">
-        <legend>Kleuren</legend>
-        <label class="veld">Filamentwisselaar
+        <legend data-t="kleuren">Kleuren</legend>
+        <label class="veld"><span data-t="filamentwisselaar">Filamentwisselaar</span>
           <select id="wisselaar"></select>
         </label>
-        <label class="schakel" id="een-kleur-rij" hidden><input type="checkbox" id="een-kleur"> Print alles in één kleur</label>
+        <label class="schakel" id="een-kleur-rij" hidden><input type="checkbox" id="een-kleur"> <span data-t="eenKleurKeuze">Print alles in één kleur</span></label>
         <p class="hulp" id="kleuren-hulp"></p>
         <ol class="sloten" id="sloten" hidden></ol>
         <div class="kleur-ontwerpen" id="kleur-ontwerpen" hidden></div>
-        <label class="schakel" id="vulling-rij" hidden><input type="checkbox" id="spoel-vulling"> Spoelen in de vulling (minder afval)</label>
+        <label class="schakel" id="vulling-rij" hidden><input type="checkbox" id="spoel-vulling"> <span data-t="spoelInVulling">Spoelen in de vulling (minder afval)</span></label>
       </fieldset>
 
       <div class="acties">
-        <button class="knop zacht" id="schik">Zet alles erop</button>
-        <button class="knop hoofd" id="slice">Maak printklaar</button>
+        <button class="knop zacht" id="schik" data-t="allesErop">Zet alles erop</button>
+        <button class="knop hoofd" id="slice" data-t="maakPrintklaar">Maak printklaar</button>
       </div>
       <div class="voortgang" id="voortgang" hidden>
         <div class="balk"><div id="voortgang-balk"></div></div>
         <span id="voortgang-tekst"></span>
       </div>
       <div class="uitkomst" id="uitkomst" hidden>
-        <p><strong id="tijd"></strong> printen, <strong id="gram"></strong> PLA</p>
+        <p><strong id="tijd"></strong> <span data-t="printen">printen,</span> <strong id="gram"></strong> <span data-t="vanPla">PLA</span></p>
         <div class="kleur-uitkomst" id="kleur-uitkomst" hidden></div>
         <p class="hulp" id="uitkomst-hulp"></p>
         <button class="knop hoofd" id="bewaar">Bewaar</button>
-        <button class="knop link" id="bewaar-gcode" hidden title="Een losse G-code print met de externe spoel; filament kiezen op de printer kan dan niet">Alleen de G-code bewaren (zonder filament kiezen)</button>
+        <button class="knop link" id="bewaar-gcode" hidden title="Een losse G-code print met de externe spoel; filament kiezen op de printer kan dan niet" data-t-title="gcodeHulp" data-t="gcodeBewaren">Alleen de G-code bewaren (zonder filament kiezen)</button>
         <details class="bambuddy" id="bambuddy" hidden>
-          <summary>Stuur naar de printer via Bambuddy</summary>
+          <summary data-t="viaBambuddy">Stuur naar de printer via Bambuddy</summary>
           <div id="bambuddy-inhoud"></div>
         </details>
       </div>
-      <p class="voet"><a href="bron.html" target="_blank" rel="noopener">Bronnen en licenties</a></p>
+      <p class="voet"><a href="bron.html" target="_blank" rel="noopener" data-t="bronnen">Bronnen en licenties</a></p>
     </aside>
   </div>
   <script src="leerbrug.js"></script>
