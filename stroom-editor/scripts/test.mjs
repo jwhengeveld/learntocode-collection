@@ -8,6 +8,8 @@ import path from 'node:path';
 import assert from 'node:assert/strict';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import * as esbuild from 'esbuild';
+import { testHulp } from './test-hulp.mjs';
+import { testVrij } from './test-vrij.mjs';
 
 const hier = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'stroom-'));
@@ -85,6 +87,8 @@ assert.equal(K.bordTekst(K.leesKring(JSON.parse(JSON.stringify({ breed: B, hoog:
   assert.ok(K.kanErbij({ breed: B, hoog: H, delen: [K.legDeel('kabel', [0, 0], [6, 0])] }, K.legDeel('lamp', [2, 0], [4, 0])), 'kabel: hangt erboven');
 }
 console.log('oplosser: goed');
+await esbuild.build({ entryPoints: [path.join(hier, 'src/hulp.ts')], bundle: true, format: 'esm', outfile: path.join(tmp, 'hulp.mjs'), logLevel: 'warning' });
+testHulp(K, await import(pathToFileURL(path.join(tmp, 'hulp.mjs')).href));
 
 /* ---- 1b. de talen: elke taal heeft elke zin, en Nederlands blijft de standaard ---- */
 await esbuild.build({ entryPoints: [path.join(hier, 'src/talen.ts')], bundle: true, format: 'esm', outfile: path.join(tmp, 'talen.mjs'), logLevel: 'warning' });
@@ -533,6 +537,7 @@ try {
   // een verkeerd project geeft een nette fout
   const fout = await page.evaluate(() => window.vraag('laad', { project: { editor: 'stroom', formaat: 'stroomkring', data: { breed: 4, hoog: 4, delen: [{ soort: 'lamp', van: [0, 0], naar: [3, 0] }] } } }));
   assert.equal(fout.soort, 'fout');
+  await testVrij(page, SHOTS);
   // In elke andere taal: geen Nederlandse tekst in de editor (knoppen, categorieën, meldingen, verslag, doelzinnen).
   const laadIn = (fr, data, extra = {}) => page.evaluate(([data, extra]) => window.vraag('laad', { project: { editor: 'stroom', formaat: 'stroomkring', data }, ...extra }), [data, extra]);
   const alleTekst = (fr) => fr.evaluate(() => {

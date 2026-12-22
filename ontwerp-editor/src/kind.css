@@ -11,11 +11,12 @@
 .ontwerp-kind .topbar > .segmented,
 .ontwerp-kind .topbar > .sep,
 .ontwerp-kind .side-tabs,
-.ontwerp-kind .side-tools,
+.ontwerp-kind:not(.kind-werkvlak) .side-tools,
+.ontwerp-kind:not(.kind-verder) .side-tools > :nth-child(2),
 .ontwerp-kind .side-search,
 .ontwerp-kind .side-foot,
-.ontwerp-kind .gridbar,
-.ontwerp-kind .outliner,
+.ontwerp-kind:not(.kind-verder) .gridbar,
+.ontwerp-kind:not(.kind-verder) .outliner,
 .ontwerp-kind .shape-del,
 .ontwerp-kind .toolbar > .sep { display: none !important; }
 
@@ -94,3 +95,35 @@ body.merkbalk-boven #app { flex: 1; min-height: 0; height: auto; }
   font: 12px/1.2 system-ui, -apple-system, 'Segoe UI', sans-serif; color: #1b2233;
 }
 .kind-kleurregel .kind-stip { display: inline-block; width: 14px; height: 14px; border-radius: 50%; margin-left: 6px; vertical-align: -2px; border: 1px solid rgba(0, 0, 0, 0.25); }
+
+/* Het niveau: alleen bij vrij gebruik (21-12-2026). */
+.ontwerp-kind .kind-niveau {
+  margin-left: auto; border: 1px solid #c9d0de; background: #fff; color: #1b2233; border-radius: 8px; padding: 6px 10px;
+  font: 600 14px/1.2 system-ui, -apple-system, 'Segoe UI', sans-serif; cursor: pointer; flex: none;
+}
+.ontwerp-kind .kind-niveau[hidden] { display: none; }
+.ontwerp-kind .topbar .kind-niveau:not([hidden]) + .kind-bestand { margin-left: 0; }
+
+/* Vanaf Verder: werkvlak en liniaal boven de vormen, het raster rechtsonder; zonder notities en maten in inches. */
+.ontwerp-kind .side-tools { grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); }
+.ontwerp-kind .side-tools > :nth-child(3), .ontwerp-kind .gridbar > button { display: none; }
+
+/* Lagen: grotere rijen, en slot en oog altijd goed te zien (op een tablet is er geen muis om over te schuiven). */
+.ontwerp-kind .outliner { width: 250px; }
+.ontwerp-kind .outliner-search { display: none !important; }
+.ontwerp-kind .outliner-row { height: 40px; }
+.ontwerp-kind .outliner-part { height: 34px; }
+.ontwerp-kind .outliner-row .name { font-size: 14px; }
+.ontwerp-kind .outliner-row .mini { opacity: 1; width: 32px; height: 36px; align-items: center; justify-content: center; border-radius: 6px; }
+.ontwerp-kind .outliner-row .mini.on { color: var(--kind-navy); }
+.ontwerp-kind .outliner-row .outliner-twist { width: 22px; }
+.ontwerp-kind .outliner-row .mini:hover { background: rgba(31, 42, 68, 0.08); }
+@media (max-width: 700px) { .ontwerp-kind .outliner { width: 210px; } }
+
+/* De doorsnedebalk boven de stapgrootte en de maten, niet eroverheen. */
+.ontwerp-kind .section-bar { bottom: 62px; }
+/* Meer knoppen dan er passen: een tweede rij, in plaats van knoppen die uit beeld vallen. */
+.ontwerp-kind .toolbar { flex-wrap: wrap; height: auto; min-height: 44px; padding-top: 4px; padding-bottom: 4px; }
+/* Een knop in de balk onderin houdt zijn tekst op één regel; de uitleg ernaast mag afbreken. */
+.ontwerp-kind .mode-banner .btn { flex: none; white-space: nowrap; }
+.ontwerp-kind .mode-banner { width: max-content; max-width: min(640px, calc(100% - 28px)); }

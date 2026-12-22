@@ -42,6 +42,7 @@
 
   var brug = L.maak({
     editor: 'edublocks',
+    meldNu: E.meldNu,
     oud: 'edublocks',
     kan: ['laad', 'project', 'beperk', 'controleer', 'markeer', 'voeruit', 'stop'],
     hallo: function () {

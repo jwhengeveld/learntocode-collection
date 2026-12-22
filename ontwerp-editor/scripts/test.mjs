@@ -11,6 +11,7 @@ import os from 'node:os';
 import path from 'node:path';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
+import { testNiveaus } from './test-niveaus.mjs';
 import { fileURLToPath } from 'node:url';
 
 const hier = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -52,6 +53,7 @@ const MELDING = new Function('return ' + blok('var MELDING = {'))();
     const tabel = kindBron.slice(i, kindBron.indexOf(';\n', i));
     for (const m of tabel.matchAll(/(?:: |, |\[)'([^']+)'\]?/g)) if (/[A-Z]/.test(m[1][0]) || /^[a-z]+ /.test(m[1])) gebruikt.add(m[1]);
   }
+  for (const m of kindBron.slice(kindBron.indexOf('var NIVEAUS = ')).split(';\n')[0].matchAll(/, '([^']+)'\]/g)) gebruikt.add(m[1]);
   const namen = kindBron.slice(kindBron.indexOf('var namen = {'), kindBron.indexOf('};', kindBron.indexOf('var namen = {')));
   for (const m of namen.matchAll(/: '([^']+)'/g)) gebruikt.add(m[1]);
   /* catalogus-id's en sleutels zijn geen tekst */
@@ -542,6 +544,7 @@ try {
     }
   }
 
+  await testNiveaus({ vraag, fr, stap, p });
   assert.deepEqual(fouten, [], 'geen fouten in de console');
   stap('geen fouten in de console (met de CSP van vercel.json)');
   console.log(`3D-ontwerpen: ${ok} stappen goed`);

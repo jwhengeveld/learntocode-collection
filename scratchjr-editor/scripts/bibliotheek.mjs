@@ -137,10 +137,16 @@ for (const d of ['svglibrary', 'pnglibrary']) {
   fs.rmSync(path.join(P, d), { recursive: true, force: true });
   fs.mkdirSync(path.join(P, d), { recursive: true });
 }
-/** Miniatuur binnen 180×140 (zoals ScratchJr zelf ze maakt), met sips. */
+/** Miniatuur binnen 180×140 (zoals ScratchJr zelf ze maakt), met sips (Mac) of ImageMagick. */
 function miniatuur(bron, naam, b, h) {
   const z = Math.round(Math.max(b, h) * Math.min(180 / b, 140 / h));
-  execFileSync('sips', ['-s', 'format', 'png', '-Z', String(z), bron, '--out', path.join(P, 'pnglibrary', naam + '.png')], { stdio: 'ignore' });
+  const uit = path.join(P, 'pnglibrary', naam + '.png');
+  try {
+    execFileSync('sips', ['-s', 'format', 'png', '-Z', String(z), bron, '--out', uit], { stdio: 'ignore' });
+  } catch (e) {
+    if (e.code !== 'ENOENT') throw e;
+    execFileSync('convert', [bron, '-resize', `${z}x${z}`, uit], { stdio: 'ignore' }); // geen Mac: ImageMagick, met rsvg-convert (librsvg2-bin) voor de svg's
+  }
 }
 
 const sprites = [];

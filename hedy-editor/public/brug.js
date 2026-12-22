@@ -35,6 +35,7 @@
   var gereedOk = null;
   var brug = L.maak({
     editor: 'hedy',
+    meldNu: E.meldNu,
     oud: 'hedy',
     kan: ['laad', 'project', 'controleer', 'markeer', 'voeruit', 'stop'],
     hallo: function (oud) {

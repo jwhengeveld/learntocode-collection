@@ -12,9 +12,11 @@ buiten: alles staat in `public/`.
   - `src/kring.ts`: het model, de oplosser (knooppuntanalyse in kindermaat), de doelen, de schemasymbolen én de
     zinnen over de kring in elke taal (`WOORDEN`). Puur TypeScript zonder browser; de app kopieert dit bestand
     (`sommie/scripts/stroom-kring.mjs`) om met precies dezelfde code na te kijken.
+  - `src/hulp.ts`: Zoek mee (wat is het eerste dat beter kan?) en de voorbeelden bij vrij bouwen, zonder browser. Staat
+    alleen hier, niet in de app.
   - `src/talen.ts`: de teksten van de editor zelf (knoppen, meldingen, voorleesteksten) per taal.
   - `src/editor.ts`: tekenen en bedienen (Bouwen en Uitproberen; Bouwplaat en Schema). API op `window.StroomEditor`.
-  - `public/brug.js`: de Leerbrug-kant (`hallo`, `laad`, `project`, `voeruit`, `stop`, `weergave`, `controleer`); de
+  - `public/brug.js`: de Leerbrug-kant (`hallo`, `laad`, `project`, `voeruit`, `stop`, `weergave`, `controleer`, `markeer`, `plaatje`); de
     berichten staan bovenin dat bestand.
 - **Bouwen:** `npm install`, dan `npm run bouw` (bundelt `src/` met esbuild naar `public/editor.js` en kopieert
   `leerbrug.js`; die twee staan niet in git).

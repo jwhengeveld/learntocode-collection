@@ -137,8 +137,15 @@
     'Om mee te nemen of door te sturen': ['To take with you or send on', 'Zum Mitnehmen oder Weiterschicken', 'Pour l’emporter ou l’envoyer', 'Para llevártelo o enviarlo'],
     'Voeg een 3D-model toe…': ['Add a 3D model…', '3D-Modell hinzufügen…', 'Ajouter un modèle 3D…', 'Añadir un modelo 3D…'],
     'STL, 3MF of OBJ': ['STL, 3MF or OBJ', 'STL, 3MF oder OBJ', 'STL, 3MF ou OBJ', 'STL, 3MF u OBJ'],
-    'Gevorderd gereedschap': ['Advanced tools', 'Profi-Werkzeuge', 'Outils avancés', 'Herramientas avanzadas'],
-    'Schetsen, patronen, afronden, buigen': ['Sketching, patterns, rounding, bending', 'Skizzen, Muster, Abrunden, Biegen', 'Croquis, motifs, arrondis, pliage', 'Bocetos, patrones, redondeo, doblado'],
+    'Niveau': ['Level', 'Niveau', 'Niveau', 'Nivel'],
+    'Basis': ['Basic', 'Einfach', 'Débutant', 'Básico'],
+    'Verder': ['More', 'Mehr', 'Intermédiaire', 'Medio'],
+    'Gevorderd': ['Advanced', 'Fortgeschritten', 'Avancé', 'Avanzado'],
+    'Lagen': ['Layers', 'Ebenen', 'Calques', 'Capas'],
+    'Binnenin kijken': ['Look inside', 'Hineinschauen', "Regarder à l'intérieur", 'Mirar por dentro'],
+    'Op een vorm': ['On a shape', 'Auf eine Form', 'Sur une forme', 'Sobre una forma'],
+    'Alles tonen': ['Show all', 'Alles zeigen', 'Tout montrer', 'Mostrar todo'],
+    'Er zijn vormen verborgen. Die worden niet geprint. Kies Alles tonen om ze terug te zien.': ['Some shapes are hidden. They will not be printed. Choose Show all to see them again.', 'Einige Formen sind ausgeblendet. Sie werden nicht gedruckt. Wähle Alles zeigen, um sie wiederzusehen.', 'Des formes sont cachées. Elles ne seront pas imprimées. Choisis Tout montrer pour les revoir.', 'Hay formas ocultas. No se imprimirán. Elige Mostrar todo para volver a verlas.'],
     'Dat bestand lukt niet': ['That file does not work', 'Diese Datei geht nicht', 'Ce fichier ne marche pas', 'Ese archivo no funciona'],
     'Dit is geen ontwerp van 3D-ontwerpen. Kies een bestand dat eindigt op .dabble.': ['This is not a 3D design file. Choose a file that ends in .dabble.', 'Das ist keine Datei von 3D-Design. Wähle eine Datei, die auf .dabble endet.', "Ce n'est pas un fichier de Création 3D. Choisis un fichier qui finit par .dabble.", 'No es un archivo de Diseño 3D. Elige un archivo que acabe en .dabble.'],
     'Oké': ['OK', 'OK', 'OK', 'Vale'],
@@ -424,9 +431,20 @@
   var los = window.top === window; // niet in een iframe van de site
   var modus = 'basis';
   var modusVast = false; // de les of de leerkracht zette de stand
-  try { if (los && localStorage.getItem('ontwerp.modus') === 'gevorderd') modus = 'gevorderd'; } catch (e) { /* geen opslag */ }
-  try { var m = new URLSearchParams(location.search).get('modus'); if (m === 'gevorderd' || m === 'basis') modus = m; } catch (e) { /* oud */ }
+  /*
+   * Drie niveaus (21-12-2026, de eigenaar): basis, verder (lagen, werkvlak op een vorm, liniaal, raster, binnenin
+   * kijken) en gevorderd. Een les zet het niveau vast; bij vrij gebruik kiest het kind het zelf, boven in beeld.
+   */
+  var NIVEAUS = [['basis', 'Basis'], ['verder', 'Verder'], ['gevorderd', 'Gevorderd']];
+  var isNiveau = function (m) { return NIVEAUS.some(function (n) { return n[0] === m; }); };
+  var bewaardNiveau = function () { try { var m = localStorage.getItem('ontwerp.modus'); return isNiveau(m) ? m : null; } catch (e) { return null; } };
+  if (los) modus = bewaardNiveau() || modus;
+  try { var m = new URLSearchParams(location.search).get('modus'); if (isNiveau(m)) modus = m; } catch (e) { /* oud */ }
   var gevorderd = function () { return modus === 'gevorderd'; };
+  var verder = function () { return modus !== 'basis'; };
+  /* Een werkvlak kiezen en daar met Neerzetten (D) een vorm op zetten, zoals in Tinkercad: bij vrij gebruik op elk
+     niveau (22-12-2026, de eigenaar), in een les vanaf Verder. */
+  var werkvlakMag = function () { return verder() || (!modusVast && !beperkt); };
 
   function kiesPrinter(p) {
     if (!p) return printer;
@@ -559,23 +577,24 @@
   /*
    * Het rechtermuismenu: alleen wat een kind gebruikt. De labels zijn bij het bouwen al vertaald (nl.mjs); hier
    * vallen weg: boetseren, vlakken kiezen, eigen vormen bewaren, details, bundelen, doorzichtig, werkvlak op een vorm,
-   * verbergen en hernoemen. Losse scheidingslijnen ruimen we op.
+   * verbergen en hernoemen (die laatste vier horen bij Verder). Losse scheidingslijnen ruimen we op.
    */
   /* Op de Engelse tekst (ENGELS: vertaald → Engels), zodat het in elke taal werkt. */
   var MEER_MAG = ['Lay flat on a face…', 'Bend, twist or taper…', 'Paste here'];
   /* Vlakken kiezen opent het boetseerpaneel (Engels, met veel knoppen): niet voor kinderen. */
   var MENU_WEG_TEKST = ['Select faces'];
-  var MENU_WEG = { mesh: 1, star: 1, stats: 1, bundle: 1, eyeOff: 1, pencil: 1, workplane: 1, select: 0 };
+  var MENU_WEG = { mesh: 1, star: 1, stats: 1, bundle: 1, select: 0 };
+  var MENU_VERDER = { eyeOff: 1, pencil: 1 };
   function menu(items) {
     var uit = [];
     items.forEach(function (it) {
       if (!it) return;
       if (it === 'sep') { if (uit.length && uit[uit.length - 1] !== 'sep') uit.push('sep'); return; }
-      if (it.icon && MENU_WEG[it.icon]) return;
-      if (it.shortcut === 'T' || it.shortcut === 'Shift+W' || it.shortcut === 'Ctrl+Shift+H') return;
+      if (it.icon && (MENU_WEG[it.icon] || (MENU_VERDER[it.icon] && !verder()) || (it.icon === 'workplane' && !werkvlakMag()))) return;
+      if (!verder() && (it.shortcut === 'T' || it.shortcut === 'Ctrl+Shift+H')) return;
       /* Uit Meer gereedschap alleen wat vertaald is (de rest opent Engelse vensters). */
       var en = ENGELS[it.label] || it.label;
-      if (/…$/.test(it.label || '') && MEER_MAG.indexOf(en) < 0) return;
+      if (/…$/.test(it.label || '') && MEER_MAG.indexOf(en) < 0 && it.icon !== 'pencil') return;
       if (MENU_WEG_TEKST.indexOf(en) >= 0) return;
       if (it.icon === 'camera' || it.icon === 'help') return;
       uit.push(it);
@@ -589,7 +608,12 @@
     var k = (e.key || '').toLowerCase();
     var mod = e.ctrlKey || e.metaKey;
     var tekstveld = e.target && /^(input|textarea|select)$/i.test(e.target.tagName);
-    if ((mod && ['k', 'o', 'e', 'n', 'p', ','].indexOf(k) >= 0) || (!tekstveld && !mod && ['?', 'x', 'u', 'n', 'r', 'w', 'c', 'i', 'b'].indexOf(k) >= 0) || (mod && e.shiftKey && k === 'h')) {
+    /* Vanaf Verder: r liniaal, w werkvlak, c op een vorm zetten, x binnenin kijken. Verbergen (Ctrl+H) kan alleen als
+       het kind het ook weer terug kan vinden, in Lagen. */
+    if (!mod && k === 'w' && werkvlakMag()) return;
+    if (!mod && verder() && ['r', 'c', 'x'].indexOf(k) >= 0) return;
+    if (mod && k === 'h' && verder()) return;
+    if ((mod && ['k', 'o', 'e', 'n', 'p', ',', 'h'].indexOf(k) >= 0) || (!tekstveld && !mod && ['?', 'x', 'u', 'n', 'r', 'w', 'c', 'i', 'b'].indexOf(k) >= 0)) {
       e.preventDefault();
       e.stopImmediatePropagation();
     }
@@ -622,6 +646,7 @@
     if (beperkt && !beperkt.length) beperkt = null;
     document.documentElement.classList.toggle('kind-beperkt', !!beperkt);
     if (app && app.shapes) app.shapes.render();
+    toonKiezer();
     return { vormen: (beperkt || VORMEN.map(function (v) { return v[0]; })).slice() };
   }
 
@@ -635,7 +660,7 @@
     if (i.filamenten) zetFilamenten(i.filamenten);
     if (i.printer) { kiesPrinter(i.printer); vastGezet = true; }
     if (i.bestand === 'stl' || i.bestand === '3mf') BESTAND = i.bestand;
-    if (i.modus === 'basis' || i.modus === 'gevorderd') zetModus(i.modus, true);
+    if (isNiveau(i.modus)) zetModus(i.modus, true);
     if (i.printen === 'leerkracht' || i.printen === 'zelf') PRINTEN = i.printen;
     if (typeof i.eigenWerk === 'boolean') EIGEN_WERK = i.eigenWerk;
     if (typeof i.schetsen === 'boolean') { SCHETSEN = i.schetsen; if (app && app.shapes) app.shapes.render(); }
@@ -644,30 +669,75 @@
 
   /* ------------------------------------------------------------------ wat weg mag */
   var GEREEDSCHAP = ['duplicate', 'delete', 'undo', 'redo', 'drop', 'group', 'ungroup', 'align', 'mirror'];
+  var GEREEDSCHAP_VERDER = ['outliner', 'section', 'cruise'];
   var GEREEDSCHAP_GEVORDERD = ['intersect', 'pattern', 'more', 'measure'];
 
-  /** Basis of Gevorderd: het gereedschap, het vormpaneel en de vormen. */
+  /** Alles tonen: alleen als er iets verborgen is, op elk niveau (anders raakt een vorm zoek). */
+  function werkToonAlles() {
+    if (app && app.btn && app.btn.showall) app.btn.showall.classList.toggle('kind-weg', !aantalVerborgen());
+  }
+  function aantalVerborgen() { return app.editor.doc.nodes.filter(function (n) { return n.hidden; }).length; }
+
+  /** Wat bij een hoger niveau hoort, gaat uit als het kind (of een les) naar Basis gaat. */
+  function hulpUit() {
+    if (verder() || !app || !app.editor) return;
+    if (app.outliner && app.outliner.classList.contains('open')) app.toggleOutliner();
+    if (app.section && app.section.on) app.section.set(false);
+    if (app.editor.cruise) { app.editor.cruise = false; app.editor.emit('tool'); }
+    if (app.editor.tool === 'ruler') app.editor.setTool('select');
+    if (app.editor.ruler) { app.editor.ruler = null; app.gizmo.refresh(); }
+    app._updateBanner();
+  }
+
+  /**
+   * Vrij gebruik of een les? Een les stuurt altijd `beperk` mee (ook leeg) en houdt zijn eigen niveau; zonder `beperk`
+   * is het vrij, en dan gaat de keuze van het kind voor op het niveau waarmee de app begint. `instellingen.niveaus`
+   * (true of false) gaat voor.
+   */
+  function vrijGebruik(isVrij, i) {
+    var kies = i && typeof i.niveaus === 'boolean' ? i.niveaus : isVrij;
+    if (kies) zetModus(bewaardNiveau() || (i && isNiveau(i.modus) ? i.modus : modus), true);
+    else if (!(i && isNiveau(i.modus))) zetModus('basis', true);
+    modusVast = !kies;
+    toonKiezer();
+  }
+  function toonKiezer() {
+    document.documentElement.classList.toggle('kind-werkvlak', werkvlakMag());
+    if (!werkvlakMag() && app && app.editor) {
+      if (app.editor.tool === 'workplane') app.editor.setTool('select');
+      if (app.editor.hasFrame) app.editor.setFrame(null);
+    }
+    var k = document.querySelector('.kind-niveau');
+    if (!k) return;
+    k.hidden = modusVast || !!beperkt;
+    k.value = modus;
+  }
+
+  /** Basis, Verder of Gevorderd: het gereedschap, het vormpaneel en de vormen. */
   function zetModus(m, vast) {
-    if (m !== 'basis' && m !== 'gevorderd') return modus;
+    if (!isNiveau(m)) return modus;
     modus = m;
     if (vast) modusVast = true;
     document.documentElement.classList.toggle('kind-gevorderd', gevorderd());
+    document.documentElement.classList.toggle('kind-verder', verder());
     if (app && app.btn) {
       Object.keys(app.btn).forEach(function (id) {
-        var aan = GEREEDSCHAP.indexOf(id) >= 0 || (gevorderd() && GEREEDSCHAP_GEVORDERD.indexOf(id) >= 0);
+        var aan = GEREEDSCHAP.indexOf(id) >= 0 || (verder() && GEREEDSCHAP_VERDER.indexOf(id) >= 0) || (gevorderd() && GEREEDSCHAP_GEVORDERD.indexOf(id) >= 0);
         app.btn[id].classList.toggle('kind-weg', !aan);
       });
       if (app.shapes) app.shapes.render();
       if (app.inspector && app.inspector.render) app.inspector.render();
+      hulpUit();
+      werkToonAlles();
     }
-    if (los && !vast) { try { localStorage.setItem('ontwerp.modus', modus); } catch (e) { /* geen opslag */ } }
+    toonKiezer();
     return modus;
   }
 
   function ruimOp() {
     document.documentElement.classList.add('ontwerp-kind');
     zetModus(modus);
-    var namen = { duplicate: 'Kopie', delete: 'Weg', drop: 'Neerzetten', group: 'Samenvoegen', ungroup: 'Uit elkaar', align: 'Uitlijnen', mirror: 'Spiegelen', intersect: 'Overlap', pattern: 'Patroon', more: 'Meer', measure: 'Meten' };
+    var namen = { duplicate: 'Kopie', delete: 'Weg', drop: 'Neerzetten', group: 'Samenvoegen', ungroup: 'Uit elkaar', align: 'Uitlijnen', mirror: 'Spiegelen', intersect: 'Overlap', pattern: 'Patroon', more: 'Meer', measure: 'Meten', outliner: 'Lagen', section: 'Binnenin kijken', cruise: 'Op een vorm', showall: 'Alles tonen' };
     Object.keys(namen).forEach(function (id) { labelOp(app.btn[id], L(namen[id])); });
     // De hoofdknop.
     var bar = document.querySelector('.topbar');
@@ -679,8 +749,24 @@
       bk.setAttribute('aria-haspopup', 'menu');
       bk.setAttribute('data-qa', 'kind-bestand');
       bk.addEventListener('click', function () { bestandMenu(bk); });
+      var kn = document.createElement('select');
+      kn.className = 'kind-niveau';
+      kn.setAttribute('data-qa', 'kind-niveau');
+      kn.setAttribute('aria-label', L('Niveau'));
+      kn.title = L('Niveau');
+      NIVEAUS.forEach(function (n) { var o = document.createElement('option'); o.value = n[0]; o.textContent = L(n[1]); kn.appendChild(o); });
+      kn.addEventListener('change', function () {
+        zetModus(kn.value);
+        /* Alleen wat het kind zelf koos, onthouden we. */
+        try { localStorage.setItem('ontwerp.modus', modus); } catch (e) { /* geen opslag */ }
+        kn.blur();
+      });
+      bar.appendChild(kn);
       bar.appendChild(bk);
+      toonKiezer();
     }
+    app.editor.on('doc', werkToonAlles);
+    app.editor.on('selection', werkToonAlles);
     /* Naar de printer staat sinds 15-12-2026 in het menu Bestand, bij openen en bewaren (de eigenaar). */
     document.documentElement.classList.toggle('kind-in-app', !los);
     if (app.nameInput) app.nameInput.title = L('De naam van je ontwerp');
@@ -777,10 +863,6 @@
     item('Open een ontwerp…', openOntwerp, { uitleg: 'Een bestand dat eindigt op .dabble' });
     item('Bewaar als bestand', bewaarOntwerp, { uitleg: 'Om mee te nemen of door te sturen' });
     item('Voeg een 3D-model toe…', voegModelToe, { uitleg: 'STL, 3MF of OBJ' });
-    if (!modusVast) {
-      lijn();
-      item('Gevorderd gereedschap', function () { zetModus(gevorderd() ? 'basis' : 'gevorderd'); }, { vink: gevorderd(), uitleg: 'Schetsen, patronen, afronden, buigen' });
-    }
     document.body.appendChild(m);
     var r = knop.getBoundingClientRect();
     m.style.top = r.bottom + 6 + 'px';
@@ -1117,10 +1199,15 @@
     var c;
     try { c = controleerPrint(); } catch (e) { console.error(e); c = { ok: true, regels: [] }; }
     var lijst = c.regels.map(function (r) { return p(r.tekst, r.niveau === 'fout' ? 'kind-fout' : 'kind-letop', true); });
+    /* Wat verborgen is, wordt niet geprint: dat hoort het kind te weten. */
+    if (aantalVerborgen()) lijst.push(p('Er zijn vormen verborgen. Die worden niet geprint. Kies Alles tonen om ze terug te zien.', 'kind-letop'));
     var fix = c.regels.some(function (r) { return r.fix === 'drop'; });
     if (!c.ok) {
       venster('Nog niet te printen', lijst.concat(c.regels.some(function (r) { return r.code === 'te-groot'; }) ? [printerRegel()] : []), [
-        fix ? { tekst: 'Neerzetten', hoofd: true, doe: function () { app.editor.select(app.editor.doc.nodes.map(function (n) { return n.id; })); app.editor.dropToWorkplane(); } } : null,
+        fix ? { tekst: 'Neerzetten', hoofd: true, doe: function () {
+          /* Op de printplaat, niet op een werkvlak dat het kind op een vorm koos. */
+          app.editor.setFrame(null);
+          app.editor.select(app.editor.doc.nodes.map(function (n) { return n.id; })); app.editor.dropToWorkplane(); } } : null,
         { tekst: 'Terug naar mijn ontwerp', hoofd: !fix },
       ].filter(Boolean));
       return;
@@ -1192,6 +1279,7 @@
       ok: !!(c && c.ok),
       vormen: top.map(function (n) { return vorm(n, null); }),
       aantal: top.length,
+      verborgen: aantalVerborgen(),
       soorten: alle.filter(function (n) { return n.type !== 'group'; }).map(function (n) { return n.kind; }),
       gaten: gaten,
       gatGemaakt: groepMetGat, // een gat dat echt in een vorm zit (samengevoegd)
@@ -1217,9 +1305,15 @@
     var d = data ? lib.doc.deserializeDoc(typeof data === 'string' ? data : JSON.stringify(data)) : lib.doc.newDoc(L('Mijn ontwerp'));
     /* De app geeft een leeg ontwerp mee met de Nederlandse standaardnaam: in de taal van het kind. */
     if (!d.name || d.name === 'Mijn ontwerp') d.name = L('Mijn ontwerp');
+    /* Een melding die nog wacht, hoort bij het vorige ontwerp. */
+    clearTimeout(wachtGewijzigd);
+    wachtGewijzigd = null;
     await app._loadDoc(d, 'les');
     zetWerkvlak();
     app.dirty = false;
+    /* Een ander ontwerp: de doorsnede en het gereedschap van het vorige gaan uit. */
+    if (app.section && app.section.on) app.section.set(false);
+    werkToonAlles();
     return {};
   }
 
@@ -1228,7 +1322,12 @@
   var wachtGewijzigd = null;
   function gewijzigd() {
     clearTimeout(wachtGewijzigd);
-    wachtGewijzigd = setTimeout(function () { wijzigLuisteraars.forEach(function (f) { try { f(); } catch (e) { console.error(e); } }); }, 600);
+    wachtGewijzigd = setTimeout(meldGewijzigd, 600);
+  }
+  function meldGewijzigd() {
+    clearTimeout(wachtGewijzigd);
+    wachtGewijzigd = null;
+    wijzigLuisteraars.forEach(function (f) { try { f(); } catch (e) { console.error(e); } });
   }
 
   /* ------------------------------------------------------------------ koppeling met de app */
@@ -1294,6 +1393,7 @@
       project: project,
       beperk: beperk,
       instellingen: instellingen,
+      vrijGebruik: vrijGebruik,
       uitkomst: uitkomst,
       bewaarOntwerp: bewaarOntwerp,
       naarDePrinter: naarDePrinter,
@@ -1302,6 +1402,8 @@
       wijsElement: wijsElement,
       printen: function () { return PRINTEN; },
       opWijziging: function (f) { wijzigLuisteraars.push(f); },
+      /* Een wachtende melding meteen sturen (Leerbrug `meldNu`). */
+      meldNu: function () { if (wachtGewijzigd) meldGewijzigd(); },
       melder: function (f) { melder = f; },
       VORMEN: VORMEN.map(function (v) { return v[0]; }),
       alleVormen: function () { return alleIds(); },

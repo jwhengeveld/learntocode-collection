@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import { spawn } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-const CHROME = process.env.HOME + '/.cache/qa-chrome/Chrome.app/Contents/MacOS/Google Chrome for Testing';
+const CHROME = process.env.CHROME || process.env.HOME + '/.cache/qa-chrome/Chrome.app/Contents/MacOS/Google Chrome for Testing';
 const SHOTS = (process.env.SHOTS || (await import('node:os')).tmpdir() + '/scratchjr-shots') + '/';
 const PORT = process.env.PORT || 8631;
 /* SCRATCHJR_URL: test een andere plek, bv. http://localhost:8610/scratchjr (onder Blokkenlab, zoals op

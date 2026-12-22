@@ -39,7 +39,7 @@ De editor weet dus niets van lessen: hij laadt, bewaart, beperkt, licht op, voer
 | soort | velden | antwoord |
 |---|---|---|
 | `hallo` | | `{versie, editor, kan: [...]}`, plus wat de editor erbij zet |
-| `laad` | `project`, soms `beperk` (stroom ook `labels`, `namen`, `weergave`, `stand`) | `{}` (ScratchJr: `{geladen: true}`, eventueel na een herlaadbeurt) |
+| `laad` | `project`, soms `beperk` (stroom ook `labels`, `namen`, `weergave`, `stand`, `hulp`, `meten`, `voorbeelden`, `niveau`) | `{}` (ScratchJr: `{geladen: true}`, eventueel na een herlaadbeurt) |
 | `project` | (Scratch: `formaat?: 'sb3' \| 'json'`) | `{project}` |
 | `beperk` | `blokken?: string[] \| null`, `categorieen?: string[] \| null` | `{}` of de categorieën die nu te zien zijn |
 | `markeer` | `regel?: number \| null`, `blok?: string \| null`, `bestand?`; of `palet: string`, `hier?: string`, `categorie?: string` (hieronder) | `{gelukt: boolean}`; bij `palet` ook `categorie?` |
@@ -47,7 +47,7 @@ De editor weet dus niets van lessen: hij laadt, bewaart, beperkt, licht op, voer
 | `stop` | | `{}` |
 | `controleer` | `antwoorden?`, `maxMs?`, `klik?`, `start?`, `duur?`, `toetsen?` | de uitkomst (hieronder) |
 | `flash` | `vraag?` (makecode) | `{gelukt}`, of `{gelukt: false, reden, naam, hex}` (hieronder) |
-| `plaatje` | `breed?`, `hoog?`, `kwaliteit?` (ontwerp, scratchjr) | `{plaatje}`: een klein beeld als data-URL, voor de galerij (hieronder) |
+| `plaatje` | `breed?`, `hoog?`, `kwaliteit?` (ontwerp, scratchjr); stroom: `breed?`, `hoog?`, `max?` | `{plaatje}`: een klein beeld als data-URL, voor de galerij (hieronder) |
 
 `hallo` blijft de app herhalen tot er antwoord komt (de editor laadt). Een `soort` die niet in `kan` staat, geeft
 een fout. Een editor mag eigen extra's hebben (Scratch: `plaatje`, `sprite`); die staan dan ook in `kan`.
@@ -138,6 +138,7 @@ doelen staan in `stroom-editor/src/kring.ts`, zonder browser; een app die zelf w
 - `laad.beperk`: `{bak?: {soort: aantal}, vast?: [plek]}`. In de bak heet een verbindingsstuk naar zijn aantal punten
   (`draad2` … `draad6`). Zonder `bak` is alles onbeperkt. Een `plek` is `kolom rij kolom rij` van de twee uiteinden
   (`0103`); een vaste plek kan het kind niet draaien of weghalen.
+- `markeer {palet: 'draad3'}` wijst de losse verbinding (`kabel`) aan: zo liggen verbindingsstukken in de bak.
 - `laad.labels`: `{baksoort: tekst}`, hooguit 6 tekens, als klein label op elk onderdeel van dat soort (de editor
   heeft zelf geen nummers). `laad.namen`: `{plek of punt: tekst}` (`{'6163': 'A'}`).
 - Twee standen: **Bouwen** (de bak is open; leggen, draaien, weghalen; de stroom staat uit) en **Uitproberen** (de
@@ -148,6 +149,14 @@ doelen staan in `stroom-editor/src/kring.ts`, zonder browser; een app die zelf w
 - In Bouwen kan het kind een onderdeel op de plaat verslepen (het snapt naar de nopjes, en veert terug waar het niet
   mag), draaien (R), spiegelen (F, plus en min om), kopiëren (zolang de bak er nog van heeft), weghalen (Delete) en
   ongedaan maken (Ctrl/Cmd+Z). Na elke wijziging komt `gewijzigd`, met debounce.
+- **Vrij bouwen en niveaus** (21-12-2026): zonder `beperk.bak`, `beperk.vast`, `beperk.categorieen` en `labels` is het
+  vrij bouwen. Het kind kiest dan zelf een niveau: `basis` (batterij, verbinding, lampje, schakelaar, drukknop, motor),
+  `verder` (ook LED's, weerstand, zoemer en een groter bord) of `gevorderd` (alles, ook de sensoren en **Meet de
+  stroom**). Standaard `gevorderd`, of `laad.niveau`; wat het kind koos gaat voor en blijft op het apparaat bewaard. Er
+  zijn dan ook voorbeelden (`laad.voorbeelden: false`: niet). In een les is er geen niveau en geldt alleen wat de les geeft.
+- **Zoek mee** in Uitproberen wijst één ding aan dat beter kan (los eind, open schakelaar, LED verkeerd om, korte weg);
+  `src/hulp.ts`. `laad.hulp: false` haalt de knop weg; bij `beperk.bouwen: false` is hij standaard weg.
+  `laad.meten: true` geeft de knop **Meet de stroom** ook in een les.
 - De bak is een palet zoals bij Scratch: links de categorieën `stroom` (batterijhouder), `verbinden`
   (verbindingsstukken), `schakelaars` (schakelaar, drukknop, magneet-, aanraak- en lichtschakelaar), `licht` (lampje,
   LEDs), `beweging` (motor, zoemer) en `weerstand`; rechts één lijst met een kopje per categorie. Slepen naar de plaat
@@ -181,7 +190,15 @@ het in `localStorage`.
   in categorieën die het kind zelf kiest. Niet: `scribble`, `sketch`, `relief` (tekenvensters).
 - `beperk {vormen}` (of `laad.beperk.vormen`): alleen die vormen in het paneel, in die volgorde, ook van buiten de basis;
   de categoriekeuze verdwijnt dan. `null` of leeg = alle. Antwoord `{vormen}`.
-- `instellingen {printer?, bestand?, modus?, filamenten?, printen?}` (of `laad.instellingen`), van de leerkracht: `printer` is een id uit
+- **Werkvlak op een vorm** (22-12-2026): kies Werkvlak (W), klik op een kant van een vorm en zet met Neerzetten (D) een
+  andere vorm daarop. Bij vrij gebruik op elk niveau, in een les vanaf Verder.
+- **Niveaus** (`modus`, 21-12-2026): `basis`, `verder` (ook Lagen, Binnenin kijken, Op een vorm, werkvlak, liniaal en
+  stapgrootte) en `gevorderd` (ook schetsen, patroon, overlap, meten, randen). Een les (elke `laad` mét `beperk`, ook
+  `{vormen: null}`) houdt het niveau uit `instellingen.modus`. `laad` zonder `beperk` is vrij gebruik: het kind kiest
+  boven in beeld, `modus` is waar het begint, en zijn keuze blijft op het apparaat bewaard. `instellingen.niveaus`
+  (`true` of `false`, bij `laad`) gaat voor. Een verborgen vorm telt niet mee in `controleer` en in de print:
+  `controleer` geeft `verborgen` (aantal) en de printcontrole zegt het tegen het kind.
+- `instellingen {printer?, bestand?, modus?, niveaus?, filamenten?, printen?}` (of `laad.instellingen`), van de leerkracht: `printer` is een id uit
   `hallo.printers` (`bambu-a1-mini`, `prusa-mk4`, `ender-3`, …, standaard `standaard` = 18 × 18 × 18 cm) of eigen maten
   `{naam, x, y, z}` in mm (50 tot 1000). Het werkvlak krijgt de maat van de plaat en de controle kijkt of het past; het
   kind kan de printer dan niet zelf wisselen (los geopend wel, of met `?printer=<id>`). `bestand`: `3mf` (standaard) of
@@ -205,8 +222,8 @@ het in `localStorage`.
   - `print`: `{ok, problemen, gram}`, met `problemen` uit `leeg`, `zweeft`, `onder`, `los`, `dun` (onder 1,2 mm),
     `overhang`, `te-groot` (groter dan de plaat van de printer) en `open`. `ok` = niets wat het printen tegenhoudt;
   - `printer`: `{id, naam, x, y, z}` waarop gecontroleerd is.
-- `printbestand` → `{naam, data, soort}`: het 3MF- of STL-bestand als `ArrayBuffer` (overgedragen), naam uit de naam
-  van het ontwerp. Het 3MF heeft de kleuren: één object met per vorm een onderdeel, `m:colorgroup` (3MF-materialen) met
+- `printbestand` → `{naam, data, bestand}`: het 3MF- of STL-bestand als `ArrayBuffer` (overgedragen), naam uit de naam
+  van het ontwerp; `bestand` is `'3mf'` of `'stl'` (niet `soort`: dat is van de envelop). Het 3MF heeft de kleuren: één object met per vorm een onderdeel, `m:colorgroup` (3MF-materialen) met
   de klaskleuren en per onderdeel `pid`/`pindex` (per driehoek `p1` bij een samengevoegde vorm met meer kleuren),
   `Metadata/model_settings.config` met per onderdeel het filament (`extruder`, zoals Bambu Studio en OrcaSlicer lezen)
   en `Metadata/filamenten.json` (`[{nr, naam, kleur}]`). Wie geen kleuren leest, krijgt gewoon de vorm. STL heeft geen
@@ -215,7 +232,8 @@ het in `localStorage`.
   de tegels in het vormpaneel), strak ingekaderd op een lichte achtergrond, zonder raster, plaat, gaten of knoppen. Een
   eigen renderer, los van het werkvlak: de kijkhoek van het kind verandert niets. Leeg ontwerp: alleen de achtergrond.
 - Het rechtermuismenu heeft alleen wat een kind gebruikt (kopiëren, plakken, samenvoegen, gat maken, uitlijnen, …).
-- Gebeurtenissen: `gereed` (de editor staat), `gewijzigd {project}` (600 ms na de laatste wijziging), `geprint {naam}`
+- `instellingen.eigenWerk: true`: het kind heeft Mijn werk; het menu Bestand kan dan de gebeurtenis `open-eigen` sturen.
+- Gebeurtenissen: `gereed` (de editor staat), `open-eigen`, `gewijzigd {project}` (600 ms na de laatste wijziging), `geprint {naam}`
   (het kind bewaarde zelf het bestand via Naar de printer, bij `printen: 'zelf'`), `insturen {naam}` (het kind koos
   Stuur naar je leerkracht, bij `printen: 'leerkracht'`; `naam` is de naam van het ontwerp).
 
@@ -255,6 +273,18 @@ als er in één kleur geprint wordt), `hallo.printers[].wisselaar` zegt welke wi
 | `uitgevoerd` | `{ok, fout?}`: het kind klikte zelf op uitvoeren |
 | `gereed` | `{ok, tekst?}`: een zware onderdeel is geladen (hedy: Pyodide; makecode: de editor) |
 
+### Een wijziging hoort bij de les die openstaat
+
+`gewijzigd` komt pas na wat rust. De app zet hem bij de les die op dat moment openstaat, dus een late melding zou werk
+bij de verkeerde les bewaren. Daarom, in elke editor die het project meestuurt:
+
+- vóór het antwoord op `project` gaat een wachtende `gewijzigd` er meteen uit (`meldNu` in `Leerbrug.maak`);
+- `laad` laat een wachtende melding van het vorige project vallen;
+- gaat het tabblad uit beeld, dan gaat een wachtende melding er ook meteen uit.
+
+De app vraagt bij een leswissel dus eerst `project` en stuurt dan pas `laad`. In Scratch wachten `project`, `laad` en een
+tweede `controleer` tot een lopende `controleer` alles heeft teruggezet (hooguit ruim 3 s).
+
 ## Wat elke editor `kan`
 
 | editor | laad | project | beperk | markeer | voeruit | stop | controleer | extra |
@@ -264,7 +294,7 @@ als er in één kleur geprint wordt), `hallo.printers[].wisselaar` zegt welke wi
 | scratchjr | ja | ja | nee | nee | ja | ja | blokken en plekken | plaatje |
 | edublocks | ja | ja | `categorieen` | blok (type of id); `palet` | ja | ja | ja | |
 | trinket | ja | ja | nee | regel (en bestand) | ja | ja | ja | |
-| stroom | ja (`beperk`, `labels`, `namen`, `weergave`, `stand` mogen mee) | ja | bij `laad`: `bak`, `vast`, `bouwen`, `categorieen` | `palet` | Uitproberen | Bouwen | doelregels | `weergave` |
+| stroom | ja (`beperk`, `labels`, `namen`, `weergave`, `stand`, `hulp`, `meten`, `voorbeelden`, `niveau` mogen mee) | ja | bij `laad`: `bak`, `vast`, `bouwen`, `categorieen` | `palet` | Uitproberen | Bouwen | doelregels | `weergave`, plaatje |
 | ontwerp | ja (`beperk`, `instellingen` mogen mee) | ja | `vormen` | `palet` | nee | nee | vormen, gaten, tekst, print | instellingen (`printen`), printbestand, plaatje |
 | makecode | ja (`beperk` mag mee) | ja | `blokken` (blok-id's) of `categorieen` (namespaces: `basic`, `input`, `led`, …) | `palet` (met `categorie`) | simulator | simulator | blokken en `main.ts` | flash |
 
@@ -295,4 +325,11 @@ blijft werken. Gebeurtenissen gaan in het protocol dat de app het laatst sprak. 
 2. `Leerbrug.maak({ editor: 'naam', kan: [...], bij: { laad(b) {...}, project() {...}, ... } })`. Een handeling
    geeft een object (of een Promise) terug; dat is het antwoord. Een fout gooien wordt een foutbericht.
    `Leerbrug.LATER` als je zelf later antwoordt (`brug.antwoord(id, {...})`).
-3. Gebeurtenissen met `brug.meld('gewijzigd', {project})`.
+3. Gebeurtenissen met `brug.meld('gewijzigd', {project})`. Wacht je daarmee tot het rustig is, geef dan `meldNu` mee en
+   laat de melding bij `laad` vallen (zie boven).
+4. Zet de editor in `scripts/brug-check.mjs`.
+
+## Testen
+
+- `npm test` (in de hoofdmap): de kern (`test/leerbrug.test.mjs`), de merkbalk en de wrapper van MakeCode; zonder bouw.
+- `npm run test:brug [editor ...]`: elke gebouwde editor in Chrome, aangesproken zoals de app het doet.

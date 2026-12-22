@@ -4,12 +4,18 @@
  *
  * Leerbrug ({leerbrug: 1, editor: 'stroom', soort, id?}):
  *   hallo                          → {versie, editor, kan, soorten: [...], taal}   (taal uit ?taal= in het adres)
- *   laad {project, beperk?, labels?, namen?, weergave?, stand?}
+ *   laad {project, beperk?, labels?, namen?, weergave?, stand?, hulp?, voorbeelden?, meten?, niveau?}
  *                                  project = {editor: 'stroom', formaat: 'stroomkring', data: {breed, hoog, delen}};
  *                                  beperk = {bak?: {soort: aantal}, vast?: [plek], bouwen?: false,
  *                                            categorieen?: ['stroom','verbinden','schakelaars','licht','beweging','weerstand']};
  *                                  labels = {soort: tekst}; weergave = 'bouwplaat' | 'schema';
  *                                  stand = 'bouwen' | 'uitproberen'
+ *                                  hulp = false: geen knop Zoek mee (standaard aan, behalve bij bouwen: false);
+ *                                  meten = true: de knop Meet de stroom, ook in een opdracht;
+ *                                  zonder bak, vast, categorieen en labels is het vrij bouwen: dan kiest het kind zelf
+ *                                  een niveau ('basis' | 'verder' | 'gevorderd'; niveau = waar het mee begint) en zijn
+ *                                  er voorbeelden (voorbeelden = false: niet)
+ *   plaatje {breed?, hoog?, max?}  → {plaatje: data-URL} voor de galerij, standaard hooguit 4000 tekens
  *   project                        → {project, tekst}
  *   voeruit                        → stand Uitproberen (de stroom staat aan); {ok, kortsluiting, ledTeVeel}
  *   stop                           → stand Bouwen (de stroom staat uit); {}
@@ -32,7 +38,8 @@
 
   var brug = L.maak({
     editor: 'stroom',
-    kan: ['laad', 'project', 'voeruit', 'stop', 'controleer', 'weergave', 'markeer'],
+    meldNu: E.meldNu,
+    kan: ['laad', 'project', 'voeruit', 'stop', 'controleer', 'weergave', 'markeer', 'plaatje'],
     hallo: function () {
       return { soorten: E.soorten(), taal: E.taal() };
     },
@@ -41,7 +48,7 @@
         var p = b.project || {};
         if (typeof p !== 'object' || (p.editor && p.editor !== 'stroom') || (p.formaat && p.formaat !== 'stroomkring')) throw new Error('project hoort niet bij stroom');
         var beperk = b.beperk && typeof b.beperk === 'object' ? b.beperk : {};
-        E.laad(p.data || { breed: 8, hoog: 6, delen: [] }, { bak: beperk.bak || null, vast: beperk.vast, categorieen: beperk.categorieen, bouwen: beperk.bouwen !== false, labels: b.labels, namen: b.namen, weergave: b.weergave, stand: b.stand });
+        E.laad(p.data || { breed: 8, hoog: 6, delen: [] }, { bak: beperk.bak || null, vast: beperk.vast, categorieen: beperk.categorieen, bouwen: beperk.bouwen !== false, labels: b.labels, namen: b.namen, weergave: b.weergave, stand: b.stand, hulp: b.hulp, voorbeelden: b.voorbeelden, meten: b.meten, niveau: b.niveau });
         return {};
       },
       project: function () {
@@ -60,9 +67,17 @@
       controleer: function (b) {
         return E.controleer(b.doelen);
       },
+      /* Een klein beeld voor de galerij: {breed?, hoog?, max?} → {plaatje: data-URL van standaard hooguit 4000 tekens}. */
+      plaatje: function (b) {
+        return E.plaatje({ breed: b.breed, hoog: b.hoog, max: b.max }).then(function (url) {
+          return { plaatje: url };
+        });
+      },
       markeer: function (b) {
         var id = typeof b.palet === 'string' ? b.palet : null;
         if (!id) return { gelukt: false };
+        /* Een verbindingsstuk van een vaste lengte (`draad3`) ligt sinds 18-12-2026 als losse verbinding in de bak. */
+        if (/^draad\d?$/.test(id)) id = 'kabel';
         var kaart = document.querySelector('.bakdeel[data-bak="' + id.replace(/[^\w-]/g, '') + '"]');
         if (!kaart) return { gelukt: false };
         /* De categorie: het kopje boven het kaartje in de lijst; een tik op zijn knop scrolt erheen. */

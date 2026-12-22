@@ -113,6 +113,9 @@
     var namen = Object.keys(nieuweBestanden || {});
     if (!namen.length) nieuweBestanden = VOORBEELDEN[nieuweModus];
     stop();
+    /* Een melding die nog wacht, hoort bij het vorige project. */
+    clearTimeout(timerGewijzigd);
+    timerGewijzigd = null;
     laden = true;
     modus = nieuweModus;
     document.body.className = 'modus-' + modus;
@@ -134,13 +137,17 @@
     else { laadSkulpt().catch(function () {}); stilVenster().catch(function () {}); }
   }
 
+  function meldGewijzigd() {
+    clearTimeout(timerGewijzigd);
+    timerGewijzigd = null;
+    var b = bestanden();
+    gewijzigdLuisteraars.forEach(function (f) { f(b); });
+  }
+
   function opWijziging() {
     if (laden) return;
     clearTimeout(timerGewijzigd);
-    timerGewijzigd = setTimeout(function () {
-      var b = bestanden();
-      gewijzigdLuisteraars.forEach(function (f) { f(b); });
-    }, 800);
+    timerGewijzigd = setTimeout(meldGewijzigd, 800);
     if (modus === 'html') {
       clearTimeout(timerAutorun);
       timerAutorun = setTimeout(voerUitHtml, 700); // trinket's "Autorun"
@@ -322,6 +329,8 @@
     voerUit: function () { return modus === 'python' ? voerUitPython() : voerUitHtml(); },
     stop: stop,
     opGewijzigd: function (f) { gewijzigdLuisteraars.push(f); },
+    /** Een wachtende melding meteen sturen (Leerbrug `meldNu`). */
+    meldNu: function () { if (timerGewijzigd) meldGewijzigd(); },
     opUitgevoerd: function (f) { uitgevoerdLuisteraars.push(f); },
     skulptGeladen: function () { return !!window.Sk; },
     naarEinde: function () { CV.naarEinde(view); },

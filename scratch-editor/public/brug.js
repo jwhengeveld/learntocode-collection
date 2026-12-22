@@ -242,6 +242,41 @@
       return d;
     };
 
+    var opruimen = function () {
+      clearInterval(timer);
+      rt.removeListener('SAY', opZeg);
+      vm.stopAll();
+      /* Alles terug zoals het kind het had. */
+      bewaard.forEach(function (b) {
+        var t = b.t;
+        t.setXY(b.x, b.y, true);
+        t.setDirection(b.r);
+        t.setCostume(b.k);
+        t.setVisible(b.zichtbaar);
+        t.setSize(b.grootte);
+        Object.keys(b.vars).forEach(function (id) {
+          if (t.variables[id]) t.variables[id].value = b.vars[id];
+        });
+        rt.emit('SAY', t, 'say', '');
+      });
+    };
+
+    /* Ook als het draaien misgaat: opruimen, anders blijft de meting lopen en staat het werk van het kind verschoven. */
+    return Promise.resolve().then(function () {
+      return laatDraaien();
+    }).then(function () {
+      meet();
+      opruimen();
+      uitkomst.sprites = Object.keys(reeksen).map(function (naam) {
+        return { naam: naam, reeks: reeksen[naam] };
+      });
+      return uitkomst;
+    }, function (err) {
+      opruimen();
+      throw err;
+    });
+
+    function laatDraaien() {
     var verloop;
     if (opdracht.start === 'klik') {
       spritesVan(rt).forEach(function (t) {
@@ -284,29 +319,28 @@
       verloop = wacht(duur);
     }
 
-    return verloop.then(function () {
-      meet();
-      clearInterval(timer);
-      rt.removeListener('SAY', opZeg);
-      vm.stopAll();
-      /* Alles terug zoals het kind het had. */
-      bewaard.forEach(function (b) {
-        var t = b.t;
-        t.setXY(b.x, b.y, true);
-        t.setDirection(b.r);
-        t.setCostume(b.k);
-        t.setVisible(b.zichtbaar);
-        t.setSize(b.grootte);
-        Object.keys(b.vars).forEach(function (id) {
-          if (t.variables[id]) t.variables[id].value = b.vars[id];
-        });
-        rt.emit('SAY', t, 'say', '');
+    return verloop;
+    }
+  }
+
+  /*
+   * Nakijken laat het project echt draaien en zet daarna alles terug. Zolang dat loopt, wachten een tweede controle en
+   * alles wat het project leest of vervangt: anders bewaart de app het werk met de sprites halverwege.
+   */
+  var proef = Promise.resolve();
+  function naProef(f) {
+    return function (b, c) {
+      return proef.then(function () {
+        return f(b, c);
       });
-      uitkomst.sprites = Object.keys(reeksen).map(function (naam) {
-        return { naam: naam, reeks: reeksen[naam] };
-      });
-      return uitkomst;
+    };
+  }
+  function controleerOpBeurt(b) {
+    var p = proef.then(function () {
+      return controleer(b);
     });
+    proef = p.catch(function () {});
+    return p;
   }
 
   /* ---------- Berichten (Leerbrug, en tijdelijk het oude protocol) ---------- */
@@ -381,7 +415,9 @@
           pen.drawImage(beeld, 0, 0, 240, 180);
           goed({ plaatje: doek.toDataURL('image/jpeg', 0.8) });
         };
-        beeld.onerror = fout;
+        beeld.onerror = function () {
+          fout(new Error('plaatje lukt niet'));
+        };
         beeld.src = url;
       });
     });
@@ -469,26 +505,26 @@
       });
     },
     bij: {
-      laad: opVm(function (b, c) {
+      laad: opVm(naProef(function (b, c) {
         var data = c.oud ? b.sb3 : b.project && typeof b.project === 'object' && (!b.project.editor || b.project.editor === 'scratch') ? b.project.data : null;
         return laadSb3(data).then(function () {
           return c.oud ? { soort: 'geladen' } : {};
         });
-      }),
-      vraag: opVm(function () {
+      })),
+      vraag: opVm(naProef(function () {
         return { json: vm.toJSON() };
-      }),
-      sb3: opVm(function () {
+      })),
+      sb3: opVm(naProef(function () {
         return sb3().then(function (buf) {
           return met({ sb3: buf }, [buf]);
         });
-      }),
-      project: opVm(function (b) {
+      })),
+      project: opVm(naProef(function (b) {
         if (b.formaat === 'json') return { project: { editor: 'scratch', formaat: 'json', data: vm.toJSON() } };
         return sb3().then(function (buf) {
           return met({ project: { editor: 'scratch', formaat: 'sb3', data: buf } }, [buf]);
         });
-      }),
+      })),
       palet: opVm(function (b) {
         return zetBlokken(b.opcodes);
       }),
@@ -500,7 +536,7 @@
         return markeer(typeof b.blok === 'string' ? b.blok : null);
       }),
       controleer: opVm(function (b, c) {
-        return controleer(b).then(function (w) {
+        return controleerOpBeurt(b).then(function (w) {
           return c.oud ? { waarneming: w } : w;
         });
       }),
