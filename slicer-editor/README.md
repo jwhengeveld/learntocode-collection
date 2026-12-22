@@ -7,6 +7,13 @@ eigen printprogramma te printen. Optioneel: rechtstreeks naar een eigen Bambuddy
 Statisch: geen server, geen trackers, geen externe CDN. Licentie van deze map: **AGPL-3.0** (de rekenkern is AGPL;
 onze code ook). Bronnen en licenties: [public/bron.html](public/bron.html).
 
+## Talen
+
+Alle teksten staan in `src/talen.js`, per zin in nl, en, de, fr en es. De taal komt uit `?taal=`; zonder die parameter
+uit de site van de app waar de slicer in staat (ook los geopend: `?van=` of de herkomst), anders Nederlands. Een nieuwe
+zin: een sleutel in `T`, in de code `t('sleutel')`, in `index.html` `data-t="sleutel"`. `test/talen.mjs` controleert dat
+elke taal alles heeft; `scripts/talen-check.mjs slicer` (vanuit de hoofdmap) opent hem in elke taal en vanaf elke site.
+
 ## Keuze: Bambu Studio's rekenkern als WebAssembly
 
 Vergeleken op 13-12-2026:

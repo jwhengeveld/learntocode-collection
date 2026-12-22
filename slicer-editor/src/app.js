@@ -9,6 +9,7 @@ import { maakGcode3mf } from './gcode3mf.js';
 import { nabewerk } from './nabewerk.js';
 import { PRINTERS, printerVan } from './printers.js';
 import { bambuddyPaneel } from './bambuddy.js';
+import { t, tn, getal, zetTaal, huidigeTaal, taalBijOpenen, taalVanSite, vertaalPagina } from './talen.js';
 
 const $ = (id) => document.getElementById(id);
 const OPSLAG = 'slicer.instellingen.v1';
@@ -82,24 +83,28 @@ async function kiesPrinter(id) {
   const p = printerVan(id) || PRINTERS[0];
   staat.printer = p;
   $('printer').value = p.id;
-  $('printer-hulp').textContent = p.nietInBrowser || '';
+  $('printer-hulp').textContent = p.nietInBrowser ? t(p.nietInBrowser) : '';
   $('slice').disabled = !!p.nietInBrowser;
   if (p.nietInBrowser) {
     staat.profiel = { bed: { min: [0, 0], max: p.bed, hoog: p.hoog, uitsluiten: [] }, soort: 'geen' };
   } else {
     const r = await fetch(`profielen/${p.id}.json`);
-    if (!r.ok) throw new Error('Het printerprofiel ontbreekt: ' + p.id);
+    if (!r.ok) throw new Error(t('profielWeg', { id: p.id }));
     staat.profiel = await r.json();
   }
   zetWisselaar(leesOpslag().wissel?.[p.id]);
-  const b = staat.profiel.bed;
-  $('plaatmaat').textContent = `${p.naam}: plaat ${Math.round(b.max[0] - b.min[0])} × ${Math.round(b.max[1] - b.min[1])} mm, hoogte ${b.hoog} mm`;
+  toonPlaatmaat();
   // Wat op de plaat lag: opnieuw schikken op de nieuwe plaat (de maat kan anders zijn).
   const op = staat.ontwerpen.filter((o) => o.opPlaat);
   if (op.length) zetAllesErop(op.map((o) => o.id), { stil: true });
   vervalUitkomst();
   bewaarOpslag();
   teken();
+}
+
+function toonPlaatmaat() {
+  const b = staat.profiel.bed;
+  $('plaatmaat').textContent = t('plaatmaat', { naam: staat.printer.naam, b: Math.round(b.max[0] - b.min[0]), d: Math.round(b.max[1] - b.min[1]), h: b.hoog });
 }
 
 /** Het bed, met bij meer kleuren het vak van de prime tower erbij als plek waar geen ontwerp mag liggen. */
@@ -126,14 +131,14 @@ function zetWisselaar(sloten) {
   staat.wisselSloten = n;
   const sel = $('wisselaar');
   sel.textContent = '';
-  const optie = (v, t) => {
+  const optie = (v, tekst) => {
     const o = document.createElement('option');
     o.value = String(v);
-    o.textContent = t;
+    o.textContent = tekst;
     sel.appendChild(o);
   };
-  optie(0, w ? 'Geen (één kleur)' : 'Geen (deze printer print in één kleur)');
-  for (const m of mag) optie(m, m === w.sloten ? `${w.naam} (${m} sloten)` : `${m / w.sloten} × ${w.naam} (${m} sloten)`);
+  optie(0, t(w ? 'geenWissel' : 'geenWisselNooit'));
+  for (const m of mag) optie(m, t('wisselMetSloten', { naam: m === w.sloten ? w.naam : `${m / w.sloten} × ${w.naam}`, n: m }));
   sel.value = String(n);
   sel.disabled = !w;
   koppelAlles();
@@ -197,6 +202,7 @@ function meerKleuren() {
 }
 const slotKleur = (i) => staat.sloten[i - 1]?.kleur || '#9E9E9E';
 const slotNaam = (i) => staat.sloten[i - 1]?.naam || '';
+const slotTekst = (i, naam = slotNaam(i)) => t(naam ? 'slotMetNaam' : 'slot', { n: i, naam });
 
 function tekenKleuren() {
   const w = wisselVan(), n = staat.wisselSloten;
@@ -205,12 +211,12 @@ function tekenKleuren() {
   const hulp = $('kleuren-hulp');
   if (!n) {
     hulp.textContent = metKleur.length
-      ? `${metKleur.length === 1 ? 'Eén ontwerp heeft' : metKleur.length + ' ontwerpen hebben'} meer kleuren. ${w ? `Zonder ${w.naam} wordt` : 'Deze printer heeft geen filamentwisselaar: dan wordt'} alles in één kleur geprint (het filament dat erin zit).`
-      : w ? `Heeft de printer een ${w.naam}? Kies hem hier, dan print hij de kleuren van de ontwerpen.` : 'Deze printer print in één kleur.';
+      ? `${tn('meerKleuren', metKleur.length)} ${w ? t('zonderWissel', { naam: w.naam }) : t('nooitWissel')}`
+      : w ? t('heeftWissel', { naam: w.naam }) : t('printtEenKleur');
   } else if (eenKleur()) {
-    hulp.textContent = `Alles wordt in één kleur geprint: geen wissels en geen prime tower.${isBambu() ? ' Op de printer kies je bij "Pas het filament aan" welke spoel.' : ''}`;
+    hulp.textContent = t('allesEenKleur') + (isBambu() ? ' ' + t('kiesSpoel') : '');
   } else {
-    hulp.textContent = `Wat zit er in elk slot? Klik op een kleur om hem te veranderen. Ontwerpen met dezelfde kleur delen een slot.${meerKleuren() ? ' Achter op de plaat komt een prime tower (om te spoelen bij elke wissel).' : ''}`;
+    hulp.textContent = t('watInSlot') + (meerKleuren() ? ' ' + t('metToren') : '');
   }
   $('een-kleur-rij').hidden = !n;
   // de sloten
@@ -224,11 +230,11 @@ function tekenKleuren() {
     const nr = document.createElement('span');
     nr.className = 'nr';
     nr.textContent = w && w.sloten < n ? `${Math.ceil(i / w.sloten)}-${((i - 1) % w.sloten) + 1}` : String(i);
-    nr.title = `Slot ${i}`;
+    nr.title = t('slot', { n: i });
     const kl = document.createElement('input');
     kl.type = 'color';
     kl.value = staat.sloten[i - 1]?.kleur?.toLowerCase() || '#9e9e9e';
-    kl.setAttribute('aria-label', `Kleur van slot ${i}`);
+    kl.setAttribute('aria-label', t('slotKleur', { n: i }));
     kl.addEventListener('change', () => {
       staat.sloten[i - 1] = { kleur: kl.value.toUpperCase(), naam: naam.value };
       vervalUitkomst();
@@ -237,10 +243,10 @@ function tekenKleuren() {
     });
     const naam = document.createElement('input');
     naam.type = 'text';
-    naam.placeholder = staat.sloten[i - 1] ? 'naam (bv. rood)' : 'leeg';
+    naam.placeholder = staat.sloten[i - 1] ? t('naamVoorbeeld') : t('leeg');
     naam.value = slotNaam(i);
     naam.maxLength = 24;
-    naam.setAttribute('aria-label', `Naam van slot ${i}`);
+    naam.setAttribute('aria-label', t('slotNaam', { n: i }));
     naam.addEventListener('change', () => {
       staat.sloten[i - 1] = { kleur: kl.value.toUpperCase(), naam: naam.value.trim() };
       bewaarOpslag();
@@ -260,15 +266,15 @@ function tekenKleuren() {
     kop.className = 'kop';
     kop.textContent = o.naam;
     const heel = document.createElement('select');
-    heel.setAttribute('aria-label', `Hoe ${o.naam} printen`);
-    const opt = (v, t) => {
+    heel.setAttribute('aria-label', t('hoePrinten', { naam: o.naam }));
+    const opt = (v, tekst) => {
       const x = document.createElement('option');
       x.value = v;
-      x.textContent = t;
+      x.textContent = tekst;
       heel.appendChild(x);
     };
-    if (o.kleuren?.length) opt('', o.kleuren.length > 1 ? 'in zijn kleuren' : 'in zijn kleur');
-    for (let i = 1; i <= n; i++) opt(String(i), `alles in slot ${i}${slotNaam(i) ? ` (${slotNaam(i)})` : ''}`);
+    if (o.kleuren?.length) opt('', t(o.kleuren.length > 1 ? 'zijnKleuren' : 'zijnKleur'));
+    for (let i = 1; i <= n; i++) opt(String(i), t(slotNaam(i) ? 'allesInSlotNaam' : 'allesInSlot', { n: i, naam: slotNaam(i) }));
     heel.value = o.eenSlot ? String(o.eenSlot) : o.kleuren?.length ? '' : '1';
     heel.addEventListener('change', () => {
       o.eenSlot = heel.value ? Number(heel.value) : null;
@@ -284,14 +290,14 @@ function tekenKleuren() {
         const vak = document.createElement('span');
         vak.className = 'vakje';
         vak.style.background = k.kleur;
-        const t = document.createElement('span');
-        t.textContent = k.naam || k.kleur;
+        const kn = document.createElement('span');
+        kn.textContent = k.naam || k.kleur;
         const sel = document.createElement('select');
-        sel.setAttribute('aria-label', `Slot voor ${k.naam || k.kleur} in ${o.naam}`);
+        sel.setAttribute('aria-label', t('slotVoor', { kleur: k.naam || k.kleur, naam: o.naam }));
         for (let i = 1; i <= n; i++) {
           const x = document.createElement('option');
           x.value = String(i);
-          x.textContent = `slot ${i}${slotNaam(i) ? ` (${slotNaam(i)})` : ''}`;
+          x.textContent = slotTekst(i);
           sel.appendChild(x);
         }
         sel.value = String(o.koppel?.[k.index] || 1);
@@ -300,7 +306,7 @@ function tekenKleuren() {
           vervalUitkomst();
           teken();
         });
-        rij.append(vak, t, sel);
+        rij.append(vak, kn, sel);
         blok.appendChild(rij);
       }
     div.appendChild(blok);
@@ -436,22 +442,22 @@ function tekenLijst() {
     n.textContent = o.naam;
     tekst.appendChild(n);
     if (o.titel) {
-      const t = document.createElement('div');
-      t.className = 'titel';
-      t.textContent = o.titel;
-      tekst.appendChild(t);
+      const ti = document.createElement('div');
+      ti.className = 'titel';
+      ti.textContent = o.titel;
+      tekst.appendChild(ti);
     }
     const st = document.createElement('div');
     st.className = 'stand';
     const maat = `${Math.round(o.model.max[0] - o.model.min[0])} × ${Math.round(o.model.max[1] - o.model.min[1])} × ${Math.round(o.hoog)} mm`;
-    st.textContent = (o.opPlaat ? (uit[o.id] && !uit[o.id].ok ? waaromNiet(uit[o.id]) : 'op de plaat') : o.pastNiet ? 'past niet meer' : maat) + (o.schaal !== 1 ? ` · ${Math.round(o.schaal * 100)} %` : '');
+    st.textContent = (o.opPlaat ? (uit[o.id] && !uit[o.id].ok ? waaromNiet(uit[o.id]) : t('opDePlaat')) : o.pastNiet ? t('pastNietMeer') : maat) + (o.schaal !== 1 ? ` · ${Math.round(o.schaal * 100)} %` : '');
     tekst.appendChild(st);
     /* Te groot voor de plaat: één knop die hem verkleint en erop zet. */
     if (!o.opPlaat && teGroot(o)) {
       const k = document.createElement('button');
       k.type = 'button';
       k.className = 'knop klein verklein';
-      k.textContent = `Verklein tot ${Math.round(grootstePassend(o) * 100)} % zodat het past`;
+      k.textContent = t('verklein', { p: Math.round(grootstePassend(o) * 100) });
       k.addEventListener('pointerdown', (e) => e.stopPropagation());
       k.addEventListener('click', (e) => {
         e.stopPropagation();
@@ -462,7 +468,7 @@ function tekenLijst() {
           const ids = staat.ontwerpen.filter((x) => x.opPlaat || x === o).map((x) => x.id);
           zetAllesErop(ids);
           if (!o.opPlaat) {
-            staat.pastNietMeer = `${o.naam} past nu op een lege plaat, maar niet samen met de andere ontwerpen. Haal er een van de plaat, of maak voor ${o.naam} nog een printopdracht.`;
+            staat.pastNietMeer = t('pastAlleen', { naam: o.naam });
             teken();
           }
         }
@@ -478,7 +484,7 @@ function tekenLijst() {
   }
   $('hulp-links').hidden = staat.ontwerpen.length > 0 && !staat.inApp ? false : false;
 }
-const waaromNiet = (c) => (c.buiten ? 'ligt (deels) buiten de plaat' : 'botst met een ander ontwerp');
+const waaromNiet = (c) => t(c.buiten ? 'ligtBuiten' : 'botst');
 
 /* ------------------------------------------------------------------ de plaat tekenen */
 const doek = () => $('plaat');
@@ -541,30 +547,30 @@ function teken() {
   g.strokeStyle = '#8a93a6';
   g.lineWidth = 2 * d;
   g.strokeRect(x0, y0, x1 - x0, y1 - y0);
-  const t = toren();
+  const pt = toren();
   for (const [ux0, uy0, ux1, uy1] of b.uitsluiten) {
-    if (t && t.vak[0] === ux0 && t.vak[1] === uy0) continue;
+    if (pt && pt.vak[0] === ux0 && pt.vak[1] === uy0) continue;
     const [a, bb] = naarPx(ux0, uy1), [cc, dd] = naarPx(ux1, uy0);
     g.fillStyle = 'rgba(120,120,120,.35)';
     g.fillRect(a, bb, cc - a, dd - bb);
   }
-  if (t) {
+  if (pt) {
     // de prime tower (meer kleuren): gestreept vak met de toren erin
-    const [a, bb] = naarPx(t.vak[0], t.vak[3]), [cc, dd] = naarPx(t.vak[2], t.vak[1]);
+    const [a, bb] = naarPx(pt.vak[0], pt.vak[3]), [cc, dd] = naarPx(pt.vak[2], pt.vak[1]);
     g.save();
     g.setLineDash([4 * d, 3 * d]);
     g.strokeStyle = '#8a93a6';
     g.lineWidth = 1 * d;
     g.strokeRect(a, bb, cc - a, dd - bb);
     g.restore();
-    const [ta, tb] = naarPx(t.x, t.y + t.breed), [tc, td] = naarPx(t.x + t.breed, t.y);
+    const [ta, tb] = naarPx(pt.x, pt.y + pt.breed), [tc, td] = naarPx(pt.x + pt.breed, pt.y);
     g.fillStyle = 'rgba(88,115,184,.18)';
     g.fillRect(ta, tb, tc - ta, td - tb);
     g.font = `${11 * d}px system-ui, sans-serif`;
     g.textAlign = 'center';
     g.textBaseline = 'middle';
     g.fillStyle = '#4a5468';
-    g.fillText('toren', (ta + tc) / 2, (tb + td) / 2);
+    g.fillText(t('toren'), (ta + tc) / 2, (tb + td) / 2);
   }
   // de ontwerpen
   const { rand } = marges(opties().rand);
@@ -624,9 +630,9 @@ function teken() {
   const fouten = Object.values(staat.controle).filter((c) => !c.ok).length;
   const op = staat.ontwerpen.filter((o) => o.opPlaat).length;
   if (!staat.bezig) {
-    if (fouten) meld(`${fouten === 1 ? 'Eén ontwerp ligt' : fouten + ' ontwerpen liggen'} niet goed: rood = botst of valt buiten de plaat. Versleep of draai ${fouten === 1 ? 'het' : 'ze'}.`, true);
+    if (fouten) meld(tn('nietGoed', fouten), true);
     else if (staat.pastNietMeer) meld(staat.pastNietMeer, true);
-    else meld(op ? `${op} ${op === 1 ? 'ontwerp' : 'ontwerpen'} op de plaat.` : staat.ontwerpen.length ? 'Sleep een ontwerp naar de plaat, of kies "Zet alles erop".' : 'Nog geen ontwerpen.');
+    else meld(op ? tn('opPlaat', op) : t(staat.ontwerpen.length ? 'sleepErop' : 'nogGeen'));
   }
   $('slice').disabled = !!staat.printer?.nietInBrowser || !op || fouten > 0 || staat.bezig;
   const gk = staat.ontwerpen.find((o) => o.id === staat.gekozen && o.opPlaat);
@@ -644,8 +650,8 @@ function teken() {
   tekenKleuren();
 }
 
-function meld(t, fout = false) {
-  $('melding').textContent = t;
+function meld(tekst, fout = false) {
+  $('melding').textContent = tekst;
   $('melding').classList.toggle('fout', !!fout);
 }
 
@@ -662,11 +668,17 @@ function zetAllesErop(ids = null, { stil = false } = {}) {
   }
   for (const p of over) staat.ontwerpen.find((x) => x.id === p.id).pastNiet = true;
   staat.pastNietMeer = over.length
-    ? `Past niet meer: ${over.length} ${over.length === 1 ? 'ontwerp' : 'ontwerpen'} (${over.map((o) => o.naam).join(', ')}). ${over.some((p) => teGroot(staat.ontwerpen.find((x) => x.id === p.id))) ? 'Te groot voor deze plaat? Kies links "Verklein". ' : ''}Maak voor de rest nog een printopdracht.`
+    ? overTekst(over)
     : '';
   vervalUitkomst();
   if (!stil) teken();
   return { geplaatst: geplaatst.map((p) => p.id), over: over.map((p) => p.id) };
+}
+
+/** Wat er niet meer op past, met wat de leerkracht eraan kan doen. */
+function overTekst(over) {
+  const groot = over.some((p) => teGroot(staat.ontwerpen.find((x) => x.id === p.id)));
+  return [tn('over', over.length, { namen: over.map((o) => o.naam).join(', ') }), groot ? t('teGroot') : '', t('restLater')].filter(Boolean).join(' ');
 }
 
 /** Eén ontwerp op de eerste vrije plek (dubbelklik in de lijst). */
@@ -676,7 +688,7 @@ function zetOpPlaatVrij(o) {
   const p = geplaatst.find((x) => x.id === o.id);
   if (p) Object.assign(o, { opPlaat: true, x: p.x, y: p.y, rot: p.rot, pastNiet: false });
   else o.pastNiet = true;
-  staat.pastNietMeer = over.length ? `${o.naam} past niet meer op deze plaat. Maak daarvoor nog een printopdracht.` : '';
+  staat.pastNietMeer = over.length ? t('dezeLater', { naam: o.naam }) : '';
   staat.gekozen = p ? o.id : staat.gekozen;
   vervalUitkomst();
   teken();
@@ -816,20 +828,20 @@ function voortgang(p, tekst) {
   $('voortgang-tekst').textContent = tekst;
 }
 
-const STAPPEN = { 'Slicing mesh': 'lagen maken', 'Generating perimeters': 'wanden', 'Generating infill': 'vulling', 'Generating support material': 'ondersteuning', 'Generating G-code': 'G-code schrijven', 'Exporting G-code': 'G-code schrijven' };
+const STAPPEN = { 'Slicing mesh': 'stapLagen', 'Generating perimeters': 'stapWanden', 'Generating infill': 'stapVulling', 'Generating support material': 'stapSteun', 'Generating G-code': 'stapGcode', 'Exporting G-code': 'stapGcode' };
 
 async function slice() {
   const op = staat.ontwerpen.filter((o) => o.opPlaat);
-  if (!op.length) throw new Error('Er ligt nog niets op de plaat.');
+  if (!op.length) throw new Error(t('nietsOpPlaat'));
   const fout = Object.values(controleer(op, bed(), { rand: opties().rand })).some((c) => !c.ok);
-  if (fout) throw new Error('Niet alles ligt goed op de plaat (rood). Versleep of draai het eerst.');
-  if (staat.printer.nietInBrowser) throw new Error(staat.printer.nietInBrowser);
+  if (fout) throw new Error(t('ligtFout'));
+  if (staat.printer.nietInBrowser) throw new Error(t(staat.printer.nietInBrowser));
   staat.bezig = true;
   teken();
   const o = opties();
   const t0 = performance.now();
   try {
-    voortgang(2, 'De slicer laden…');
+    voortgang(2, t('slicerLaden'));
     const m = await laadMotor();
     const kleur = kleurPlan(op);
     const project = maakProject(
@@ -837,15 +849,15 @@ async function slice() {
       staat.profiel,
       { ...o, titel: op.map((x) => x.naam).join(', '), ...(kleur ? { filamenten: kleur.filamenten, toren: kleur.toren } : {}) },
     );
-    voortgang(5, 'Rekenen…');
+    voortgang(5, t('rekenen') + '…');
     const { plates } = await m.slice({
       input: project,
       plate: 1,
       presets: staat.profiel.soort === 'bambu' ? 'resolve' : 'project',
-      onProgress: (p, stap) => voortgang(5 + p * 0.9, `${STAPPEN[stap] || stap || 'Rekenen'}… ${p}%`),
+      onProgress: (p, stap) => voortgang(5 + p * 0.9, `${t(STAPPEN[stap] || 'rekenen')}… ${p}%`),
     });
     const plaat = plates[0];
-    if (!plaat) throw new Error('De slicer gaf geen uitkomst.');
+    if (!plaat) throw new Error(t('geenUitkomst'));
     let tekst = new TextDecoder().decode(plaat.gcode);
     const analyse = leesGcode(tekst, { lagen: true });
     const f = plaat.info.filaments?.[0] || {};
@@ -895,7 +907,7 @@ function kleurPlan(op) {
 
 const tijdTekst = (s) => {
   const u = Math.floor(s / 3600), m = Math.round((s % 3600) / 60);
-  return u ? `${u} uur ${m} min` : `${m} min`;
+  return u ? t('uurMin', { u, m }) : t('min', { m });
 };
 const isBambu = () => staat.profiel?.soort === 'bambu';
 
@@ -903,13 +915,13 @@ function toonUitkomst() {
   const u = staat.uitkomst;
   $('uitkomst').hidden = false;
   $('tijd').textContent = tijdTekst(u.tijd_s);
-  $('gram').textContent = `${String(u.gram).replace('.', ',')} gram`;
+  $('gram').textContent = t('gram', { g: getal(u.gram) });
   const k = u.kleur;
   $('kleur-uitkomst').hidden = !k && !(staat.ontwerpen.some((o) => o.opPlaat && o.kleuren?.length > 1));
   if (k) {
     $('kleur-uitkomst').textContent = '';
     const p1 = document.createElement('p');
-    p1.textContent = `${k.perSlot.length} ${k.perSlot.length === 1 ? 'kleur' : 'kleuren'}, ${k.wissels} ${k.wissels === 1 ? 'wissel' : 'wissels'}. Extra voor het wisselen: ${String(k.spoelGram).replace('.', ',')} gram (spoelen en toren)${k.spoelTijd ? `, ongeveer ${tijdTekst(k.spoelTijd)}` : ''}.`;
+    p1.textContent = `${tn('kleur', k.perSlot.length)}, ${tn('wissel', k.wissels)}. ${t(k.spoelTijd ? 'extraWisselTijd' : 'extraWissel', { g: getal(k.spoelGram), tijd: tijdTekst(k.spoelTijd || 0) })}`;
     const ul = document.createElement('ul');
     ul.className = 'per-slot';
     for (const f of k.perSlot) {
@@ -917,18 +929,18 @@ function toonUitkomst() {
       const v = document.createElement('span');
       v.className = 'vakje';
       v.style.background = f.kleur;
-      li.append(v, document.createTextNode(`slot ${f.slot}${f.naam ? ` (${f.naam})` : ''}: ${String(f.gram).replace('.', ',')} g`));
+      li.append(v, document.createTextNode(`${slotTekst(f.slot, f.naam)}: ${getal(f.gram)} g`));
       ul.appendChild(li);
     }
     $('kleur-uitkomst').append(p1, ul);
   } else if (!$('kleur-uitkomst').hidden) {
-    $('kleur-uitkomst').textContent = eenKleur() ? 'In één kleur geprint (zo gekozen).' : staat.wisselSloten ? 'Alles in één slot geprint.' : 'In één kleur geprint (geen filamentwisselaar gekozen).';
+    $('kleur-uitkomst').textContent = t(eenKleur() ? 'geprintEenKleur' : staat.wisselSloten ? 'geprintEenSlot' : 'geprintGeenWissel');
   }
-  $('bewaar').textContent = isBambu() ? 'Bewaar printbestand (.gcode.3mf)' : 'Bewaar G-code';
+  $('bewaar').textContent = t(isBambu() ? 'bewaar3mf' : 'bewaarGcode');
   $('bewaar-gcode').hidden = !isBambu();
   $('uitkomst-hulp').textContent = isBambu()
-    ? 'Zet het bestand op de microSD-kaart of USB-stick van de printer en kies het op het scherm: bij "Pas het filament aan" kies je welke spoel of welk AMS-slot elk filament krijgt. Of open het in Bambu Studio en druk op Print.'
-    : `Zet het bestand op de SD-kaart of USB-stick van de ${staat.printer.naam}, of open het in het eigen printprogramma.`;
+    ? t('hulpBambu')
+    : t('hulpAnder', { naam: staat.printer.naam });
   $('bambuddy').hidden = !isBambu();
   $('tab-lagen').disabled = false;
   $('laag').max = String(u.analyse.lagen.length);
@@ -938,14 +950,14 @@ function toonUitkomst() {
 
 function bestandsnaam() {
   const u = staat.uitkomst;
-  const basis = u.ontwerpen.length === 1 ? u.ontwerpen[0].naam : `printopdracht-${u.ontwerpen.length}-ontwerpen`;
-  const veilig = basis.replace(/[^\p{L}\p{N} _-]+/gu, '').trim().replace(/\s+/g, '-').slice(0, 60) || 'printopdracht';
+  const basis = u.ontwerpen.length === 1 ? u.ontwerpen[0].naam : t('opdrachtNaam', { n: u.ontwerpen.length });
+  const veilig = basis.replace(/[^\p{L}\p{N} _-]+/gu, '').trim().replace(/\s+/g, '-').slice(0, 60) || t('opdracht');
   return `${veilig}-${staat.printer.id}`;
 }
 
 async function printbestand(soort) {
   const u = staat.uitkomst;
-  if (!u) throw new Error('Maak het eerst printklaar.');
+  if (!u) throw new Error(t('eerstPrintklaar'));
   const naam = bestandsnaam();
   if (soort === 'gcode' || !isBambu()) return { naam: naam + '.gcode', data: u.gcode, soort: 'gcode', mime: 'text/x.gcode' };
   const png = await plaatjes();
@@ -995,16 +1007,17 @@ function bewaarBestand(b) {
 /* ------------------------------------------------------------------ 3D */
 let drie = null;
 let drieLaden = null;
+const drieTeksten = () => ({ label: t('drieLabel'), hulp: t('drieUitleg'), terug: t('beginbeeld') });
 /** De 3D-weergave (`src/drie.js`, apart gebouwd): pas bij de eerste keer geladen. Geeft false als dat niet lukte. */
 async function laadDrie() {
   try {
     if (!drie) {
-      drieLaden ??= import(new URL('./drie.js', import.meta.url).href).then((m) => (drie = m.maakDrie($('drie'))));
+      drieLaden ??= import(new URL('./drie.js', import.meta.url).href).then((m) => (drie = m.maakDrie($('drie'), drieTeksten())));
       await drieLaden;
     }
     return true;
   } catch {
-    meld('De 3D-weergave kon niet laden. Herlaad de pagina en probeer het opnieuw.', true);
+    meld(t('drieLukteNiet'), true);
     return false;
   }
 }
@@ -1042,7 +1055,7 @@ function zichtbaar(h) {
 
 function tekenLagen() {
   const l = staat.uitkomst.analyse.lagen[Number($('laag').value) - 1];
-  $('laagnr').textContent = `${$('laag').value} van ${staat.uitkomst.analyse.lagen.length}${l ? ` (${l.z.toFixed(2).replace('.', ',')} mm)` : ''}`;
+  $('laagnr').textContent = t('laagVan', { n: $('laag').value, tot: staat.uitkomst.analyse.lagen.length }) + (l ? ` (${getal(l.z, 2)} mm)` : '');
   if (staat.lagenIn3d) {
     const uitkomst = staat.uitkomst;
     void laadDrie().then((ok) => {
@@ -1131,7 +1144,7 @@ async function leesBestanden(lijst) {
   const nieuw = [];
   for (const f of lijst) {
     if (!/\.(stl|3mf)$/i.test(f.name)) {
-      meld(`${f.name}: alleen 3MF- en STL-bestanden.`, true);
+      meld(t('alleen3mf', { naam: f.name }), true);
       continue;
     }
     try {
@@ -1147,7 +1160,7 @@ async function leesBestanden(lijst) {
     for (const p of geplaatst) if (nieuw.find((o) => o.id === p.id)) Object.assign(staat.ontwerpen.find((o) => o.id === p.id), { opPlaat: true, x: p.x, y: p.y, rot: p.rot });
     for (const p of over) staat.ontwerpen.find((o) => o.id === p.id).pastNiet = true;
     staat.pastNietMeer = over.length
-    ? `Past niet meer: ${over.length} ${over.length === 1 ? 'ontwerp' : 'ontwerpen'} (${over.map((o) => o.naam).join(', ')}). ${over.some((p) => teGroot(staat.ontwerpen.find((x) => x.id === p.id))) ? 'Te groot voor deze plaat? Kies links "Verklein". ' : ''}Maak voor de rest nog een printopdracht.`
+    ? overTekst(over)
     : '';
     vervalUitkomst();
     teken();
@@ -1184,8 +1197,13 @@ function maakBrug() {
   brug = window.Leerbrug.maak({
     editor: 'slicer',
     kan: ['laad', 'slice', 'bestand'],
-    opEerste: () => setTimeout(() => brug.meld('gereed', { ok: true }), 0),
-    hallo: () => ({ printers: PRINTERS.map((p) => ({ id: p.id, naam: p.naam, merk: p.merk, inBrowser: !p.nietInBrowser, wisselaar: p.wissel ? { naam: p.wissel.naam, sloten: Array.from({ length: p.wissel.units }, (_, i) => (i + 1) * p.wissel.sloten) } : null })) }),
+    opEerste: (oorsprong) => {
+      /* De app geeft geen taal mee: de site zelf zegt welke het is, tenzij het adres er al een noemt. */
+      const site = !taalVast && taalVanSite(oorsprong);
+      if (site) wisselTaal(site);
+      setTimeout(() => brug.meld('gereed', { ok: true }), 0);
+    },
+    hallo: () => ({ taal: huidigeTaal(), printers: PRINTERS.map((p) => ({ id: p.id, naam: p.naam, merk: p.merk, inBrowser: !p.nietInBrowser, wisselaar: p.wissel ? { naam: p.wissel.naam, sloten: Array.from({ length: p.wissel.units }, (_, i) => (i + 1) * p.wissel.sloten) } : null })) }),
     bij: {
       async laad(b) {
         staat.inApp = true;
@@ -1237,7 +1255,35 @@ function maakBrug() {
 }
 
 /* ------------------------------------------------------------------ start */
+let taalVast = false;
+/** Los geopend: de site die merkbalk.js voor dit tabblad bewaarde (dan blijft de taal na een herlaad dezelfde). */
+function gekozenSite() {
+  try {
+    return window.parent === window ? sessionStorage.getItem('merkbalk-van') : '';
+  } catch {
+    return '';
+  }
+}
+const toonBambuddy = () => bambuddyPaneel($('bambuddy-inhoud'), { bestand: () => printbestand('auto'), meld });
+/** Alles op de pagina in een andere taal, ook wat er al staat. */
+function wisselTaal(nieuw) {
+  if (nieuw === huidigeTaal()) return;
+  zetTaal(nieuw);
+  vertaalPagina();
+  if (!staat.profiel) return;
+  $('printer-hulp').textContent = staat.printer.nietInBrowser ? t(staat.printer.nietInBrowser) : '';
+  toonPlaatmaat();
+  zetWisselaar(staat.wisselSloten);
+  toonBambuddy();
+  drie?.zetTeksten(drieTeksten());
+  teken();
+}
+
 async function start() {
+  const begin = taalBijOpenen({ zoek: location.search, inIframe: window.parent !== window, ouders: location.ancestorOrigins || [], herkomst: gekozenSite() || document.referrer });
+  taalVast = begin.vast;
+  zetTaal(begin.taal);
+  vertaalPagina();
   vulPrinters();
   const o = leesOpslag();
   const zoek = new URLSearchParams(location.search);
@@ -1300,7 +1346,7 @@ async function start() {
     leesBestanden([...e.dataTransfer.files]);
   });
   new ResizeObserver(() => teken()).observe($('doek-houder'));
-  bambuddyPaneel($('bambuddy-inhoud'), { bestand: () => printbestand('auto'), meld });
+  toonBambuddy();
   maakBrug();
   teken();
   // De rekenkern alvast laden (10 MB, eenmalig; daarna uit de cache van de browser).

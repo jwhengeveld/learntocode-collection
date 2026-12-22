@@ -1,6 +1,7 @@
 // Modellen inlezen (STL binair en tekst, 3MF) en de vorm op de plaat bepalen. Zonder browser-API's: draait ook in
 // een worker en in Node (de test). Eigen code, AGPL-3.0 zoals de rest van deze map.
 import { unzipSync, strFromU8 } from 'fflate';
+import { t as tekst } from './talen.js';
 
 /**
  * Een model: {naam, tri: Float32Array (9 getallen per driehoek), min: [x,y,z], max: [x,y,z]}, en uit een 3MF met
@@ -11,7 +12,7 @@ export function leesModel(data, naam = 'model') {
   const u8 = data instanceof Uint8Array ? data : new Uint8Array(data);
   const soort = /\.3mf$/i.test(naam) || (u8[0] === 0x50 && u8[1] === 0x4b) ? '3mf' : 'stl';
   const m = soort === '3mf' ? lees3MF(u8) : { tri: leesSTL(u8) };
-  if (!m.tri.length) throw new Error(`${naam}: er staat geen vorm in dit bestand`);
+  if (!m.tri.length) throw new Error(tekst('geenVorm', { naam }));
   return metGrenzen({ ...m, naam: naam.replace(/\.(stl|3mf)$/i, '') });
 }
 
@@ -90,7 +91,7 @@ function lees3MF(u8) {
   const modellen = {};
   for (const [pad, b] of Object.entries(zip)) if (/\.model$/i.test(pad)) modellen['/' + pad.replace(/^\//, '')] = strFromU8(b);
   const hoofd = Object.keys(modellen).find((p) => /^\/3D\/3dmodel\.model$/i.test(p)) || Object.keys(modellen)[0];
-  if (!hoofd) throw new Error('geen 3D-model in dit 3MF-bestand');
+  if (!hoofd) throw new Error(tekst('geen3d'));
   /* De filamenten: Metadata/filamenten.json (3D-ontwerpen: [{nr, naam, kleur}]) of filament_colour uit een
      Bambu Studio-/OrcaSlicer-project. Index = filamentnummer - 1. */
   let filamenten = [];

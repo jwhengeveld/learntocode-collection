@@ -2,6 +2,8 @@
 // op een andere oorsprong, zoals de app, en kijkt naar de zichtbare tekst (ook in geneste iframes en in title- en
 // aria-label-, placeholder- en tooltip-attributen, ingevulde standaardnamen, opties, CSS-tekst en de documenttitel). Meldt per editor en taal: Nederlandse woorden die nog zichtbaar zijn, en of de verwachte
 // blok- of commandowoorden van die taal er staan.
+// Een editor met `zonderTaal` krijgt van de app geen taal mee: die wordt ook geopend vanaf elke site van de app (als
+// learnbits.app.localhost, zonder herkomst, zoals de app doet) en moet na `hallo` in de taal van die site staan.
 //
 // Gebruik: eerst de site bouwen (sh scripts/<editor>.sh), dan node scripts/talen-check.mjs [editor ...]
 // Start zelf scripts/serve.mjs op 8610 als die niet draait. Chrome for Testing uit ~/.cache/qa-chrome.
@@ -16,6 +18,8 @@ const require = createRequire(path.join(hier, '..', 'hedy-editor', 'package.json
 const puppeteer = require('puppeteer-core');
 const CHROME = process.env.CHROME || path.join(process.env.HOME, '.cache/qa-chrome/Chrome.app/Contents/MacOS/Google Chrome for Testing');
 const SITE = 'http://localhost:8610';
+/* De sites van de app met hun taal. */
+const SITES = { 'oefenen.app': 'nl', 'learnbits.app': 'en', 'xn--ben-goa.app': 'de', 'ueben.app': 'de', 'entrainer.app': 'fr', 'repasar.app': 'es' };
 const TALEN = (process.env.TALEN || 'en,de,fr,es').split(',');
 
 /*
@@ -65,6 +69,12 @@ const EDITORS = {
     wacht: 12000,
     moet: {},
   },
+  slicer: {
+    pad: (t) => `/slicer/?taal=${t}`,
+    wacht: 4000,
+    moet: { en: ['Prepare for printing', 'Print plate'], de: ['Druckfertig machen', 'Druckplatte'], fr: ["Préparer l'impression", 'Plateau'], es: ['Preparar impresión', 'Placa'] },
+    zonderTaal: '/slicer/', // de app geeft hem geen taal mee: hij kiest de taal van de site
+  },
 };
 
 /*
@@ -96,9 +106,11 @@ if (!(await bereikbaar(SITE + '/index.html'))) {
   for (let i = 0; i < 50 && !(await bereikbaar(SITE + '/index.html')); i++) await new Promise((r) => setTimeout(r, 100));
 }
 const gast = http.createServer((req, res) => {
-  const src = new URL(req.url, 'http://x').searchParams.get('src') || '';
+  const q = new URL(req.url, 'http://x').searchParams;
+  const src = q.get('src') || '';
+  const hallo = q.get('hallo') ? `<script>ed.onload = () => ed.contentWindow.postMessage({ leerbrug: 1, soort: 'hallo', id: 'h1' }, '*'); addEventListener('message', (e) => { if (e.data.id === 'h1') window.antwoord = e.data; });</script>` : '';
   res.setHeader('Content-Type', 'text/html; charset=utf-8');
-  res.end(`<!DOCTYPE html><html><body style="margin:0"><iframe id="ed" src="${SITE}${src.replace(/"/g, '')}" allow="usb; autoplay" style="width:1280px;height:800px;border:0"></iframe></body></html>`);
+  res.end(`<!DOCTYPE html><html><body style="margin:0"><iframe id="ed" src="${SITE}${src.replace(/"/g, '')}" allow="usb; autoplay"${hallo ? ' referrerpolicy="no-referrer"' : ''} style="width:1280px;height:800px;border:0"></iframe>${hallo}</body></html>`);
 });
 await new Promise((r) => gast.listen(8699, r));
 
@@ -161,6 +173,20 @@ try {
       if (nl.length) restanten[`${naam} ${taal}`] = regelsMetNl;
       console.log(`${goed ? 'GOED' : 'FOUT'}  ${naam.padEnd(9)} ${taal}  lang=${lang}  ${tekst.length} tekens` + (nl.length ? `  NL: ${nl.join(', ')}` : '') + (ontbreekt.length ? `  ontbreekt: ${ontbreekt.join(', ')}` : ''));
       if (process.env.TOON) console.log(tekst.replace(/\s+/g, ' ').slice(0, Number(process.env.TOON) || 600));
+      await page.close();
+    }
+    if (!e.zonderTaal) continue;
+    for (const [site, taal] of Object.entries(SITES)) {
+      const page = await browser.newPage();
+      await page.goto(`http://${site}.localhost:8699/?hallo=1&src=${encodeURIComponent(e.zonderTaal)}`, { waitUntil: 'load' });
+      await page.waitForFunction(() => window.antwoord, { timeout: 15000 }).catch(() => {});
+      await new Promise((r) => setTimeout(r, 500));
+      const lang = await page.frames()[1]?.evaluate(() => document.documentElement.lang).catch(() => '?');
+      const tekst = await tekstVan(page.frames()[1]);
+      const ontbreekt = (e.moet[taal] || []).filter((w) => !tekst.includes(w));
+      const goed = lang === taal && !ontbreekt.length;
+      if (!goed) mis++;
+      console.log(`${goed ? 'GOED' : 'FOUT'}  ${naam.padEnd(9)} vanaf ${site} zonder taal: lang=${lang}, moet ${taal}${ontbreekt.length ? '  ontbreekt: ' + ontbreekt.join(', ') : ''}`);
       await page.close();
     }
   }

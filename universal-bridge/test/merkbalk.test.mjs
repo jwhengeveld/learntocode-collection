@@ -58,4 +58,14 @@ assert.equal(draai({ adres: 'http://localhost:8610/hedy/?van=learnbits.app.local
 /* Scratch staat onder /scratch/. */
 assert.match(draai({ adres: 'https://programmeren.oefenen.app/scratch/' }).tekst, /^Scratch · /);
 
+/* De slicer heet Slicer (22-12-2026: hij stond er als Scratch), en een editor die nog niet op de lijst staat nooit als een andere. */
+assert.equal(draai({ adres: 'https://programmeren.oefenen.app/slicer/' }).tekst, 'Slicer · een editor van oefenen.app');
+assert.equal(draai({ adres: 'https://programmeren.oefenen.app/slicer/?van=entrainer.app' }).tekst, 'Slicer · un éditeur de entrainer.app');
+assert.match(draai({ adres: 'https://programmeren.oefenen.app/nieuw/' }).tekst, /^Nieuw · /);
+/* Geen site bekend, wel een taal: de site van die taal. ?van= en de herkomst winnen; een onbekende taal is oefenen.app. */
+for (const [taal, site] of [['nl', 'oefenen.app'], ['en', 'learnbits.app'], ['de', 'xn--ben-goa.app'], ['fr', 'entrainer.app'], ['es', 'repasar.app'], ['it', 'oefenen.app']])
+  assert.equal(draai({ adres: `https://programmeren.oefenen.app/stroom/?taal=${taal}` }).terug, `https://${site}/`, taal);
+assert.equal(draai({ adres: 'https://programmeren.oefenen.app/makecode/?lang=fr' }).terug, 'https://entrainer.app/');
+assert.equal(draai({ adres: 'https://programmeren.oefenen.app/stroom/?taal=de&van=oefenen.app' }).terug, 'https://oefenen.app/');
+
 console.log('merkbalk: alles goed');

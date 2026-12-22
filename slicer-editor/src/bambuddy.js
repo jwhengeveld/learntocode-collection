@@ -7,6 +7,8 @@
 // Bambuddy zet zelf geen CORS-kop: een pagina van een andere oorsprong krijgt het antwoord alleen als er een
 // reverse proxy voor staat die dat wel doet (zie BAMBUDDY.md). Lukt het niet, dan: bestand bewaren en Bambuddy openen.
 // Adres en sleutel blijven in localStorage van deze browser; ze gaan nergens anders heen.
+import { t, tn } from './talen.js';
+
 const OPSLAG = 'slicer.bambuddy.v1';
 
 function lees() {
@@ -51,36 +53,30 @@ async function vraag(adres, pad, init = {}, sleutel = '') {
     try {
       d = (await r.json()).detail;
     } catch {}
-    const fout = new Error(r.status === 401 || r.status === 403 ? 'sleutel' : `Bambuddy antwoordde ${r.status}${d ? ': ' + (typeof d === 'string' ? d : JSON.stringify(d)) : ''}`);
+    const fout = new Error(r.status === 401 || r.status === 403 ? 'sleutel' : `${t('bbAntwoord', { code: r.status })}${d ? ': ' + (typeof d === 'string' ? d : JSON.stringify(d)) : ''}`);
     fout.status = r.status;
     throw fout;
   }
   return r.json();
 }
 
-const UITLEG_VERBINDING = (adres) =>
-  `Deze browser kon Bambuddy op ${adres} niet bereiken. Mogelijke oorzaken: de computer zit niet op het schoolnetwerk; ` +
-  `de browser blokkeert een http-adres vanaf deze https-pagina (Safari en Firefox doen dat altijd, Chrome vraagt eerst toestemming); ` +
-  `of Bambuddy staat niet achter een proxy die deze pagina toelaat (CORS, zie de handleiding). ` +
-  `Je kunt altijd het bestand bewaren en het in Bambuddy zelf uploaden.`;
-
 export function bambuddyPaneel(el, { bestand, meld }) {
   const s = lees();
   el.innerHTML = `
-    <p class="hulp">Voor scholen met een eigen Bambuddy-server en Developer Mode op de printer. Adres en sleutel blijven op deze computer.</p>
-    <label>Adres van Bambuddy<input id="bb-adres" type="url" placeholder="http://192.168.1.20:8000" autocomplete="off"></label>
-    <label>API-sleutel<input id="bb-sleutel" type="password" placeholder="bb_..." autocomplete="off"></label>
-    <button class="knop klein" id="bb-printers" type="button">Printers ophalen</button>
-    <label>Printer<select id="bb-printer"><option value="">(eerst ophalen)</option></select></label>
-    <label class="schakel" style="flex-direction:row"><input type="checkbox" id="bb-meteen"> Meteen starten als de printer vrij is</label>
-    <button class="knop hoofd" id="bb-stuur" type="button">Stuur naar Bambuddy</button>
+    <p class="hulp">${t('bbUitleg')}</p>
+    <label>${t('bbAdres')}<input id="bb-adres" type="url" placeholder="http://192.168.1.20:8000" autocomplete="off"></label>
+    <label>${t('bbSleutel')}<input id="bb-sleutel" type="password" placeholder="bb_..." autocomplete="off"></label>
+    <button class="knop klein" id="bb-printers" type="button">${t('bbOphalen')}</button>
+    <label>${t('printer')}<select id="bb-printer"><option value="">${t('bbEerst')}</option></select></label>
+    <label class="schakel" style="flex-direction:row"><input type="checkbox" id="bb-meteen"> ${t('bbMeteen')}</label>
+    <button class="knop hoofd" id="bb-stuur" type="button">${t('bbStuur')}</button>
     <p class="hulp" id="bb-uit" role="status"></p>
-    <p class="hulp"><a id="bb-open" href="#" target="_blank" rel="noopener">Bambuddy openen</a> · <a href="https://github.com/maziggy/bambuddy" target="_blank" rel="noopener">Wat is Bambuddy?</a></p>`;
+    <p class="hulp"><a id="bb-open" href="#" target="_blank" rel="noopener">${t('bbOpen')}</a> · <a href="https://github.com/maziggy/bambuddy" target="_blank" rel="noopener">${t('bbWat')}</a></p>`;
   const $ = (id) => el.querySelector('#' + id);
   $('bb-adres').value = s.adres || '';
   $('bb-sleutel').value = s.sleutel || '';
   $('bb-meteen').checked = !!s.meteen;
-  if (s.printer) $('bb-printer').innerHTML = `<option value="${Number(s.printer)}">${String(s.printerNaam || 'printer ' + s.printer).replace(/</g, '&lt;')}</option>`;
+  if (s.printer) $('bb-printer').innerHTML = `<option value="${Number(s.printer)}">${String(s.printerNaam || t('bbPrinterNr', { n: s.printer })).replace(/</g, '&lt;')}</option>`;
   const opslaan = () => {
     const o = { ...lees(), adres: $('bb-adres').value.trim(), sleutel: $('bb-sleutel').value.trim(), meteen: $('bb-meteen').checked };
     const p = $('bb-printer').selectedOptions[0];
@@ -91,11 +87,11 @@ export function bambuddyPaneel(el, { bestand, meld }) {
   };
   for (const id of ['bb-adres', 'bb-sleutel', 'bb-meteen', 'bb-printer']) $(id).addEventListener('change', opslaan);
   opslaan();
-  const uit = (t) => ($('bb-uit').textContent = t);
-  const fout = (e, adres) => uit(e.message === 'geen-verbinding' ? UITLEG_VERBINDING(adres) : e.message === 'sleutel' ? 'Bambuddy weigert de sleutel. Maak in Bambuddy (Instellingen › API-sleutels) een sleutel met: Status lezen, Wachtrij beheren en Bibliotheek beheren.' : String(e.message || e));
+  const uit = (tekst) => ($('bb-uit').textContent = tekst);
+  const fout = (e, adres) => uit(e.message === 'geen-verbinding' ? t('bbVerbinding', { adres }) : e.message === 'sleutel' ? t('bbWeigert') : String(e.message || e));
   const adresOk = (a) => {
     if (!/^https?:\/\/[^/]+/.test(a)) {
-      uit('Vul het adres in, bijvoorbeeld http://192.168.1.20:8000');
+      uit(t('bbVulIn'));
       return false;
     }
     return true;
@@ -104,7 +100,7 @@ export function bambuddyPaneel(el, { bestand, meld }) {
   $('bb-printers').addEventListener('click', async () => {
     const o = opslaan();
     if (!adresOk(o.adres)) return;
-    uit('Printers ophalen…');
+    uit(t('bbBezigOphalen'));
     try {
       const lijst = await vraag(o.adres, '/api/v1/printers/', {}, o.sleutel);
       const sel = $('bb-printer');
@@ -112,11 +108,11 @@ export function bambuddyPaneel(el, { bestand, meld }) {
       for (const p of Array.isArray(lijst) ? lijst : []) {
         const opt = document.createElement('option');
         opt.value = String(p.id);
-        opt.textContent = `${p.name ?? 'Printer ' + p.id}${p.model ? ' (' + p.model + ')' : ''}`;
+        opt.textContent = `${p.name ?? t('bbPrinterNr', { n: p.id })}${p.model ? ' (' + p.model + ')' : ''}`;
         sel.appendChild(opt);
       }
       opslaan();
-      uit(sel.options.length ? `${sel.options.length} printer(s) gevonden.` : 'Bambuddy kent nog geen printers.');
+      uit(sel.options.length ? tn('bbGevonden', sel.options.length) : t('bbGeenPrinters'));
     } catch (e) {
       fout(e, o.adres);
     }
@@ -125,20 +121,20 @@ export function bambuddyPaneel(el, { bestand, meld }) {
   $('bb-stuur').addEventListener('click', async () => {
     const o = opslaan();
     if (!adresOk(o.adres)) return;
-    if (!o.printer) return uit('Kies eerst een printer (Printers ophalen).');
+    if (!o.printer) return uit(t('bbKiesEerst'));
     try {
-      uit('Bestand maken…');
+      uit(t('bbMaken'));
       const b = await bestand();
       const form = new FormData();
       form.append('file', new Blob([b.data], { type: 'application/octet-stream' }), b.naam);
-      uit('Uploaden naar Bambuddy…');
+      uit(t('bbUploaden'));
       const up = await vraag(o.adres, '/api/v1/library/files', { method: 'POST', body: form }, o.sleutel);
       const id = up.id ?? up.file_id ?? up.file?.id;
-      if (id == null) throw new Error('Bambuddy gaf geen bestandsnummer terug.');
-      uit('In de wachtrij zetten…');
+      if (id == null) throw new Error(t('bbGeenNummer'));
+      uit(t('bbWachtrij'));
       await vraag(o.adres, '/api/v1/queue/', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ library_file_id: id, printer_id: o.printer, plate_id: 1, manual_start: !o.meteen }) }, o.sleutel);
-      uit(o.meteen ? 'Verstuurd. Bambuddy start de print zodra de printer vrij is. Kijk of de plaat leeg en schoon is.' : 'Verstuurd. De print staat klaar in de wachtrij van Bambuddy; start hem daar als de plaat leeg en schoon is.');
-      meld?.('Verstuurd naar Bambuddy.');
+      uit(o.meteen ? t('bbKlaarMeteen') : t('bbKlaarWacht'));
+      meld?.(t('bbVerstuurd'));
     } catch (e) {
       fout(e, o.adres);
     }

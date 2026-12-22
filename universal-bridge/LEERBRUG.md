@@ -264,6 +264,10 @@ slot} | slot}`: een kleur van een ontwerp in een slot, of het hele ontwerp in é
 ontwerp `kleuren: [{kleur, naam, slot}]`, `slice` geeft `kleuren: {wissels, spoelGram, spoelTijd_s, sloten}` (of `null`
 als er in één kleur geprint wordt), `hallo.printers[].wisselaar` zegt welke wisselaar er kan (`{naam, sloten: [4, 8, …]}`).
 
+Taal (22-12-2026): `?taal=nl|en|de|fr|es` in het adres, net als de andere editors. Zonder die parameter (zoals de app hem
+nu opent) kiest de slicer de taal van de site: bij het eerste bericht kijkt hij naar de oorsprong van de app
+(learnbits.app = en, üben.app = de, entrainer.app = fr, repasar.app = es, anders nl). `hallo` antwoordt met `taal`.
+
 ## Gebeurtenissen van de editor
 
 | soort | velden |
