@@ -442,6 +442,9 @@
   try { var m = new URLSearchParams(location.search).get('modus'); if (isNiveau(m)) modus = m; } catch (e) { /* oud */ }
   var gevorderd = function () { return modus === 'gevorderd'; };
   var verder = function () { return modus !== 'basis'; };
+  /* Een werkvlak kiezen en daar met Neerzetten (D) een vorm op zetten, zoals in Tinkercad: bij vrij gebruik op elk
+     niveau (22-12-2026, de eigenaar), in een les vanaf Verder. */
+  var werkvlakMag = function () { return verder() || (!modusVast && !beperkt); };
 
   function kiesPrinter(p) {
     if (!p) return printer;
@@ -581,14 +584,14 @@
   /* Vlakken kiezen opent het boetseerpaneel (Engels, met veel knoppen): niet voor kinderen. */
   var MENU_WEG_TEKST = ['Select faces'];
   var MENU_WEG = { mesh: 1, star: 1, stats: 1, bundle: 1, select: 0 };
-  var MENU_VERDER = { eyeOff: 1, pencil: 1, workplane: 1 };
+  var MENU_VERDER = { eyeOff: 1, pencil: 1 };
   function menu(items) {
     var uit = [];
     items.forEach(function (it) {
       if (!it) return;
       if (it === 'sep') { if (uit.length && uit[uit.length - 1] !== 'sep') uit.push('sep'); return; }
-      if (it.icon && (MENU_WEG[it.icon] || (MENU_VERDER[it.icon] && !verder()))) return;
-      if (!verder() && (it.shortcut === 'T' || it.shortcut === 'Shift+W' || it.shortcut === 'Ctrl+Shift+H')) return;
+      if (it.icon && (MENU_WEG[it.icon] || (MENU_VERDER[it.icon] && !verder()) || (it.icon === 'workplane' && !werkvlakMag()))) return;
+      if (!verder() && (it.shortcut === 'T' || it.shortcut === 'Ctrl+Shift+H')) return;
       /* Uit Meer gereedschap alleen wat vertaald is (de rest opent Engelse vensters). */
       var en = ENGELS[it.label] || it.label;
       if (/…$/.test(it.label || '') && MEER_MAG.indexOf(en) < 0 && it.icon !== 'pencil') return;
@@ -607,7 +610,8 @@
     var tekstveld = e.target && /^(input|textarea|select)$/i.test(e.target.tagName);
     /* Vanaf Verder: r liniaal, w werkvlak, c op een vorm zetten, x binnenin kijken. Verbergen (Ctrl+H) kan alleen als
        het kind het ook weer terug kan vinden, in Lagen. */
-    if (!mod && verder() && ['r', 'w', 'c', 'x'].indexOf(k) >= 0) return;
+    if (!mod && k === 'w' && werkvlakMag()) return;
+    if (!mod && verder() && ['r', 'c', 'x'].indexOf(k) >= 0) return;
     if (mod && k === 'h' && verder()) return;
     if ((mod && ['k', 'o', 'e', 'n', 'p', ',', 'h'].indexOf(k) >= 0) || (!tekstveld && !mod && ['?', 'x', 'u', 'n', 'r', 'w', 'c', 'i', 'b'].indexOf(k) >= 0)) {
       e.preventDefault();
@@ -680,8 +684,7 @@
     if (app.outliner && app.outliner.classList.contains('open')) app.toggleOutliner();
     if (app.section && app.section.on) app.section.set(false);
     if (app.editor.cruise) { app.editor.cruise = false; app.editor.emit('tool'); }
-    if (app.editor.tool === 'ruler' || app.editor.tool === 'workplane') app.editor.setTool('select');
-    if (app.editor.hasFrame) app.editor.setFrame(null);
+    if (app.editor.tool === 'ruler') app.editor.setTool('select');
     if (app.editor.ruler) { app.editor.ruler = null; app.gizmo.refresh(); }
     app._updateBanner();
   }
@@ -699,6 +702,11 @@
     toonKiezer();
   }
   function toonKiezer() {
+    document.documentElement.classList.toggle('kind-werkvlak', werkvlakMag());
+    if (!werkvlakMag() && app && app.editor) {
+      if (app.editor.tool === 'workplane') app.editor.setTool('select');
+      if (app.editor.hasFrame) app.editor.setFrame(null);
+    }
     var k = document.querySelector('.kind-niveau');
     if (!k) return;
     k.hidden = modusVast || !!beperkt;
@@ -1196,7 +1204,10 @@
     var fix = c.regels.some(function (r) { return r.fix === 'drop'; });
     if (!c.ok) {
       venster('Nog niet te printen', lijst.concat(c.regels.some(function (r) { return r.code === 'te-groot'; }) ? [printerRegel()] : []), [
-        fix ? { tekst: 'Neerzetten', hoofd: true, doe: function () { app.editor.select(app.editor.doc.nodes.map(function (n) { return n.id; })); app.editor.dropToWorkplane(); } } : null,
+        fix ? { tekst: 'Neerzetten', hoofd: true, doe: function () {
+          /* Op de printplaat, niet op een werkvlak dat het kind op een vorm koos. */
+          app.editor.setFrame(null);
+          app.editor.select(app.editor.doc.nodes.map(function (n) { return n.id; })); app.editor.dropToWorkplane(); } } : null,
         { tekst: 'Terug naar mijn ontwerp', hoofd: !fix },
       ].filter(Boolean));
       return;

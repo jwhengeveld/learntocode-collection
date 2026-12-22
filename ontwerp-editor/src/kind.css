@@ -11,7 +11,8 @@
 .ontwerp-kind .topbar > .segmented,
 .ontwerp-kind .topbar > .sep,
 .ontwerp-kind .side-tabs,
-.ontwerp-kind:not(.kind-verder) .side-tools,
+.ontwerp-kind:not(.kind-werkvlak) .side-tools,
+.ontwerp-kind:not(.kind-verder) .side-tools > :nth-child(2),
 .ontwerp-kind .side-search,
 .ontwerp-kind .side-foot,
 .ontwerp-kind:not(.kind-verder) .gridbar,
@@ -104,7 +105,7 @@ body.merkbalk-boven #app { flex: 1; min-height: 0; height: auto; }
 .ontwerp-kind .topbar .kind-niveau:not([hidden]) + .kind-bestand { margin-left: 0; }
 
 /* Vanaf Verder: werkvlak en liniaal boven de vormen, het raster rechtsonder; zonder notities en maten in inches. */
-.ontwerp-kind .side-tools { grid-template-columns: repeat(2, 1fr); }
+.ontwerp-kind .side-tools { grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); }
 .ontwerp-kind .side-tools > :nth-child(3), .ontwerp-kind .gridbar > button { display: none; }
 
 /* Lagen: grotere rijen, en slot en oog altijd goed te zien (op een tablet is er geen muis om over te schuiven). */
@@ -123,3 +124,6 @@ body.merkbalk-boven #app { flex: 1; min-height: 0; height: auto; }
 .ontwerp-kind .section-bar { bottom: 62px; }
 /* Meer knoppen dan er passen: een tweede rij, in plaats van knoppen die uit beeld vallen. */
 .ontwerp-kind .toolbar { flex-wrap: wrap; height: auto; min-height: 44px; padding-top: 4px; padding-bottom: 4px; }
+/* Een knop in de balk onderin houdt zijn tekst op één regel; de uitleg ernaast mag afbreken. */
+.ontwerp-kind .mode-banner .btn { flex: none; white-space: nowrap; }
+.ontwerp-kind .mode-banner { width: max-content; max-width: min(640px, calc(100% - 28px)); }

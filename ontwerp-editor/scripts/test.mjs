@@ -544,7 +544,7 @@ try {
     }
   }
 
-  await testNiveaus({ vraag, fr, stap });
+  await testNiveaus({ vraag, fr, stap, p });
   assert.deepEqual(fouten, [], 'geen fouten in de console');
   stap('geen fouten in de console (met de CSP van vercel.json)');
   console.log(`3D-ontwerpen: ${ok} stappen goed`);

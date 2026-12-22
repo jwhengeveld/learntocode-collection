@@ -190,6 +190,8 @@ het in `localStorage`.
   in categorieën die het kind zelf kiest. Niet: `scribble`, `sketch`, `relief` (tekenvensters).
 - `beperk {vormen}` (of `laad.beperk.vormen`): alleen die vormen in het paneel, in die volgorde, ook van buiten de basis;
   de categoriekeuze verdwijnt dan. `null` of leeg = alle. Antwoord `{vormen}`.
+- **Werkvlak op een vorm** (22-12-2026): kies Werkvlak (W), klik op een kant van een vorm en zet met Neerzetten (D) een
+  andere vorm daarop. Bij vrij gebruik op elk niveau, in een les vanaf Verder.
 - **Niveaus** (`modus`, 21-12-2026): `basis`, `verder` (ook Lagen, Binnenin kijken, Op een vorm, werkvlak, liniaal en
   stapgrootte) en `gevorderd` (ook schetsen, patroon, overlap, meten, randen). Een les (elke `laad` mét `beperk`, ook
   `{vormen: null}`) houdt het niveau uit `instellingen.modus`. `laad` zonder `beperk` is vrij gebruik: het kind kiest

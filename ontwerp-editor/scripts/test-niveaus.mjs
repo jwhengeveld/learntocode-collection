@@ -2,7 +2,8 @@
 // kijken, op een vorm zetten. En dat een les zijn eigen niveau houdt. test.mjs roept dit aan met zijn eigen frame.
 import assert from 'node:assert/strict';
 
-export async function testNiveaus({ vraag, fr, stap }) {
+export async function testNiveaus({ vraag, fr, stap, p }) {
+  const kader = await (await p.$('iframe')).boundingBox();
   const kiezer = () => fr.evaluate(() => { const k = document.querySelector('.kind-niveau'); return { weg: k.hidden, waarde: k.value }; });
   const kies = (n) => fr.select('.kind-niveau', n);
   const ziet = (id) => fr.evaluate((i) => getComputedStyle(window.dabble.btn[i]).display !== 'none', id);
@@ -35,6 +36,49 @@ export async function testNiveaus({ vraag, fr, stap }) {
   assert.deepEqual(await kiezer(), { weg: true, waarde: 'basis' }, 'een les gaat voor op de keuze van het kind');
   await vraag('laad', vrij);
   stap('niveaus: vrij kiest het kind, in een les niet');
+
+  // Werkvlak kiezen en neerzetten, zoals in Tinkercad: W, klik op de bovenkant van het blok, dan de andere vorm en D.
+  await kies('basis');
+  assert.equal(await zichtbaar('.side-tools'), true, 'werkvlak ook op Basis bij vrij gebruik');
+  assert.equal(await zichtbaar('.side-tools > :nth-child(2)'), false, 'de liniaal pas bij Verder');
+  const punt = await fr.evaluate(() => {
+    const e = window.dabble.editor, S = window.dabbleLib.shapes;
+    const [blok, cil] = ['box', 'cylinder'].map((id) => S.nodeFromCatalog(S.CATALOG.find((x) => x.id === id)));
+    e.addNode(blok); e.addNode(cil);
+    e.select([cil.id]); e.setPosition('x', 45); e.clearSelection();
+    window.dabble.viewport.home();
+    const b = e.bounds([blok], true);
+    window.proef = { cil: cil.id, blok: blok.id, top: b.max.z, midden: [(b.min.x + b.max.x) / 2, (b.min.y + b.max.y) / 2, b.max.z] };
+    return true;
+  });
+  assert.ok(punt);
+  await new Promise((r) => setTimeout(r, 900));
+  const plek = await fr.evaluate(() => {
+    const vp = window.dabble.viewport, q = new window.dabbleLib.THREE.Vector3(...window.proef.midden).project(vp.camera), r = vp.canvas.getBoundingClientRect();
+    return [r.x + (q.x + 1) / 2 * r.width, r.y + (1 - q.y) / 2 * r.height];
+  });
+  await fr.evaluate(() => document.activeElement && document.activeElement.blur());
+  await fr.click('.side-tools button');
+  assert.equal(await fr.evaluate(() => window.dabble.editor.tool), 'workplane');
+  await p.mouse.click(kader.x + plek[0], kader.y + plek[1]);
+  assert.equal(await fr.evaluate(() => window.dabble.editor.hasFrame), true, 'het werkvlak ligt op het blok');
+  assert.match(await fr.$eval('.mode-banner', (e) => e.textContent), /Neerzetten \(D\)/);
+  await fr.evaluate(() => window.dabble.editor.select([window.proef.cil]));
+  await p.keyboard.press('d');
+  const onder = () => fr.evaluate(() => { const e = window.dabble.editor; return [e.bounds([e.node(window.proef.cil)], true).min.z, window.proef.top]; });
+  const [z, top] = await onder();
+  assert.ok(top > 1 && Math.abs(z - top) < 0.001, `de cilinder staat op de hoogte van het blok (${z}, ${top})`);
+  // Terug op de plaat, met de knop in de balk; daarna zet D hem weer op de grond.
+  await fr.evaluate(() => [...document.querySelectorAll('.mode-banner button')].pop().click());
+  assert.equal(await fr.evaluate(() => window.dabble.editor.hasFrame), false);
+  await fr.evaluate(() => window.dabble.btn.drop.click());
+  assert.ok(Math.abs((await onder())[0]) < 0.001, 'weer op de plaat');
+  // Een les op Basis: geen werkvlak kiezen.
+  await vraag('laad', { project: null, beperk: { vormen: null }, instellingen: { modus: 'basis' } });
+  assert.equal(await zichtbaar('.side-tools'), false);
+  await vraag('laad', vrij);
+  await kies('verder');
+  stap('werkvlak op een vorm kiezen en neerzetten met D');
 
   // Lagen: twee vormen, één verbergen, vastzetten.
   await fr.evaluate(() => {
